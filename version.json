@@ -1,4 +1,4 @@
 {
-  "version": "1.0.65",
-  "notes": "Recibos rediseñados siguiendo modelo aprobado: logos grandes, folio rojo, iconos, tabla verde y marca de agua. Carta y media carta seleccionables en confirmación, historial y configuración por dispositivo; original y copia al imprimir."
+  "version": "1.0.66",
+  "notes": "Historial: Ver recibo PDF abre las acciones del recibo, incluyendo enviar un PDF individual por WhatsApp, descargar e imprimir original y copia."
 }
