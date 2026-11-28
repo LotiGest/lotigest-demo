@@ -909,3 +909,8 @@ body.lotigest-dark .lg-receipt-saved-ref{color:#ff9fb1}
 #modal-root .lg-receipt-saved h3{font-size:28px;color:#168448;margin:0}
 body.lotigest-dark #modal-root .lg-receipt-saved h3{color:#a1f6af}
 .lg-receipt-sequence{margin-bottom:16px}.lg-receipt-sequence form{display:grid;gap:10px}.lg-receipt-sequence label{display:grid;gap:5px}
+
+#modal-root .lg-receipt-saved #lg-receipt-share-feedback{font-size:13px;line-height:1.5}
+#modal-root .lg-saved-print,#modal-root .lg-saved-whatsapp,#modal-root .lg-saved-next{min-height:46px;white-space:normal;flex:1 1 165px;font-weight:700}
+#modal-root .lg-saved-whatsapp{background:#168448;color:white;border-color:#168448}
+@media(max-width:600px){#modal-root .lg-saved-print,#modal-root .lg-saved-whatsapp,#modal-root .lg-saved-next{flex:1 1 100%;width:100%}}

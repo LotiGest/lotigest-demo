@@ -1,4 +1,4 @@
 {
-  "version": "1.0.63",
-  "notes": "Impresión de recibo en dos hojas carta: ORIGINAL y COPIA, mismo correlativo, logos y QR. Descarga y envío individual mantienen una página. Disponible desde guardado, historial y abonos varios."
+  "version": "1.0.64",
+  "notes": "Confirmación Guardar pago con tres opciones: imprimir original y copia, compartir PDF individual por WhatsApp, o ninguno y registrar otro recibo. Alternativa de descarga para WhatsApp Web."
 }

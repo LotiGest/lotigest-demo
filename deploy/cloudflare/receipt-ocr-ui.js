@@ -181,22 +181,60 @@ document.addEventListener('change',e=>{if(e.target.matches?.('[data-paper-ocr-ph
 document.addEventListener('click',e=>{const button=e.target.closest?.('[data-paper-ocr-apply]');if(button){e.preventDefault();receiptApplyOcr(button);}});
 
 
-// Confirmación de guardado separada de la vista previa del historial.
+// Confirmación de guardado: imprimir 2, compartir 1 o continuar sin emitir.
 function receiptSavedOptions(kind,id){
  const rows=kind==='owner'?(db.ownerPayments||[]).filter(p=>p.id===id):paymentReceiptRows(id);
  if(!rows.length)return;
  const p=rows[0],folio=String(p.receiptReference||p.receiptReferenceNormalized||p.groupId||p.id);
  const total=kind==='owner'?p.amountCents/100:rows.reduce((n,r)=>n+Number(r.amount),0);
- const client=kind==='owner'?p.clientName:getClient(getSale(p.saleId)?.clientId)?.name;
- showModal('Pago registrado',`<section class="lg-receipt-saved"><p>✓ Pago registrado en LOTIGEST</p><strong class="lg-receipt-saved-ref"># ${esc(folio)}</strong><p>${esc(client||'Cliente')} · ${esc(fmtDate(p.date))}</p><h3>${esc(money(total))}</h3><p>Imprime el original y la copia con el mismo correlativo o continúa con otro abono. El estado de sincronización se muestra en el sistema.</p></section>`,
- '<button type="button" class="btn btn-outline" data-action="close-modal">Continuar sin imprimir</button><button type="button" class="btn btn-primary" data-lg-print-receipt="'+esc(id)+'" data-lg-print-kind="'+esc(kind)+'">Imprimir recibo</button>',true);
+ const client=getClient(kind==='owner'?p.clientId:getSale(p.saleId)?.clientId);
+ const attr=' data-lg-saved-kind="'+esc(kind)+'" data-lg-saved-id="'+esc(id)+'"';
+ showModal('Pago registrado',`<section class="lg-receipt-saved"><p>✓ Pago registrado en LOTIGEST</p><strong class="lg-receipt-saved-ref"># ${esc(folio)}</strong><p>${esc(client?.name||p.clientName||'Cliente')} · ${esc(fmtDate(p.date))}</p><h3>${esc(money(total))}</h3><p>Selecciona qué deseas hacer con este recibo. El pago ya está registrado; no se duplicará al imprimir o compartir.</p><p id="lg-receipt-share-feedback" role="status" hidden></p></section>`,
+ '<button type="button" class="btn btn-primary lg-saved-print" data-lg-print-receipt="'+esc(id)+'" data-lg-print-kind="'+esc(kind)+'">Imprimir · Original y copia (2 hojas)</button>'+
+ '<button type="button" class="btn btn-outline lg-saved-whatsapp" data-lg-saved-share'+attr+'>Enviar por WhatsApp (1 recibo)</button>'+
+ '<button type="button" class="btn btn-outline lg-saved-next" data-lg-saved-next> Ninguno · Registrar otro recibo</button>',true);
 }
-document.addEventListener('click',event=>{
- const b=event.target.closest?.('[data-lg-print-receipt]');if(!b)return;
+function lgReceiptSharePhone(raw){
+ const input=String(raw||'').trim();if(!/^[+\d\s()-]+$/.test(input))return '';
+ const digits=input.replace(/\D/g,'');if(digits.length===8&&!input.startsWith('+'))return '504'+digits;
+ if(digits.length===11&&digits.startsWith('504'))return digits;
+ return input.startsWith('+')&&digits.length>=8&&digits.length<=15&&!digits.startsWith('0')?digits:'';
+}
+async function lgShareSavedReceipt(kind,id,feedback){
+ // The file is always the individual receipt, never the two-page print pair.
+ const pdf=kind==='owner'?ownerPaymentPdf(id):paymentReceiptPdf(id);
+ if(!pdf?.blob||!pdf.blob.size)throw Error('No se pudo generar el recibo.');
+ let file=null;
+ if(typeof File==='function')file=new File([pdf.blob],pdf.name,{type:'application/pdf'});
+ if(file&&typeof navigator.share==='function'&&navigator.canShare?.({files:[file]})){
+  try{await navigator.share({files:[file],title:'Recibo de pago LOTIGEST PRO'});return 'shared';}
+  catch(err){if(err.name==='AbortError')return 'cancelled';}
+ }
+ // WhatsApp Web does not provide an attachment URL. Download once and let the user attach.
+ const url=URL.createObjectURL(pdf.blob),a=document.createElement('a');
+ a.href=url;a.download=pdf.name;document.body.append(a);try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+ if(feedback){
+  const p=kind==='owner'?(db.ownerPayments||[]).find(r=>r.id===id):paymentReceiptRows(id)[0];
+  const client=getClient(kind==='owner'?p?.clientId:getSale(p?.saleId)?.clientId);
+  const phone=lgReceiptSharePhone(client?.phone);
+  feedback.hidden=false;feedback.replaceChildren(document.createTextNode('PDF de una página descargado. Adjunta el archivo en WhatsApp.'));
+  const link=document.createElement('a');link.href=phone?'https://wa.me/'+phone:'https://web.whatsapp.com/';link.target='_blank';link.rel='noopener noreferrer';link.className='btn btn-outline';link.textContent=phone?'Abrir WhatsApp del cliente':'Abrir WhatsApp y seleccionar cliente';feedback.append(document.createTextNode(' '),link);
+ }
+ return 'downloaded';
+}
+function lgContinueSavedReceipt(){closeModal();newPayment(null,false);}
+document.addEventListener('click',async event=>{
+ const b=event.target.closest?.('[data-lg-print-receipt],[data-lg-saved-share],[data-lg-saved-next]');if(!b)return;
  event.preventDefault();event.stopImmediatePropagation();
+ if(b.hasAttribute('data-lg-saved-next')){lgContinueSavedReceipt();return;}
+ if(b.hasAttribute('data-lg-print-receipt')){lgPrintReceiptPair(b.dataset.lgPrintKind,b.dataset.lgPrintReceipt);return;}
+ if(b.disabled)return;
+ b.disabled=true;
  try{
-  lgPrintReceiptPair(b.dataset.lgPrintKind,b.dataset.lgPrintReceipt);
- }catch(err){toast(err.message||'No se pudo abrir el recibo.','error');}
+  const result=await lgShareSavedReceipt(b.dataset.lgSavedKind,b.dataset.lgSavedId,document.getElementById('lg-receipt-share-feedback'));
+  if(result==='shared')toast('Recibo compartido mediante la aplicación seleccionada.');else if(result==='downloaded')toast('PDF individual listo para adjuntar en WhatsApp.');
+ }catch(err){toast(err.message||'No se pudo compartir el recibo.','error');}
+ finally{if(b.isConnected)b.disabled=false;}
 },true);
 
 (function installReceiptSequenceSettings(){
