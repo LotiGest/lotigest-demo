@@ -370,6 +370,7 @@ function pmOpenPaymentHistory(fromReports=false){
     const receipt=button('Ver recibo PDF');receipt.title='Descargar el recibo original en PDF';receipt.dataset.pmHistoryPdf=p.receiptId;
     receipt.onclick=()=>pmHistoryDownloadReceipt(p);actions.append(receipt);
     const pdfDetail=button('Descargar recibo PDF');pdfDetail.onclick=()=>pmHistoryDownloadReceipt(p);item.append(pdfDetail);
+    const printReceipt=button('Imprimir original y copia');printReceipt.title='Preparar dos hojas del mismo recibo';printReceipt.onclick=()=>lgPrintReceiptPair(p.action==='owner-payment-receipt'?'owner':'sale',p.receiptId);item.append(printReceipt);
     if(pmHistoryCanVoid(p)){
      const edit=button('Editar'),remove=button('Eliminar');remove.classList.add('ph-danger');edit.onclick=()=>{toggle(true);pmHistoryEditForm(p,item,()=>refreshAfterSave(p));};remove.onclick=()=>{toggle(true);pmHistoryVoidForm(p,item,()=>refreshAfterSave(p));};item.append(edit,remove);
     }

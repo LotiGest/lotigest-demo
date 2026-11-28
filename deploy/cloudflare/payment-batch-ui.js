@@ -46,7 +46,8 @@ function pmBatchRender(){
   download.type='button';download.className='btn btn-outline btn-sm';
   download.dataset.pmBatchPdf=record.id;download.dataset.pmBatchKind=record.kind;
   download.textContent='Descargar comprobante PDF';
-  row.append(detail,download);panel.append(row);
+  const print=document.createElement('button');print.type='button';print.className='btn btn-outline btn-sm';print.dataset.lgPrintReceipt=record.id;print.dataset.lgPrintKind=record.kind;print.textContent='Imprimir original y copia';
+  row.append(detail,download,print);panel.append(row);
  }
 }
 function pmBatchRemember(kind,clientId,residenceId,id,reference,date,amount){

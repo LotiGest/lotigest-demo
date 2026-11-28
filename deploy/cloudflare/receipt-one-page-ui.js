@@ -32,7 +32,7 @@ function lgSingleReceiptModel(kind,id){
  let qr=null;try{qr=receiptQrUrl(owner?'owner':'payment',id);}catch{}
  return {reference,client:owner?p.clientName:info.clientName,identity:info?.identity||client?.identity||'',phone:client?.phone||'',contracts:[...new Set(contracts)],lots,applications,amount,before,after,total,paid,date:p.date,method:p.method||'No indicado',concept:p.concept||'Abono',residence:owner?p.residenceName:info.residence,next:nextDates.sort()[0]||'',qr,branding};
 }
-function lgSingleReceiptPdf(m){
+function lgSingleReceiptPdf(m,printPair=false){
  const green='0.035 0.32 0.15',lime='0.43 0.72 0.14',ink='0.07 0.13 0.19',muted='0.32 0.39 0.40',pale='0.93 0.97 0.91',red='0.68 0.07 0.12',line='0.76 0.82 0.78',white='1 1 1',cmd=[];
  const str=v=>String(v??'').replace(/[^\x20-\xFF]/g,c=>c==='–'||c==='—'?'-':' ').replace(/([\\()])/g,'\\$1');
  const rect=(x,y,w,h,fill,stroke=null)=>{cmd.push(fill+' rg '+x+' '+y+' '+w+' '+h+' re f');if(stroke)cmd.push(stroke+' RG .7 w '+x+' '+y+' '+w+' '+h+' re S');};
@@ -75,10 +75,28 @@ function lgSingleReceiptPdf(m){
  rule(54,103,205);rule(350,103,205);text('Recibí conforme',105,88,11,false,ink,150);text('Entregó',426,88,11,false,ink,120);
  cmd.push(lime+' rg 0 60 m 170 95 390 28 612 65 c 612 0 l 0 0 l f',green+' rg 0 49 m 170 83 390 17 612 54 c 612 0 l 0 0 l f');
  text('LOTIGEST PRO',230,31,17,true,white,210);text('Sistema de Gestión de Lotificaciones',205,15,10,false,white,260);
- const stream=cmd.join('\n'),objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [5 0 R] /Count 1 >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> '+(logos.length?'/XObject << '+logos.map(([key],i)=>'/'+key+' '+(7+i)+' 0 R').join(' ')+' >>':'')+' >> /Contents 6 0 R >>','<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream',...logos.map(([,logo])=>lgDocLogoObject(logo))];
+ // Both printed pages reuse the exact same drawing and QR; only their label changes.
+ const stream=cmd.join('\n'),labels=printPair?['ORIGINAL','COPIA']:[''];
+ const streams=labels.map(label=>stream+(label?'\n'+green+' rg BT /F2 10 Tf 1 0 0 1 413 668 Tm ('+label+') Tj ET':''));
+ const logoId=5+streams.length*2;
+ const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids ['+streams.map((_,i)=>(5+i*2)+' 0 R').join(' ')+'] /Count '+streams.length+' >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
+ const resources='<< /Font << /F1 3 0 R /F2 4 0 R >> '+(logos.length?'/XObject << '+logos.map(([key],i)=>'/'+key+' '+(logoId+i)+' 0 R').join(' ')+' >>':'')+' >>';
+ streams.forEach((body,i)=>{objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources '+resources+' /Contents '+(6+i*2)+' 0 R >>','<< /Length '+body.length+' >>\nstream\n'+body+'\nendstream');});
+ objects.push(...logos.map(([,logo])=>lgDocLogoObject(logo)));
  let pdf='%PDF-1.4\n',offsets=[0];objects.forEach((o,i)=>{offsets.push(pdf.length);pdf+=(i+1)+' 0 obj\n'+o+'\nendobj\n';});const xref=pdf.length;pdf+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF';
  return new Blob([Uint8Array.from(pdf,c=>c.charCodeAt(0)&255)],{type:'application/pdf'});
 }
-function lgSingleReceiptDownload(kind,id){const m=lgSingleReceiptModel(kind,id);return {blob:lgSingleReceiptPdf(m),name:'Recibo-'+m.reference.replace(/[^A-Za-z0-9_-]/g,'_')+'.pdf'};}
+function lgSingleReceiptDownload(kind,id,printPair=false){const m=lgSingleReceiptModel(kind,id);return {blob:lgSingleReceiptPdf(m,printPair),name:'Recibo-'+m.reference.replace(/[^A-Za-z0-9_-]/g,'_')+(printPair?'-Original-y-Copia':'')+'.pdf'};}
 paymentReceiptPdf=function(id){return lgSingleReceiptDownload('sale',id);};
 ownerPaymentPdf=function(id){return lgSingleReceiptDownload('owner',id);};
+
+function lgPrintReceiptPair(kind,id){
+ try{
+  const pdf=lgSingleReceiptDownload(kind,id,true);
+  const url=URL.createObjectURL(pdf.blob),a=document.createElement('a');
+  a.href=url;a.target='_blank';a.rel='noopener noreferrer';document.body.append(a);
+  try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),300000);}
+  toast('Original y copia listos. Imprime todas las páginas del PDF, una vez cada una.');
+  return true;
+ }catch(err){toast(err.message||'No se pudo preparar la impresión.','error');return false;}
+}

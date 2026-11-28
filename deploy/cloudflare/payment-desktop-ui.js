@@ -28,7 +28,7 @@
      else{
       const ids=new Set(pmSales().map(s=>s.id));
       const last=(db.payments||[]).filter(p=>ids.has(p.saleId)&&!p.voidedAt&&!p.deletedAt&&!p.cancelledAt&&!['voided','cancelled','annulled'].includes(p.status)).sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.recordedAt||'').localeCompare(String(a.recordedAt||'')))[0];
-      if(last)paymentReceiptPreview(last.id);else toast('Este contrato todavía no tiene recibos registrados.');
+      if(last)lgPrintReceiptPair('sale',last.id);else toast('Este contrato todavía no tiene recibos registrados.');
      }
     });
     toolbar.append(b);

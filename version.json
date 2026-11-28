@@ -1,4 +1,4 @@
 {
-  "version": "1.0.62",
-  "notes": "Recibos PDF individuales en una página carta, logos corporativo y residencial, correlativo destacado, resumen de pago, QR y firmas; impresión e historial usan la misma plantilla."
+  "version": "1.0.63",
+  "notes": "Impresión de recibo en dos hojas carta: ORIGINAL y COPIA, mismo correlativo, logos y QR. Descarga y envío individual mantienen una página. Disponible desde guardado, historial y abonos varios."
 }

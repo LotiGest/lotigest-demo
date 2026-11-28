@@ -188,16 +188,14 @@ function receiptSavedOptions(kind,id){
  const p=rows[0],folio=String(p.receiptReference||p.receiptReferenceNormalized||p.groupId||p.id);
  const total=kind==='owner'?p.amountCents/100:rows.reduce((n,r)=>n+Number(r.amount),0);
  const client=kind==='owner'?p.clientName:getClient(getSale(p.saleId)?.clientId)?.name;
- showModal('Pago registrado',`<section class="lg-receipt-saved"><p>✓ Pago registrado en LOTIGEST</p><strong class="lg-receipt-saved-ref"># ${esc(folio)}</strong><p>${esc(client||'Cliente')} · ${esc(fmtDate(p.date))}</p><h3>${esc(money(total))}</h3><p>Imprime el comprobante con el correlativo registrado o continúa con otro abono. El estado de sincronización se muestra en el sistema.</p></section>`,
+ showModal('Pago registrado',`<section class="lg-receipt-saved"><p>✓ Pago registrado en LOTIGEST</p><strong class="lg-receipt-saved-ref"># ${esc(folio)}</strong><p>${esc(client||'Cliente')} · ${esc(fmtDate(p.date))}</p><h3>${esc(money(total))}</h3><p>Imprime el original y la copia con el mismo correlativo o continúa con otro abono. El estado de sincronización se muestra en el sistema.</p></section>`,
  '<button type="button" class="btn btn-outline" data-action="close-modal">Continuar sin imprimir</button><button type="button" class="btn btn-primary" data-lg-print-receipt="'+esc(id)+'" data-lg-print-kind="'+esc(kind)+'">Imprimir recibo</button>',true);
 }
 document.addEventListener('click',event=>{
  const b=event.target.closest?.('[data-lg-print-receipt]');if(!b)return;
  event.preventDefault();event.stopImmediatePropagation();
  try{
-  const pdf=b.dataset.lgPrintKind==='owner'?ownerPaymentPdf(b.dataset.lgPrintReceipt):paymentReceiptPdf(b.dataset.lgPrintReceipt);
-  const url=URL.createObjectURL(pdf.blob),a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),300000);
-  toast('Recibo abierto. Usa Imprimir en el visor PDF; también puedes guardarlo.');
+  lgPrintReceiptPair(b.dataset.lgPrintKind,b.dataset.lgPrintReceipt);
  }catch(err){toast(err.message||'No se pudo abrir el recibo.','error');}
 },true);
 
