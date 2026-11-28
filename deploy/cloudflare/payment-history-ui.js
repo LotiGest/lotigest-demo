@@ -367,9 +367,21 @@ function pmOpenPaymentHistory(fromReports=false){
    if(p.lots?.size)item.append(pmNode('p','','Solar(es): '+[...p.lots].join(' | ')));
    item.append(pmNode('p','','Aplicación: '+application(p)));
    if(p.action&&p.receiptId){
-    const receipt=button('Ver recibo PDF');receipt.title='Descargar el recibo original en PDF';receipt.dataset.pmHistoryPdf=p.receiptId;
-    receipt.onclick=()=>pmHistoryDownloadReceipt(p);actions.append(receipt);
-    const pdfDetail=button('Descargar recibo PDF');pdfDetail.onclick=()=>pmHistoryDownloadReceipt(p);item.append(pdfDetail);
+    const receipt=button('Ver recibo PDF');receipt.title='Ver opciones del recibo original en PDF';receipt.dataset.pmHistoryPdf=p.receiptId;
+    const pdfDetail=button('Descargar recibo PDF');pdfDetail.onclick=()=>pmHistoryDownloadReceipt(p);
+    const share=button('Enviar por WhatsApp (1 recibo)','btn btn-primary');share.dataset.pmHistoryShare=p.receiptId;
+    const feedback=pmNode('p','pm-help');feedback.setAttribute('role','status');feedback.hidden=true;
+    share.onclick=async()=>{
+     if(share.disabled)return;
+     share.disabled=true;feedback.hidden=true;feedback.replaceChildren();
+     try{
+      const result=await lgShareSavedReceipt(p.action==='owner-payment-receipt'?'owner':'sale',p.receiptId,feedback);
+      if(result==='shared'){feedback.textContent='Recibo compartido mediante la aplicación seleccionada.';feedback.hidden=false;}
+     }catch(err){feedback.textContent=err.message||'No se pudo compartir el recibo.';feedback.hidden=false;}
+     finally{share.disabled=false;}
+    };
+    receipt.onclick=()=>{toggle(true);share.scrollIntoView?.({block:'nearest',inline:'nearest'});share.focus({preventScroll:true});};actions.append(receipt);
+    item.append(share,pdfDetail,feedback);
     const printReceipt=button('Imprimir original y copia');printReceipt.title='Preparar dos hojas del mismo recibo';printReceipt.onclick=()=>lgPrintReceiptPair(p.action==='owner-payment-receipt'?'owner':'sale',p.receiptId);item.append(printReceipt);
     if(pmHistoryCanVoid(p)){
      const edit=button('Editar'),remove=button('Eliminar');remove.classList.add('ph-danger');edit.onclick=()=>{toggle(true);pmHistoryEditForm(p,item,()=>refreshAfterSave(p));};remove.onclick=()=>{toggle(true);pmHistoryVoidForm(p,item,()=>refreshAfterSave(p));};item.append(edit,remove);
