@@ -32,7 +32,7 @@ function lgSingleReceiptModel(kind,id){
  let qr=null;try{qr=receiptQrUrl(owner?'owner':'payment',id);}catch{}
  return {reference,client:owner?p.clientName:info.clientName,identity:info?.identity||client?.identity||'',phone:client?.phone||'',contracts:[...new Set(contracts)],lots,applications,amount,before,after,total,paid,date:p.date,method:p.method||'No indicado',concept:p.concept||'Abono',residence:owner?p.residenceName:info.residence,next:nextDates.sort()[0]||'',qr,branding};
 }
-function lgSingleReceiptPdf(m,printPair=false){
+function lgSingleReceiptPdf(m,printPair=false,paper='letter'){
  const green='0.035 0.32 0.15',lime='0.43 0.72 0.14',ink='0.07 0.13 0.19',muted='0.32 0.39 0.40',pale='0.93 0.97 0.91',red='0.68 0.07 0.12',line='0.76 0.82 0.78',white='1 1 1',cmd=[];
  const str=v=>String(v??'').replace(/[^\x20-\xFF]/g,c=>c==='–'||c==='—'?'-':' ').replace(/([\\()])/g,'\\$1');
  const rect=(x,y,w,h,fill,stroke=null)=>{cmd.push(fill+' rg '+x+' '+y+' '+w+' '+h+' re f');if(stroke)cmd.push(stroke+' RG .7 w '+x+' '+y+' '+w+' '+h+' re S');};
@@ -45,48 +45,82 @@ function lgSingleReceiptPdf(m,printPair=false){
  const field=(label,value,x,y,w)=>{text(label,x,y,9,true,green,w);text(value||'No registrado',x,y-14,11,false,ink,w);};
  const wrap=(s,max)=>{const out=[];let l='';for(const word of String(s||'').split(/\s+/)){if(l&&(l+' '+word).length>max){out.push(l);l='';}if(word.length>max){if(l){out.push(l);l='';}for(let i=0;i<word.length;i+=max)out.push(word.slice(i,i+max));}else l+=(l?' ':'')+word;}if(l)out.push(l);return out;};
  const brand=m.branding||{},logos=[['Logo',brand.company],['ResLogo',brand.residential]].filter(x=>x[1]);
- cmd.push(green+' rg 0 792 m 0 746 l 106 792 l f',lime+' rg 0 746 m 0 738 l 127 792 l 106 792 l f');
- if(brand.company)cmd.push(lgDocLogoCommand(brand.company,'Logo',90,674,124,106));else text('GRUPO H',91,720,22,true,green,124);
- cmd.push(line+' RG .8 w 223 680 m 223 773 l S');
- if(brand.residential)cmd.push(lgDocLogoCommand(brand.residential,'ResLogo',234,676,332,100));else text(m.residence||'Residencial',234,719,21,true,green,332);
- rect(32,618,357,45,green);text('RECIBO DE PAGO',47,634,23,true,white,327);
- rect(402,618,178,45,pale,line);text('RECIBO N.°',413,649,9,true,green);text(m.reference,413,627,24,true,red,156);
- box(32,486,270,121,'DATOS DEL CLIENTE');field('Cliente',m.client,44,567,246);field('Identidad',m.identity,44,535,246);field('Teléfono',m.phone,44,503,246);
- box(314,486,266,121,'DATOS DEL CONTRATO');field('Contrato',m.contracts.join(' / ')||'Por verificar',326,567,242);
- const lotText=m.lots.map(l=>'E'+(l.stage||'?')+' · B '+(l.block||'?')+' · S '+(l.solar||'?')).join(' / ');
- field('Etapa · Bloque · Solar',lotText,326,535,242);
- const areas=m.lots.map(l=>Number(l.area)).filter(n=>n>0);field('Medida / área',areas.length===m.lots.length&&areas.length?areas.reduce((a,b)=>a+b,0).toLocaleString('en-US',{maximumFractionDigits:2})+' m²':'Por verificar',326,503,242);
- box(32,390,548,85,'CONCEPTO DEL PAGO');
- const description=wrap(m.concept,58);description.slice(0,2).forEach((s,i)=>text(s+(i===1&&description.length>2?' ... (ver historial)':''),44,435-i*13,11,true,ink,330));
- text('Método: '+m.method,44,403,9,false,muted,328);rect(394,400,174,46,pale);text('MONTO PAGADO',404,433,10,true,green,154);text(cash(m.amount),404,411,21,true,green,154);
- box(32,266,300,112,'RESUMEN DEL CONTRATO');
+ // Layout derived from approved reference: large logos, unified client card, green table,
+ // red folio, pink balance highlight, floral watermark, QR and signatures.
+ const rounded=(x,y,w,h,r,fill,stroke=null)=>{
+  const k=r*.55228475,path=x+r+' '+y+' m '+(x+w-r)+' '+y+' l '+(x+w-r+k)+' '+y+' '+(x+w)+' '+(y+r-k)+' '+(x+w)+' '+(y+r)+' c '+(x+w)+' '+(y+h-r)+' l '+(x+w)+' '+(y+h-r+k)+' '+(x+w-r+k)+' '+(y+h)+' '+(x+w-r)+' '+(y+h)+' c '+(x+r)+' '+(y+h)+' l '+(x+r-k)+' '+(y+h)+' '+x+' '+(y+h-r+k)+' '+x+' '+(y+h-r)+' c '+x+' '+(y+r)+' l '+x+' '+(y+r-k)+' '+(x+r-k)+' '+y+' '+(x+r)+' '+y+' c h';
+  cmd.push(fill+' rg '+(stroke?stroke+' RG .8 w ':'')+path+(stroke?' B':' f'));
+ };
+ const center=(t,x,y,w,size,bold=false,color=ink)=>{const s=Math.min(size,w/Math.max(1,measure(t,1)));text(t,x+Math.max(0,(w-measure(t,s))/2),y,s,bold,color,w);};
+ const circle=(x,y,r,c)=>{const k=r*.55228475;cmd.push(c+' rg '+(x+r)+' '+y+' m '+(x+r)+' '+(y+k)+' '+(x+k)+' '+(y+r)+' '+x+' '+(y+r)+' c '+(x-k)+' '+(y+r)+' '+(x-r)+' '+(y+k)+' '+(x-r)+' '+y+' c '+(x-r)+' '+(y-k)+' '+(x-k)+' '+(y-r)+' '+x+' '+(y-r)+' c '+(x+k)+' '+(y-r)+' '+(x+r)+' '+(y-k)+' '+(x+r)+' '+y+' c f');};
+ const icon=(kind,x,y)=>{const c=green;cmd.push('q 1 0 0 1 '+x+' '+y+' cm '+c+' RG '+c+' rg 2 w 1 J 1 j');
+  if(kind==='person'){cmd.push('7 7 12 9 re f');circle(13,22,6,c);}
+  else if(kind==='calendar'){cmd.push('3 3 21 20 re S 3 17 m 24 17 l S 8 21 m 8 27 l S 19 21 m 19 27 l S');for(let i=0;i<3;i++)for(let j=0;j<2;j++)cmd.push((7+i*6)+' '+(6+j*5)+' 3 3 re f');}
+  else if(kind==='id'){cmd.push('1 5 26 19 re S 14 18 m 23 18 l S 14 12 m 23 12 l S');circle(8,17,3,c);cmd.push('4 8 8 5 re f');}
+  else if(kind==='phone'){cmd.push('5 24 m 1 20 6 9 14 4 c 20 0 25 3 26 7 c 21 12 l 16 8 l 9 17 l 12 22 l 5 24 l f');}
+  else if(kind==='pin'){circle(13,17,9,c);cmd.push('5 13 m 13 1 l 21 13 l f');circle(13,17,3,white);}
+  else if(kind==='ruler'){cmd.push('2 2 m 26 2 l 26 26 l h S 12 5 m 12 9 l S 18 5 m 18 10 l S 23 5 m 23 8 l S');}
+  else if(kind==='money'){for(let i=0;i<3;i++){rounded(3,3+i*7,21,6,3,c);}}
+  else{cmd.push('4 2 19 25 re S 8 20 m 19 20 l S 8 14 m 19 14 l S 8 8 m 17 8 l S');}
+  cmd.push('Q');
+ };
+ cmd.push(green+' rg 0 792 m 0 689 l 139 792 l f',lime+' rg 0 745 m 50 779 86 782 156 792 c 125 792 l 0 722 l f');
+ if(brand.company)cmd.push(lgDocLogoCommand(brand.company,'Logo',88,668,146,118));else center('GRUPO H',88,715,146,26,true,green);
+ cmd.push(green+' RG 1 w 242 677 m 242 776 l S');
+ if(brand.residential)cmd.push(lgDocLogoCommand(brand.residential,'ResLogo',252,669,279,117));else center(m.residence||'Residencial',252,716,279,24,true,green);
+ cmd.push(lime+' rg 247 672 m 328 704 382 651 528 683 c 403 640 333 692 247 672 c f',green+' rg 247 669 m 330 692 400 649 528 680 c 407 636 330 686 247 669 c f');
+ rounded(52,596,356,47,18,green);cmd.push('1 1 1 RG 2 w 68 605 24 30 re S 73 628 m 86 628 l S 73 620 m 86 620 l S 73 613 m 83 613 l S');
+ center('RECIBO DE PAGO',100,610,297,29,true,white);
+ rounded(435,589,153,72,10,'1 .98 .93',line);rounded(435,636,153,25,8,green);rect(435,636,153,10,green);center('Recibo N.°',440,644,143,16,true,white);center(m.reference,443,601,137,34,true,red);
+ rounded(16,452,580,122,10,white,line);cmd.push(line+' RG .9 w 310 465 m 310 561 l S');
+ icon('person',30,532);text('Cliente:',68,554,14,true,green,230);text(m.client,68,537,16,true,ink,230);
+ icon('id',30,495);text('Identidad:',68,516,13,true,green,230);text(m.identity||'No registrada',68,500,14,false,ink,230);
+ icon('phone',30,460);text('Teléfono:',68,480,13,true,green,230);text(m.phone||'No registrado',68,464,14,false,ink,230);
+ icon('doc',322,532);text('Contrato: '+(m.contracts.join(' / ')||'Por verificar'),356,542,16,true,ink,228);
+ icon('pin',322,495);const lotText=m.lots.map(l=>'Etapa: '+(l.stage||'?')+'   Bloque: '+(l.block||'?')+'   Solar: '+(l.solar||'?')).join(' / ');
+ text(lotText||'Solar por verificar',356,507,14,false,ink,228);
+ icon('ruler',322,460);const areas=m.lots.map(l=>Number(l.area)).filter(n=>n>0),area=areas.length===m.lots.length&&areas.length?areas.reduce((a,b)=>a+b,0):null;
+ text('Medida: '+(area===null?'Por verificar':area.toFixed(2)+' m² | '+(area*1.4312).toFixed(2)+' v²'),356,473,13,false,ink,228);
+ rounded(16,368,580,70,8,white,green);rounded(16,411,580,27,8,green);rect(16,411,580,11,green);
+ rect(414,369,181,42,'0.85 0.96 0.73');cmd.push(line+' RG .8 w 414 369 m 414 438 l S');
+ center('CONCEPTO DEL PAGO',22,419,385,17,true,white);center('MONTO',421,419,168,17,true,white);
+ const description=wrap(m.concept,47);description.slice(0,2).forEach((s,i)=>text(s+(i===1&&description.length>2?' ... (ver historial)':''),30,393-i*15,15,true,ink,373));
+ center(cash(m.amount),420,382,170,23,true,ink);
+ rounded(16,250,322,105,10,white,line);
  for(const [i,[label,v]] of [['Total del contrato',m.total],['Total abonado',m.paid],['Saldo pendiente',m.after]].entries()){
-  const y=337-i*29;if(i===2)rect(40,y-8,284,23,'1 .92 .92');text(label,44,y,10,true,green,125);text(cash(v),176,y,13,true,i===2?red:ink,144);if(i<2)rule(44,y-9,276);
+  const y=333-i*34;icon(i===2?'calendar':'money',27,y-6);if(i===2)rounded(194,y-9,133,26,6,'1 .86 .89');text(label,62,y,14,true,green,128);text(cash(v),199,y,16,true,i===2?red:ink,125);if(i<2)rule(192,y-10,135);
  }
- box(344,266,236,112,'FECHAS DEL PAGO');field('Fecha del pago',date(m.date),356,337,212);field('Próxima cuota pendiente',m.next?date(m.next):m.after===0?'Crédito cancelado':'Por verificar',356,301,212);
- text('Saldo anterior: '+cash(m.before),44,253,10,false,muted,270);text('Aplicación del recibo',344,253,10,true,green,236);
- const apps=m.applications||[],lines=apps.map(a=>a.label+' · '+cash(a.amount));
- if(lines.length<=4)lines.forEach((s,i)=>text(s,344,239-i*12,8,false,ink,236));
- else{lines.slice(0,3).forEach((s,i)=>text(s,344,239-i*12,8,false,ink,236));text('+'+(lines.length-3)+' aplicaciones; detalle en historial.',344,203,8,false,muted,236);}
- if(m.qr){try{const q=receiptQrModel(m.qr),n=q.getModuleCount(),u=91/(n+8);rect(42,124,91,91,white,line);for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x))rect((42+(x+4)*u).toFixed(3),(124+(n+3-y)*u).toFixed(3),u.toFixed(3),u.toFixed(3),'0 0 0');text('Escanea el QR para verificar',147,183,10,true,green,180);text('este recibo en LOTIGEST PRO.',147,168,9,false,ink,180);}catch{text('QR no disponible. Verifica en el sistema.',44,174,9,false,muted,280);}}
- else text('QR pendiente de verificación en el sistema.',44,174,9,false,muted,280);
- text('Saldos al momento del pago.',344,178,9,false,muted,236);
- text('Documento no fiscal.',344,164,9,false,muted,236);
- rule(54,103,205);rule(350,103,205);text('Recibí conforme',105,88,11,false,ink,150);text('Entregó',426,88,11,false,ink,120);
- cmd.push(lime+' rg 0 60 m 170 95 390 28 612 65 c 612 0 l 0 0 l f',green+' rg 0 49 m 170 83 390 17 612 54 c 612 0 l 0 0 l f');
- text('LOTIGEST PRO',230,31,17,true,white,210);text('Sistema de Gestión de Lotificaciones',205,15,10,false,white,260);
+ cmd.push(line+' RG .8 w 352 255 m 352 350 l S');
+ const longDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')?new Intl.DateTimeFormat('es-HN',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z')):'Por verificar';
+ icon('calendar',366,320);text('Fecha del pago:',403,341,15,true,green,183);text(longDate(m.date),403,324,14,false,ink,183);
+ icon('calendar',366,275);text('Próxima cuota:',403,296,15,true,green,183);text(m.next?longDate(m.next):m.after===0?'Crédito cancelado':'Por verificar',403,279,14,false,ink,183);
+ // Pale house/tree motif; no fake QR or fabricated payment data.
+ cmd.push('0.90 0.95 0.90 rg 349 112 m 423 166 l 465 134 l 514 178 l 590 118 l 514 163 l 465 121 l 423 152 l f','0.89 0.94 0.89 rg 426 112 24 23 re f 518 112 22 23 re f','0.88 0.93 0.88 RG 4 w 484 132 m 483 203 l S 484 160 m 451 192 l S 484 172 m 523 209 l S');
+ for(const [x,y,r] of [[448,207,8],[461,220,9],[477,218,8],[492,229,8],[511,217,10],[526,224,7],[542,208,9],[513,197,8],[464,195,7]])circle(x,y,r,'0.98 0.90 0.94');
+ if(m.qr){try{const q=receiptQrModel(m.qr),n=q.getModuleCount(),u=94/(n+8);rounded(41,130,94,94,6,white,green);for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x))rect((41+(x+4)*u).toFixed(3),(130+(n+3-y)*u).toFixed(3),u.toFixed(3),u.toFixed(3),'0 0 0');text('Escanea el código QR',151,193,12,true,green,187);text('para verificar este recibo',151,177,12,false,ink,187);text('en LOTIGEST PRO.',151,161,12,true,green,187);}catch{text('QR no disponible. Verifica en el sistema.',41,174,10,false,muted,290);}}
+ else text('QR pendiente de verificación en el sistema.',41,174,10,false,muted,290);
+ const apps=m.applications||[];text('Método: '+m.method+' · Saldo anterior: '+cash(m.before),22,239,9,false,muted,566);
+ if(apps.length>3)text('3 aplicaciones mostradas en historial; '+(apps.length-3)+' aplicaciones adicionales.',22,226,9,false,muted,566);
+ else if(apps.length)text(apps.map(a=>a.label+' '+cash(a.amount)).join(' | '),22,226,9,false,muted,566);
+ text('Saldos al momento del pago · Documento no fiscal.',151,144,8,false,muted,190);
+ rule(65,104,197);rule(350,104,197);center('Recibí Conforme',65,89,197,13,false,ink);center('Entregó',350,89,197,13,false,ink);
+ cmd.push(lime+' rg 0 61 m 170 105 390 28 612 65 c 612 0 l 0 0 l f','1 1 1 rg 0 49 m 170 95 390 18 612 55 c 612 0 l 0 0 l f',green+' rg 0 45 m 170 87 390 14 612 51 c 612 0 l 0 0 l f');
+ center('LOTIGEST PRO',110,30,392,23,true,white);center('Sistema de Gestión de Lotificaciones',110,12,392,13,false,white);
  // Both printed pages reuse the exact same drawing and QR; only their label changes.
  const stream=cmd.join('\n'),labels=printPair?['ORIGINAL','COPIA']:[''];
- const streams=labels.map(label=>stream+(label?'\n'+green+' rg BT /F2 10 Tf 1 0 0 1 413 668 Tm ('+label+') Tj ET':''));
+ const half=paper==='half',scale=half?396/612:1,offsetY=half?(612-792*scale)/2:0;
+ const streams=labels.map(label=>stream+(label?'\n'+green+' rg BT /F2 10 Tf 1 0 0 1 450 580 Tm ('+label+') Tj ET':''));
+ if(half)for(let i=0;i<streams.length;i++)streams[i]='q '+scale+' 0 0 '+scale+' 0 '+offsetY+' cm\n'+streams[i]+'\nQ';
+ const media=half?'396 612':'612 792';
  const logoId=5+streams.length*2;
  const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids ['+streams.map((_,i)=>(5+i*2)+' 0 R').join(' ')+'] /Count '+streams.length+' >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
  const resources='<< /Font << /F1 3 0 R /F2 4 0 R >> '+(logos.length?'/XObject << '+logos.map(([key],i)=>'/'+key+' '+(logoId+i)+' 0 R').join(' ')+' >>':'')+' >>';
- streams.forEach((body,i)=>{objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources '+resources+' /Contents '+(6+i*2)+' 0 R >>','<< /Length '+body.length+' >>\nstream\n'+body+'\nendstream');});
+ streams.forEach((body,i)=>{objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+media+'] /Resources '+resources+' /Contents '+(6+i*2)+' 0 R >>','<< /Length '+body.length+' >>\nstream\n'+body+'\nendstream');});
  objects.push(...logos.map(([,logo])=>lgDocLogoObject(logo)));
  let pdf='%PDF-1.4\n',offsets=[0];objects.forEach((o,i)=>{offsets.push(pdf.length);pdf+=(i+1)+' 0 obj\n'+o+'\nendobj\n';});const xref=pdf.length;pdf+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF';
  return new Blob([Uint8Array.from(pdf,c=>c.charCodeAt(0)&255)],{type:'application/pdf'});
 }
-function lgSingleReceiptDownload(kind,id,printPair=false){const m=lgSingleReceiptModel(kind,id);return {blob:lgSingleReceiptPdf(m,printPair),name:'Recibo-'+m.reference.replace(/[^A-Za-z0-9_-]/g,'_')+(printPair?'-Original-y-Copia':'')+'.pdf'};}
+function lgSingleReceiptDownload(kind,id,printPair=false,paper=lgReceiptPaperSize()){const m=lgSingleReceiptModel(kind,id);return {blob:lgSingleReceiptPdf(m,printPair,paper),name:'Recibo-'+m.reference.replace(/[^A-Za-z0-9_-]/g,'_')+(paper==='half'?'-Media-Carta':'')+(printPair?'-Original-y-Copia':'')+'.pdf'};}
 paymentReceiptPdf=function(id){return lgSingleReceiptDownload('sale',id);};
 ownerPaymentPdf=function(id){return lgSingleReceiptDownload('owner',id);};
 

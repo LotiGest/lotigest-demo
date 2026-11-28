@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('./receipt-ocr-ui.js',import.meta.url),'utf8');
-const helpers=source.slice(source.indexOf('function receiptSavedOptions('),source.indexOf("document.addEventListener('click',async event=>{",source.indexOf('function receiptSavedOptions(')));
+const helpers=source.slice(source.indexOf('function lgReceiptPaperSize('),source.indexOf("document.addEventListener('click',async event=>{",source.indexOf('function receiptSavedOptions(')));
 function setup(native=true){
  const calls=[],pdf={blob:new Blob(['%PDF-1.4']),name:'Recibo-5526.pdf'},db={ownerPayments:[]};
  const link={click(){calls.push(['download',this.download])},remove(){}};

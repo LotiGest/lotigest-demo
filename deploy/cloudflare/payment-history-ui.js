@@ -318,7 +318,7 @@ function pmOpenPaymentHistory(fromReports=false){
  const button=(label,cls='btn btn-outline')=>{const b=pmNode('button',cls,label);b.type='button';return b;};
  const print=button('Imprimir'),excel=button('Exportar Excel'),pdf=button('Exportar PDF'),close=button('Cerrar ×','btn btn-soft pm-history-close');close.dataset.pmHistoryClose='true';
  if(fromReports){const back=button('‹ Reportes');back.onclick=()=>pmOpenReports(pmReportsReturnFocus);tools.append(back);}
- tools.append(print,excel,pdf,close);header.append(tools);
+ const paper=pmNode('select');paper.setAttribute('aria-label','Tamaño del recibo PDF');paper.dataset.lgReceiptPaper='true';paper.innerHTML=lgReceiptPaperOptions();tools.append(paper,print,excel,pdf,close);header.append(tools);
  const filters=pmNode('div','pm-history-filters ph-filters');
  const field=(name,input)=>{const label=pmNode('label','',name);label.append(input);filters.append(label);return input;};
  const from=field('Desde',pmNode('input'));from.type='date';from.id='pm-history-from';

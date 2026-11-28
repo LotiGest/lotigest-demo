@@ -1,4 +1,4 @@
 {
-  "version": "1.0.64",
-  "notes": "Confirmación Guardar pago con tres opciones: imprimir original y copia, compartir PDF individual por WhatsApp, o ninguno y registrar otro recibo. Alternativa de descarga para WhatsApp Web."
+  "version": "1.0.65",
+  "notes": "Recibos rediseñados siguiendo modelo aprobado: logos grandes, folio rojo, iconos, tabla verde y marca de agua. Carta y media carta seleccionables en confirmación, historial y configuración por dispositivo; original y copia al imprimir."
 }

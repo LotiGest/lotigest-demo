@@ -182,6 +182,9 @@ document.addEventListener('click',e=>{const button=e.target.closest?.('[data-pap
 
 
 // Confirmación de guardado: imprimir 2, compartir 1 o continuar sin emitir.
+function lgReceiptPaperSize(){try{return localStorage.getItem('lotigest.receiptPaper')==='half'?'half':'letter';}catch{return 'letter';}}
+function lgSetReceiptPaperSize(size){try{localStorage.setItem('lotigest.receiptPaper',size==='half'?'half':'letter');}catch{}}
+function lgReceiptPaperOptions(){const size=lgReceiptPaperSize();return '<option value="letter" '+(size==='letter'?'selected':'')+'>Carta (8.5 × 11)</option><option value="half" '+(size==='half'?'selected':'')+'>Media carta (5.5 × 8.5)</option>';}
 function receiptSavedOptions(kind,id){
  const rows=kind==='owner'?(db.ownerPayments||[]).filter(p=>p.id===id):paymentReceiptRows(id);
  if(!rows.length)return;
@@ -189,7 +192,7 @@ function receiptSavedOptions(kind,id){
  const total=kind==='owner'?p.amountCents/100:rows.reduce((n,r)=>n+Number(r.amount),0);
  const client=getClient(kind==='owner'?p.clientId:getSale(p.saleId)?.clientId);
  const attr=' data-lg-saved-kind="'+esc(kind)+'" data-lg-saved-id="'+esc(id)+'"';
- showModal('Pago registrado',`<section class="lg-receipt-saved"><p>✓ Pago registrado en LOTIGEST</p><strong class="lg-receipt-saved-ref"># ${esc(folio)}</strong><p>${esc(client?.name||p.clientName||'Cliente')} · ${esc(fmtDate(p.date))}</p><h3>${esc(money(total))}</h3><p>Selecciona qué deseas hacer con este recibo. El pago ya está registrado; no se duplicará al imprimir o compartir.</p><p id="lg-receipt-share-feedback" role="status" hidden></p></section>`,
+ showModal('Pago registrado',`<section class="lg-receipt-saved"><p>✓ Pago registrado en LOTIGEST</p><strong class="lg-receipt-saved-ref"># ${esc(folio)}</strong><p>${esc(client?.name||p.clientName||'Cliente')} · ${esc(fmtDate(p.date))}</p><h3>${esc(money(total))}</h3><p>Selecciona qué deseas hacer con este recibo. El pago ya está registrado; no se duplicará al imprimir o compartir.</p><label>Tamaño del recibo <select data-lg-receipt-paper>${lgReceiptPaperOptions()}</select></label><p id="lg-receipt-share-feedback" role="status" hidden></p></section>`,
  '<button type="button" class="btn btn-primary lg-saved-print" data-lg-print-receipt="'+esc(id)+'" data-lg-print-kind="'+esc(kind)+'">Imprimir · Original y copia (2 hojas)</button>'+
  '<button type="button" class="btn btn-outline lg-saved-whatsapp" data-lg-saved-share'+attr+'>Enviar por WhatsApp (1 recibo)</button>'+
  '<button type="button" class="btn btn-outline lg-saved-next" data-lg-saved-next> Ninguno · Registrar otro recibo</button>',true);
@@ -237,12 +240,13 @@ document.addEventListener('click',async event=>{
  finally{if(b.isConnected)b.disabled=false;}
 },true);
 
+document.addEventListener('change',e=>{if(e.target.matches?.('[data-lg-receipt-paper]'))lgSetReceiptPaperSize(e.target.value);});
 (function installReceiptSequenceSettings(){
  const previous=settingsPage;
  settingsPage=function(){
   const base=previous();if(typeof cloudUser==='undefined'||cloudUser?.role!=='admin')return base;
   const s=receiptSequenceSettings(db),next=nextReceiptSuggestion(db);
-  return '<section class="card card-padding lg-receipt-sequence"><h3>Correlativos de recibos</h3><p>Configuración general para todos los clientes y residenciales. No modifica recibos existentes.</p><form id="lg-receipt-sequence-form"><label>Modo de numeración<select name="mode"><option value="book" '+(s.mode==='book'?'selected':'')+'>Talonario actual · continuar desde el último registrado</option><option value="consecutive" '+(s.mode==='consecutive'?'selected':'')+'>Consecutivo del sistema · 1, 2, 3…</option></select></label><label>Próximo número inicial (opcional)<input name="start" inputmode="numeric" pattern="[0-9]+" maxlength="80" placeholder="Ej. 5527"></label><p>Deja el número inicial vacío para mantener el avance del modo actual. Al cambiar a consecutivo, comenzará desde 1 y omitirá los números ya utilizados. En talonario podrás escribir el número real del recibo.</p><p>Próximo correlativo sugerido: <strong class="lg-receipt-saved-ref">'+esc(next||'Ingresar manualmente')+'</strong></p><button type="submit" class="btn btn-primary">Guardar configuración</button></form></section>'+base;
+  return '<section class="card card-padding lg-receipt-sequence"><h3>Correlativos de recibos</h3><label>Tamaño de recibo preferido (este dispositivo)<select data-lg-receipt-paper>'+lgReceiptPaperOptions()+'</select></label><p>Configuración general para todos los clientes y residenciales. No modifica recibos existentes.</p><form id="lg-receipt-sequence-form"><label>Modo de numeración<select name="mode"><option value="book" '+(s.mode==='book'?'selected':'')+'>Talonario actual · continuar desde el último registrado</option><option value="consecutive" '+(s.mode==='consecutive'?'selected':'')+'>Consecutivo del sistema · 1, 2, 3…</option></select></label><label>Próximo número inicial (opcional)<input name="start" inputmode="numeric" pattern="[0-9]+" maxlength="80" placeholder="Ej. 5527"></label><p>Deja el número inicial vacío para mantener el avance del modo actual. Al cambiar a consecutivo, comenzará desde 1 y omitirá los números ya utilizados. En talonario podrás escribir el número real del recibo.</p><p>Próximo correlativo sugerido: <strong class="lg-receipt-saved-ref">'+esc(next||'Ingresar manualmente')+'</strong></p><button type="submit" class="btn btn-primary">Guardar configuración</button></form></section>'+base;
  };
  document.addEventListener('submit',async event=>{
   if(event.target.id!=='lg-receipt-sequence-form')return;
