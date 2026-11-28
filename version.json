@@ -1,4 +1,4 @@
 {
-  "version": "1.0.61",
-  "notes": "Descarga directa del PDF del recibo desde historial de pagos y recibos de propietarios, conservando correlativo y datos originales; mensajes específicos de error."
+  "version": "1.0.62",
+  "notes": "Recibos PDF individuales en una página carta, logos corporativo y residencial, correlativo destacado, resumen de pago, QR y firmas; impresión e historial usan la misma plantilla."
 }
