@@ -1,4 +1,4 @@
 {
-  "version": "1.0.60",
-  "notes": "Confirmación tras guardar abonos con imprimir recibo o continuar; folio real en encabezado PDF y opciones de numeración consecutiva o talonario general configurable."
+  "version": "1.0.61",
+  "notes": "Descarga directa del PDF del recibo desde historial de pagos y recibos de propietarios, conservando correlativo y datos originales; mensajes específicos de error."
 }

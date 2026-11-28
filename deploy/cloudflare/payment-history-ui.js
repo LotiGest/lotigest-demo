@@ -302,6 +302,10 @@ function pmHistoryDashboardStatus(payment,rows,today){
  if(linked.some(r=>r.dueDate.slice(0,7)>payment.date.slice(0,7)))return 'Adelanto aplicado';
  return 'Cuotas cubiertas';
 }
+function pmHistoryDownloadReceipt(row){
+ if(!row?.receiptId||!['receipt-preview','owner-payment-receipt'].includes(row.action))return false;
+ return lgDownloadOriginalReceipt(row.action==='owner-payment-receipt'?'owner':'sale',row.receiptId);
+}
 function pmOpenPaymentHistory(fromReports=false){
  pmClosePaymentHistory(false);
  const trigger=document.activeElement;if(!fromReports&&trigger?.isConnected)pmReportsReturnFocus=trigger;
@@ -363,7 +367,9 @@ function pmOpenPaymentHistory(fromReports=false){
    if(p.lots?.size)item.append(pmNode('p','','Solar(es): '+[...p.lots].join(' | ')));
    item.append(pmNode('p','','Aplicación: '+application(p)));
    if(p.action&&p.receiptId){
-    const receipt=button('Recibo');receipt.title='Ver / imprimir recibo';receipt.dataset.action=p.action;receipt.dataset.id=p.receiptId;actions.append(receipt);
+    const receipt=button('Ver recibo PDF');receipt.title='Descargar el recibo original en PDF';receipt.dataset.pmHistoryPdf=p.receiptId;
+    receipt.onclick=()=>pmHistoryDownloadReceipt(p);actions.append(receipt);
+    const pdfDetail=button('Descargar recibo PDF');pdfDetail.onclick=()=>pmHistoryDownloadReceipt(p);item.append(pdfDetail);
     if(pmHistoryCanVoid(p)){
      const edit=button('Editar'),remove=button('Eliminar');remove.classList.add('ph-danger');edit.onclick=()=>{toggle(true);pmHistoryEditForm(p,item,()=>refreshAfterSave(p));};remove.onclick=()=>{toggle(true);pmHistoryVoidForm(p,item,()=>refreshAfterSave(p));};item.append(edit,remove);
     }
@@ -384,7 +390,7 @@ function pmOpenPaymentHistory(fromReports=false){
  pdf.onclick=()=>{const clients=new Set(pmSales().map(s=>s.clientId));if(clients.size===1)pmDeliverAmortization(false,null,[...clients][0],true);else toast('Selecciona un cliente con contrato.','error');};pdf.title='Historial compacto de cuotas al día de hoy (contrato completo)';
  print.onclick=()=>{const frame=document.createElement('iframe');frame.style.cssText='position:fixed;width:0;height:0;border:0';document.body.append(frame);const doc=frame.contentDocument;if(!doc){frame.remove();return;}doc.title='LOTIGEST · Historial de pagos';const style=doc.createElement('style');style.textContent='body{font:11pt Arial;color:#172d21}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:5px;text-align:left;vertical-align:top}th{background:#e2f2e8}tr{break-inside:avoid}';doc.head.append(style);const title=doc.createElement('h2');title.textContent='LOTIGEST · Historial de pagos';doc.body.append(title);const table=doc.createElement('table'),head=table.createTHead().insertRow();for(const label of ['Fecha','Correlativo','Tipo','Monto','Aplicación','Estado']){const th=doc.createElement('th');th.textContent=label;head.append(th);}const body=table.createTBody();for(const p of visible){const row=body.insertRow();for(const value of [p.date,p.reference,kind(p),cash(p),application(p),state(p)])row.insertCell().textContent=value;}doc.body.append(table);const win=frame.contentWindow;win.addEventListener('afterprint',()=>frame.remove(),{once:true});win.focus();win.print();};
  layer.append(shade,dialog);dialog.append(header,filters,metrics,count,list,pagination);
- layer.addEventListener('click',e=>{if(e.target===shade||e.target.closest('[data-pm-history-close]')){pmClosePaymentHistory();return;}if(e.target.closest('[data-action="receipt-preview"],[data-action="owner-payment-receipt"]'))pmClosePaymentHistory();});
+ layer.addEventListener('click',e=>{if(e.target===shade||e.target.closest('[data-pm-history-close]')){pmClosePaymentHistory();return;}});
  pmReportsKeyboard(layer,dialog);document.body.append(layer);pmHistoryLayer=layer;render();close.focus();
 }
 

@@ -274,3 +274,23 @@ test('después de guardar, el historial conserva ventana y filtros y actualiza b
  assert.match(historySource,/const all=pmHistoryRows\(\)/);assert.match(historySource,/visible=all\.filter\(p=>\(!from\.value\|\|p\.date>=from\.value\)&&\(!to\.value\|\|p\.date<=to\.value\)/);
  assert.doesNotMatch(historySource,/pmClosePaymentHistory\(\);closeModal\(\);render\(\)/);
 });
+
+test('descargar desde historial utiliza el recibo guardado y distingue propietario de venta',()=>{
+ const calls=[],ctx=model({lgDownloadOriginalReceipt:(kind,id)=>{calls.push([kind,id]);return true;}});
+ const rows=vm.runInContext('pmHistoryRows()',ctx);
+ assert.equal(vm.runInContext('pmHistoryDownloadReceipt(pmHistoryRows()[0])',ctx),true);
+ assert.equal(vm.runInContext("pmHistoryDownloadReceipt({action:'owner-payment-receipt',receiptId:'O-1'})",ctx),true);
+ assert.equal(vm.runInContext("pmHistoryDownloadReceipt({action:null,receiptId:'H-1'})",ctx),false);
+ assert.deepEqual(calls,[['sale',rows[0].receiptId],['owner','O-1']]);
+});
+test('descarga directa genera el PDF, conserva nombre y explica errores sin cerrar historial',()=>{
+ const source=readFileSync(new URL('../deploy/cloudflare/receipt-ocr-ui.js',import.meta.url),'utf8');
+ const helper=source.slice(source.indexOf('function lgDownloadOriginalReceipt('),source.indexOf("document.addEventListener('click',event=>{\n const button=event.target.closest?.('[data-lg-download-original]')"));
+ const calls=[],link={style:{},click(){calls.push(['click',this.download,this.href])},remove(){calls.push(['remove'])}};
+ const ctx={paymentReceiptPdf:id=>({blob:{size:100},name:'Recibo-5526.pdf'}),ownerPaymentPdf:()=>{throw Error('QR pendiente')},URL:{createObjectURL:()=> 'blob:receipt',revokeObjectURL:()=>{}},document:{createElement:()=>link,body:{append:()=>{}}},setTimeout:()=>{},toast:(...args)=>calls.push(args)};
+ vm.createContext(ctx);vm.runInContext(helper,ctx);
+ assert.equal(vm.runInContext("lgDownloadOriginalReceipt('sale','P-1')",ctx),true);
+ assert.deepEqual(calls[0],['click','Recibo-5526.pdf','blob:receipt']);
+ assert.equal(vm.runInContext("lgDownloadOriginalReceipt('owner','O-1')",ctx),false);
+ assert.match(calls.at(-1)[0],/QR pendiente/);
+});

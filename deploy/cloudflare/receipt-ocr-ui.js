@@ -221,3 +221,23 @@ document.addEventListener('click',event=>{
   }catch(err){toast(err.message,'error');}
  },true);
 })();
+
+
+// Descarga directa a partir de un gesto del usuario, sin cerrar el historial.
+function lgDownloadOriginalReceipt(kind,id){
+ try{
+  const pdf=kind==='owner'?ownerPaymentPdf(id):paymentReceiptPdf(id);
+  if(!pdf?.blob||!pdf.blob.size)throw Error('El PDF del recibo está vacío.');
+  const url=URL.createObjectURL(pdf.blob),link=document.createElement('a');
+  link.href=url;link.download=pdf.name||'Recibo-'+id+'.pdf';link.style.display='none';
+  document.body.append(link);
+  try{link.click();}finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+  toast('Descarga del recibo PDF iniciada.');
+  return true;
+ }catch(err){toast('No se pudo descargar el recibo: '+(err.message||'error al generar el PDF'),'error');return false;}
+}
+document.addEventListener('click',event=>{
+ const button=event.target.closest?.('[data-lg-download-original]');if(!button)return;
+ event.preventDefault();event.stopImmediatePropagation();
+ lgDownloadOriginalReceipt(button.dataset.lgDownloadKind,button.dataset.lgDownloadOriginal);
+},true);
