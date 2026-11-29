@@ -39,6 +39,34 @@ function mdExcelDraftRows(sheets,context){
  if(!out.length)throw Error('El archivo no contiene abonos.');
  return out;
 }
+// Only first imports or newly discovered earlier receipts establish the start.
+// Later deposits never move an established calendar forward or erase arrears.
+function mdFirstInstallmentChanges(before,after,saleIds){
+ const active=p=>!p.voidedAt&&!p.deletedAt&&!p.cancelledAt&&!['voided','cancelled','annulled'].includes(p.status);
+ const monthly=p=>active(p)&&p.paymentApplication!=='prima'&&!/^prima\b|^abono a prima\b/i.test(p.concept||'')&&(p.paymentApplication==='monthly'||/^(abono|cuota|mensualidad)\b/i.test(p.concept||''));
+ const payments=state=>[...(state.payments||[]),...(typeof contractOwnerPaymentRows==='function'?contractOwnerPaymentRows(state):[])];
+ const oldRows=payments(before),newRows=payments(after),oldIds=new Set(oldRows.map(p=>p.id)),out=[];
+ for(const id of saleIds){
+  const sale=after.sales.find(s=>s.id===id);if(!sale||sale.type!=='credit')continue;
+  const added=newRows.filter(p=>p.saleId===id&&!oldIds.has(p.id)&&monthly(p)).sort((a,b)=>a.date.localeCompare(b.date));
+  if(!added.length)continue;
+  const old=oldRows.filter(p=>p.saleId===id&&monthly(p)).sort((a,b)=>a.date.localeCompare(b.date));
+  if(old.length&&added[0].date>=old[0].date)continue;
+  const doc=(after.contractTexts||[]).find(d=>d.status!=='voided'&&(d.saleId===id||d.id===sale.documentId));
+  const to=added[0].date,from=doc?.structured?.firstDueDate||sale.firstDueDate||'';
+  if(to<sale.date||doc?.structured?.date&&to<doc.structured.date)throw Error('El primer recibo es anterior a la fecha del contrato. Corrige esa fecha en Editar contrato antes de importar.');
+  if(from===to&&sale.firstDueDate===to)continue;
+  out.push({saleId:id,lotId:sale.lotId,from,to,receiptReference:added[0].receiptReference||'',saleBefore:sale.firstDueDate||null,documentId:doc?.id||null});
+ }
+ return out;
+}
+function mdApplyFirstInstallmentChanges(state,changes,actor,at=new Date().toISOString()){
+ for(const change of changes){
+  const sale=state.sales.find(s=>s.id===change.saleId);if(!sale||sale.lotId!==change.lotId||(sale.firstDueDate||null)!==change.saleBefore)throw Error('El calendario cambió; revisa nuevamente los recibos.');
+  sale.firstDueDate=change.to;sale.firstDueEditHistory??=[];sale.firstDueEditHistory.push({...change,by:actor,at,reason:'Primera cuota según primer abono revisado'});
+  const doc=(state.contractTexts||[]).find(d=>d.id===change.documentId);if(doc){doc.structured??={};doc.structured.firstDueDate=change.to;doc.updatedAt=at;doc.firstDueEditHistory??=[];doc.firstDueEditHistory.push({...change,by:actor,at});}
+ }
+}
 (function installLotigestMultiDateAbonos(){
  'use strict';
  let mdState=null,mdSaving=false,mdSaved=null,mdLastPaymentTarget=null,mdStage='data',mdReviewedKey=null;
@@ -142,7 +170,7 @@ function mdExcelDraftRows(sheets,context){
   if(!sale||!lot||!client||sale.type!=='credit'||balance(sale)<.01)return toast('Selecciona un solar con crédito y saldo pendiente.','error');
   if(cloudBlocked||cloudBusy||cloudQueue?.pending||cloudQueue?.latest!==cloudQueue?.confirmed)return toast('Sincroniza primero los cambios pendientes antes de registrar varios pagos.','error');
   const clientSales=db.sales.filter(x=>x.clientId===client.id&&x.type==='credit'&&getLot(x.lotId)?.residenceId===lot.residenceId&&balance(x)>.009);
-  mdState={kind:'sale',saleId:sale.id,saleIds:clientSales.map(x=>x.id),clientId:client.id,residenceId:lot.residenceId,clientName:client.name,lotLabel:clientSales.map(x=>{const l=getLot(x.lotId);return 'Etapa '+(l.stage||'—')+' · Bloque '+l.block+' · Solar '+(l.sourceNumber||l.id);}).join(' / ')+' · Abono total repartido según las cuotas',snapshot:JSON.stringify(db),rows:[],docs:[]};
+  mdState={kind:'sale',alignFirstDue:true,saleId:sale.id,saleIds:clientSales.map(x=>x.id),clientId:client.id,residenceId:lot.residenceId,clientName:client.name,lotLabel:clientSales.map(x=>{const l=getLot(x.lotId);return 'Etapa '+(l.stage||'—')+' · Bloque '+l.block+' · Solar '+(l.sourceNumber||l.id);}).join(' / ')+' · Abono total repartido según las cuotas',snapshot:JSON.stringify(db),rows:[],docs:[]};
   mdState.rows.push(mdCreateEntry());
   mdState.rows[0].expanded=true;
   if(typeof nextReceiptSuggestion==='function'){const ref=nextReceiptSuggestion(db);if(ref){mdState.rows[0].receiptRef=ref;mdState.rows[0].refSuggested=true;}}
@@ -213,7 +241,7 @@ function mdExcelDraftRows(sheets,context){
   const lastLine='<aside class="md-last-inline" role="status">▤ <span>Último pago: '+(last?mdSafe(mdHumanDate(last.date))+' · <b class="md-inline-ref">'+mdSafe(last.reference||'Sin correlativo')+'</b> · <b class="md-inline-money">'+mdSafe(mdFmt(last.amount))+'</b>':'Sin pagos registrados')+'</span></aside>';
   const header='<div class="md-client md-client-reference"><span class="md-client-avatar" aria-hidden="true"><svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2z"/></svg></span><div><strong>'+mdSafe(mdState.clientName)+'</strong><span>Contrato: <b>'+mdSafe(contractLabel)+'</b></span><small>'+mdSafe(mdState.lotLabel.replace(/ · Abono total repartido según las cuotas$/,''))+'</small></div></div>'+lastLine+
     '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0"><label class="btn btn-outline" title="Importar abonos desde Excel" style="display:inline-flex;align-items:center;gap:6px;min-height:40px;cursor:pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v6h16v-6"/></svg>Importar Excel<input id="md-import-file" type="file" accept=".xlsx,.csv" hidden aria-label="Importar Excel de abonos"></label><button type="button" class="btn btn-outline" data-md-import-template>Descargar formato</button></div><p data-md-import-status role="status" style="font-size:13px">Importa Fecha, Monto (L), Correlativo y TIPO DE PAGO: PRIMA o ABONO del cliente seleccionado. Primero revisarás el listado.</p>'+
-    '<form id="md-abonos-form"><div id="md-abonos-list"></div><div class="md-wizard-totals"><button type="button" class="btn btn-outline md-add" data-md-add>+ Agregar abono</button><div class="md-total"><span><strong data-md-count>0</strong> abonos · Total <strong data-md-total>L 0.00</strong></span></div></div><p class="md-error" data-md-error role="alert"></p></form>';
+    '<form id="md-abonos-form">'+(mdState.kind==='sale'?'<label style="display:block;margin:8px 0;font-size:13px"><input type="checkbox" id="md-align-first-due" '+(mdState.alignFirstDue?'checked':'')+'> Usar el primer abono histórico como primera cuota del contrato, calendario y amortización. La prima no cuenta como cuota.</label>':'')+'<div id="md-abonos-list"></div><div class="md-wizard-totals"><button type="button" class="btn btn-outline md-add" data-md-add>+ Agregar abono</button><div class="md-total"><span><strong data-md-count>0</strong> abonos · Total <strong data-md-total>L 0.00</strong></span></div></div><p class="md-error" data-md-error role="alert"></p></form>';
   showModal('Abonos varios',header,'<button class="btn btn-outline" type="button" data-md-back>← Atrás</button><button class="btn btn-outline" type="button" data-md-next>Siguiente abono →</button><button class="btn btn-primary" type="button" data-md-review>Revisar listado →</button><button class="btn btn-primary" type="button" data-md-save hidden>Guardar abonos</button>',true);
   const modal=document.querySelector('#modal-root .modal');if(modal)modal.classList.add('lg-multi-date-modal','md-wizard','md-reference-wizard');
   const modalHeader=modal?.querySelector('.modal-header');if(modalHeader){const brand=document.createElement('div');brand.className='md-brand-reference';brand.innerHTML='<span aria-hidden="true">▱</span> LOTIGEST <b>PRO</b>';modalHeader.prepend(brand);}
@@ -233,12 +261,12 @@ function mdExcelDraftRows(sheets,context){
    const parsed=mdExcelDraftRows(sheets,{clientName:session.clientName,today:mdToday(),parseDate:mdDateISO,draftRefs:existing.map(r=>r.receiptRef).filter(Boolean),draftCount:existing.length,lots:lots.map(l=>({stage:l.stage,block:l.block,solar:l.sourceNumber||l.number||l.id})),exists:ref=>Boolean(window.lotigestOwnerPayments.findReceiptCorrelativo(db,ref))});
    if(session.kind==='owner'&&session.docs.length!==1)throw Error('Selecciona una sola ficha para importar sus abonos.');
    const imported=parsed.map((r,i)=>({...mdCreateEntry(),...r,dateText:mdHumanDate(r.date),dateEdited:true,amountEdited:true,refEdited:true,expanded:!existing.length&&i===0}));
-   session.rows=[...existing,...imported];mdStage='data';mdReviewedKey=null;mdRenderRows();
+   session.rows=[...existing,...imported];if(session.kind==='sale'){session.alignFirstDue=true;const align=document.getElementById('md-align-first-due');if(align)align.checked=true;}mdStage='data';mdReviewedKey=null;mdRenderRows();
    status.textContent=imported.length+' abonos importados al borrador. Pulsa Revisar listado; todavía no se han guardado pagos.';
   }catch(error){if(input.isConnected)status.textContent=error.message;}
   finally{input.disabled=false;input.value='';}
  }
- document.addEventListener('change',event=>{if(event.target.id==='md-import-file')mdImportFile(event.target);});
+ document.addEventListener('change',event=>{if(event.target.id==='md-import-file')mdImportFile(event.target);if(event.target.id==='md-align-first-due'&&mdState){mdState.alignFirstDue=event.target.checked;mdStage='data';mdReviewedKey=null;mdWizardPaint();}});
  document.addEventListener('click',event=>{
   if(!event.target.closest?.('[data-md-import-template]'))return;
   downloadExcel('LOTIGEST_Plantilla_Abonos_Varios.xlsx',['Fecha','Monto (L)','Correlativo','Cliente','TIPO DE PAGO'],[]);
@@ -248,7 +276,7 @@ function mdExcelDraftRows(sheets,context){
   list.innerHTML=mdState.rows.map(mdRowMarkup).join('');
   mdRefresh();mdWizardPaint();
  }
- function mdReviewSignature(rows){return JSON.stringify(rows.map(r=>[r.id,r.date,r.cents,r.raw,r.statementId,r.paymentType||'auto',r.photo?.name||'',r.photo?.size||0,r.photo?.lastModified||0]));}
+ function mdReviewSignature(rows){return JSON.stringify([Boolean(mdState?.alignFirstDue),rows.map(r=>[r.id,r.date,r.cents,r.raw,r.statementId,r.paymentType||'auto',r.photo?.name||'',r.photo?.size||0,r.photo?.lastModified||0])]);}
  function mdWizardPaint(){
   const modal=mdRoot()?.closest('.modal');if(!modal||!mdState)return;
   modal.dataset.mdStage=mdStage;
@@ -266,7 +294,8 @@ function mdExcelDraftRows(sheets,context){
    const rows=mdValidate();const plans=mdPreviewAllocations(rows);mdReviewedKey=mdReviewSignature(rows);mdStage='review';
    const host=document.getElementById('md-review');if(!host)return;
    const cents=rows.reduce((n,r)=>n+r.cents,0);
-   host.innerHTML='<h3>Revisar abonos</h3><p>Verifica fechas, correlativos y montos antes de guardar.</p><div class="md-review-table"><table><thead><tr><th>Fecha</th><th>Correlativo</th><th>Tipo</th><th>Monto</th><th>Acciones</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+mdSafe(mdHumanDate(r.date))+'</td><td class="md-review-ref">'+mdSafe(r.raw)+'</td><td>'+mdSafe((plans.get(r.id)?.paymentApplication==='prima'||r.paymentType==='prima')?'PRIMA':'ABONO')+'</td><td class="md-review-money">'+mdSafe(mdFmt(r.cents/100))+(plans.has(r.id)?'<div class="sm muted">'+(plans.get(r.id).paymentApplication==='prima'?'PRIMA · pendiente antes del pago: ':'Cuota conjunta: ')+mdSafe(mdFmt(plans.get(r.id).minimumCents/100))+(plans.get(r.id).shortfallCents>0?(plans.get(r.id).paymentApplication==='prima'?'<br>Prima parcial · resta '+mdSafe(mdFmt(plans.get(r.id).shortfallCents/100)):'<br>Abono parcial · consulta el faltante en el calendario'):'')+'<br>Excedente: '+mdSafe(mdFmt(plans.get(r.id).excessCents/100))+'<br>'+plans.get(r.id).allocations.map(a=>{const s=db.sales.find(s=>s.id===a.saleId),l=getLot(s?.lotId);return mdSafe('B '+(l?.block||'—')+' / S '+(l?.sourceNumber||l?.id||'—')+': '+mdFmt(a.amount));}).join('<br>')+'</div>':'')+'</td><td><button type="button" data-md-goto="'+mdSafe(r.id)+'">Editar</button><button type="button" data-md-review-remove="'+mdSafe(r.id)+'">Quitar</button></td></tr>').join('')+'</tbody></table></div><div class="md-review-total">'+rows.length+' abono(s) · Total a registrar <strong>'+mdSafe(mdFmt(cents/100))+'</strong></div><p>Aún no se ha registrado ningún pago.</p><label class="md-review-confirm"><input type="checkbox" id="md-review-confirm"> He revisado la información</label>';
+   const calendar=(plans.dateChanges||[]).map(c=>'<p><strong>Primera cuota:</strong> '+mdSafe(c.from||'Sin fecha')+' → <strong>'+mdSafe(c.to)+'</strong> · '+mdSafe(getLot(c.lotId)?.block||'')+' / '+mdSafe(getLot(c.lotId)?.sourceNumber||c.lotId)+'. Se actualizarán contrato, calendario y amortización al guardar.</p>').join('');
+   host.innerHTML=calendar+'<h3>Revisar abonos</h3><p>Verifica fechas, correlativos y montos antes de guardar.</p><div class="md-review-table"><table><thead><tr><th>Fecha</th><th>Correlativo</th><th>Tipo</th><th>Monto</th><th>Acciones</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+mdSafe(mdHumanDate(r.date))+'</td><td class="md-review-ref">'+mdSafe(r.raw)+'</td><td>'+mdSafe((plans.get(r.id)?.paymentApplication==='prima'||r.paymentType==='prima')?'PRIMA':'ABONO')+'</td><td class="md-review-money">'+mdSafe(mdFmt(r.cents/100))+(plans.has(r.id)?'<div class="sm muted">'+(plans.get(r.id).paymentApplication==='prima'?'PRIMA · pendiente antes del pago: ':'Cuota conjunta: ')+mdSafe(mdFmt(plans.get(r.id).minimumCents/100))+(plans.get(r.id).shortfallCents>0?(plans.get(r.id).paymentApplication==='prima'?'<br>Prima parcial · resta '+mdSafe(mdFmt(plans.get(r.id).shortfallCents/100)):'<br>Abono parcial · consulta el faltante en el calendario'):'')+'<br>Excedente: '+mdSafe(mdFmt(plans.get(r.id).excessCents/100))+'<br>'+plans.get(r.id).allocations.map(a=>{const s=db.sales.find(s=>s.id===a.saleId),l=getLot(s?.lotId);return mdSafe('B '+(l?.block||'—')+' / S '+(l?.sourceNumber||l?.id||'—')+': '+mdFmt(a.amount));}).join('<br>')+'</div>':'')+'</td><td><button type="button" data-md-goto="'+mdSafe(r.id)+'">Editar</button><button type="button" data-md-review-remove="'+mdSafe(r.id)+'">Quitar</button></td></tr>').join('')+'</tbody></table></div><div class="md-review-total">'+rows.length+' abono(s) · Total a registrar <strong>'+mdSafe(mdFmt(cents/100))+'</strong></div><p>Aún no se ha registrado ningún pago.</p><label class="md-review-confirm"><input type="checkbox" id="md-review-confirm"> He revisado la información</label>';
    mdWizardPaint();host.scrollIntoView?.({block:'start',behavior:'smooth'});
   }catch(e){mdError(e.message||'Revisa los abonos antes de continuar.');}
  }
@@ -537,8 +566,9 @@ function mdExcelDraftRows(sheets,context){
   for(const row of rows){
    let plan;try{plan=mdPlanSaleRow(working,row);}catch(e){throw Error('Abono '+(row.position+1)+' · Recibo '+row.raw+': '+e.message);}
    plans.set(row.id,plan);
-   for(const a of plan.allocations)working.payments.push({id:'preview-'+row.id+'-'+a.saleId,saleId:a.saleId,amount:a.amount,date:row.date,concept:a.concept||'Abono mensual',paymentApplication:a.paymentApplication});
+   for(const a of plan.allocations)working.payments.push({id:'preview-'+row.id+'-'+a.saleId,saleId:a.saleId,amount:a.amount,date:row.date,receiptReference:row.raw,concept:a.concept||'Abono mensual',paymentApplication:a.paymentApplication});
   }
+  plans.dateChanges=mdState.alignFirstDue?mdFirstInstallmentChanges(db,working,mdState.saleIds||[mdState.saleId]):[];
   return plans;
  }
  function mdReceiptProof(state,item){
@@ -564,7 +594,8 @@ function mdExcelDraftRows(sheets,context){
   try{if(mdReviewSignature(mdValidate())!==mdReviewedKey){mdReview();return;}if(!document.getElementById('md-review-confirm')?.checked){mdError('Confirma que has revisado el prelistado antes de guardar.');return;}}catch(e){mdError(e.message);return;}
   mdSaving=true;const btn=document.querySelector('[data-md-save]');if(btn){btn.disabled=true;btn.textContent='Guardando…';}
   try{
-   const ordered=mdValidate();let next=JSON.parse(JSON.stringify(db)),saved=[],attachments=[],pendingPartial=[];
+   const ordered=mdValidate(),preview=mdPreviewAllocations(ordered);let next=JSON.parse(JSON.stringify(db)),saved=[],attachments=[],pendingPartial=[];
+   mdApplyFirstInstallmentChanges(next,preview.dateChanges||[],String(cloudUser.name));
    const sale=mdState.kind==='sale'?next.sales.find(s=>s.id===mdState.saleId):null;
    const lot=sale?next.lots.find(l=>l.id===sale.lotId):null;
    if(sale&&(!lot||sale.type!=='credit'))throw Error('El contrato o solar cambió.');

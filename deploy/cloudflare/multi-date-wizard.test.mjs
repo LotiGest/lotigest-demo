@@ -133,3 +133,17 @@ test('tipo PRIMA con prima completa y tipo ABONO con prima pendiente bloquean re
   }finally{dom.window.close();}
  }
 });
+
+test('Excel con recibos atrasados presenta y guarda primera cuota en contrato sin cambiar fechas de recibos',async()=>{
+ const dom=boot(),w=dom.window,d=w.document;
+ try{
+  w.db.sales[0].firstDueDate='2026-04-01';w.db.contractTexts=[{id:'D',saleId:'s1',status:'active',structured:{date:'2026-01-01',firstDueDate:'2026-04-01'}}];
+  w.wizardTest.start({kind:'sale',saleId:'s1',saleIds:['s1'],clientId:'c1',residenceId:'r1',clientName:'Ana',lotLabel:'A-12',docs:[],snapshot:JSON.stringify(w.db),rows:[{id:'empty',date:'',amount:'',receiptRef:'',expanded:true}]});
+  w.readExcelRows=async()=>[{sheet:'Pagos',rows:[['Fecha','Monto','Correlativo','TIPO DE PAGO'],['2026-03-01',1000,'9102','ABONO'],['2026-02-01',1000,'9101','ABONO']]}];
+  const input=d.getElementById('md-import-file');Object.defineProperty(input,'files',{value:[{name:'atrasados.xlsx',size:100}]});await w.wizardTest.importFile(input);
+  assert.equal(d.getElementById('md-align-first-due').checked,true);w.wizardTest.review();assert.match(d.getElementById('md-review').textContent,/2026-02-01/);assert.equal(w.writes,0);
+  d.getElementById('md-review-confirm').checked=true;await w.wizardTest.save();assert.equal(w.writes,1);
+  assert.equal(w.db.sales[0].firstDueDate,'2026-02-01');assert.equal(w.db.contractTexts[0].structured.firstDueDate,'2026-02-01');assert.equal(w.db.sales[0].date,'2026-01-01');
+  assert.deepEqual(new Set(w.db.payments.map(p=>p.date)),new Set(['2026-02-01','2026-03-01']));
+ }finally{dom.window.close();}
+});

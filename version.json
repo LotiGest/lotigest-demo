@@ -1,4 +1,4 @@
 {
-  "version": "1.0.76",
-  "notes": "Importación en Abonos varios acepta TIPO DE PAGO: PRIMA o ABONO. Prima separada de cuotas, validación de saldo pendiente y prelistado por tipo antes de guardar."
+  "version": "1.0.77",
+  "notes": "Abonos por fechas permite iniciar calendario y primera cuota contractual desde el primer abono histórico revisado, excluyendo primas. Mantiene fechas originales y ofrece amortización completa con recibos."
 }
