@@ -312,3 +312,5 @@ html body:has(.lotigest-shell){padding-bottom:calc(88px + env(safe-area-inset-bo
 html body:has(#modal-root .modal-cover):not(.cp-inline-payment) .cp-floating{display:none!important}
 html body.cp-inline-payment:has(#modal-root .modal-cover:not(:has(.lg-payment-modern))) .cp-floating{display:none!important}
 @media print{html body .cp-floating{display:none!important}html body:has(.lotigest-shell){padding-bottom:0}}
+
+html body .cp-floating .cp-launcher-logo{display:block;width:42px;height:42px;object-fit:contain;background:white;border-radius:50%;padding:3px;box-sizing:border-box;pointer-events:none}

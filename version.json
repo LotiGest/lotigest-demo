@@ -1,4 +1,4 @@
 {
-  "version": "1.0.73",
-  "notes": "Abonos varios incluye un icono visible de Importar Excel y Descargar formato. Carga archivos .xlsx o .csv a un borrador, valida datos y duplicados y permite revisar antes de guardar."
+  "version": "1.0.74",
+  "notes": "El botón flotante de accesos muestra el icono de Grupo H configurado en la empresa."
 }
