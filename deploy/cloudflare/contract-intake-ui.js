@@ -1397,6 +1397,21 @@ function contractRelocationFilter(form,changed){
  select.innerHTML=option('','Selecciona un solar')+filtered.map(l=>option(l.id,'Etapa '+(l.stage??'—')+' · Bloque '+(l.block||'—')+' · Solar '+(l.sourceNumber||l.number||l.id))).join('');
  select.value=filtered.some(l=>l.id===before)?before:'';
 }
+function contractCorrectClientName(state,clientId,value,actor){
+ const name=String(value||'').trim().replace(/\s+/g,' '),client=state.clients.find(c=>c.id===clientId);
+ if(!client)throw Error('No se encontró al cliente del contrato.');
+ if(name.length<2||name.length>200||/[\u0000-\u001f\u007f]/.test(String(value)))throw Error('Escribe el nombre completo del cliente (entre 2 y 200 caracteres).');
+ if(name===client.name)return;
+ const previous=client.name,at=new Date().toISOString();
+ client.nameEditHistory??=[];client.nameEditHistory.push({before:previous,after:name,by:actor,at});client.name=name;
+ const saleIds=new Set(state.sales.filter(s=>s.clientId===clientId).map(s=>s.id));
+ for(const d of state.contractTexts||[])if(d.clientId===clientId){d.structured??={};d.structured.name=name;if('clientName' in d)d.clientName=name;d.updatedAt=at;}
+ for(const key of ['ownerPayments','historicalPayments','historicalContracts','ownershipStatements','receipts','payments'])for(const row of state[key]||[]){
+  if(row.clientId!==clientId&&!saleIds.has(row.saleId))continue;
+  if('clientName' in row)row.clientName=name;
+  if(row.receiptInfo)row.receiptInfo.clientName=name;
+ }
+}
 function contractManageEditOpen(id){
  if(!contractIntakeAdmin()){toast('Solo un administrador con sincronización confirmada puede editar contratos.','error');return;}
  const d=contractManageRecord(id);
@@ -1412,7 +1427,8 @@ function contractManageEditOpen(id){
   '<label class="field-group"><span>Plazo (meses)</span><input name="months" type="number" min="1" max="360" step="1" required value="'+esc(v.months??'')+'"></label>'+
   field('Fecha del contrato','date','date')+field('Primera cuota','firstDueDate','date')+(sale&&!d.structured?.firstDueDate?'<p class="sm muted">La ficha no contiene la primera cuota pactada. Vencimiento sugerido sin período especial: '+esc(contractSuggestedFirstDue(v.date))+'. Verifica el documento original antes de guardar.</p>':''):'';
  showModal('Editar contrato',
-  '<p><strong>'+esc(client?.name||v.name||'Cliente')+'</strong> · DNI '+esc(client?.identity||v.identity||'')+'</p>'+
+  '<p style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong>'+esc(client?.name||v.name||'Cliente')+'</strong><button type="button" class="btn btn-outline btn-sm" data-contract-name-edit aria-label="Editar nombre del cliente" title="Editar nombre" aria-expanded="false" aria-controls="contract-name-field" style="padding:5px 9px;min-height:36px">✎</button><span> · DNI '+esc(client?.identity||v.identity||'')+'</span></p>'+
+  '<div id="contract-name-field" hidden style="margin-bottom:16px"><label class="field-group" for="contract-client-name">Nombre completo del cliente</label><input id="contract-client-name" name="clientName" form="contract-manage-edit" autocomplete="name" maxlength="200" required disabled value="'+esc(client?.name||v.name||'')+'" style="width:100%;box-sizing:border-box"><small>La corrección se aplicará a este cliente y sus contratos al guardar los cambios.</small></div>'+
   '<p>Etapa '+esc(lot?.stage||'—')+' · Bloque '+esc(lot?.block||'—')+' · Solar '+esc(lot?.sourceNumber||'—')+'</p>'+
   '<p class="sm muted">Las medidas se obtienen del inventario del solar seleccionado. '+(sale&&financial?'Puedes corregir precio, prima pactada, plazo y ambas fechas. Los recibos se conservan; se recalcula la amortización. Fecha de venta registrada: '+esc(sale.date)+'. Los cambios financieros requieren motivo y PIN.':financial?'Puedes corregir precio, prima pactada, fechas y plazo.':'Venta de contado: condiciones financieras protegidas.')+'</p>'+
   '<form id="contract-manage-edit"><input name="documentId" type="hidden" value="'+esc(id)+'">'+contractRelocationOptions(d)+'<div class="form-grid">'+basic+credit+'</div>'+
@@ -1468,6 +1484,7 @@ async function contractManageEditSave(form){
    }finally{contractManageEditBusy=false;}}
   contractRelocateSolar(next,d.id,newLotId,cloudUser.name,reason,new Date().toISOString());
  }
+ if(data.clientName!==undefined)contractCorrectClientName(next,d.clientId,data.clientName,String(cloudUser.name));
  record.updatedAt=new Date().toISOString();
  if(typeof ensureContractNumbers==='function')ensureContractNumbers(next);
  cloudWrite(JSON.stringify(next));db=next;await cloudFlush();
@@ -1569,6 +1586,8 @@ async function contractManageDeleteSave(form){
  }finally{contractCancellationBusy=false;}
 }
 document.addEventListener('click',event=>{
+ const pencil=event.target.closest?.('[data-contract-name-edit]');
+ if(pencil){event.preventDefault();event.stopImmediatePropagation();const field=document.getElementById('contract-name-field'),input=document.getElementById('contract-client-name');if(field&&input){field.hidden=false;input.disabled=false;pencil.setAttribute('aria-expanded','true');input.focus();input.select();}return;}
  const edit=event.target.closest?.('[data-contract-edit]'),del=event.target.closest?.('[data-contract-delete]');
  if(!edit&&!del)return;
  event.preventDefault();event.stopImmediatePropagation();

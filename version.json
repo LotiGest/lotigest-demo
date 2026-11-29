@@ -1,4 +1,4 @@
 {
-  "version": "1.0.69",
-  "notes": "Al corregir el solar desde Contratos se trasladan automáticamente la prima, los abonos y las fichas históricas vinculadas, conservando fechas, montos y correlativos sin duplicar pagos."
+  "version": "1.0.70",
+  "notes": "Editar contrato incluye un lápiz junto al nombre para corregir el nombre del cliente y actualizar sus contratos y referencias de pagos al guardar."
 }
