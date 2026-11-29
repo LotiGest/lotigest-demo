@@ -1,4 +1,4 @@
 {
-  "version": "1.0.72",
-  "notes": "Mapa sencillo 2D por defecto, sin generar casas ni relieve al iniciar. Imagen del proyecto y medidas detalladas se cargan solo al solicitarlas."
+  "version": "1.0.73",
+  "notes": "Abonos varios incluye un icono visible de Importar Excel y Descargar formato. Carga archivos .xlsx o .csv a un borrador, valida datos y duplicados y permite revisar antes de guardar."
 }

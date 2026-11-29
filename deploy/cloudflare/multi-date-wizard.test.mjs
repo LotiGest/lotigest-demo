@@ -14,7 +14,7 @@ function boot(){
  w.lotigestOwnerPayments={requireReceiptCorrelativo:x=>{if(!/^\d+$/.test(x))throw Error('Correlativo inválido');return String(BigInt(x));},normalizeReceiptCorrelativo:x=>/^\d+$/.test(x)?String(BigInt(x)):'',findReceiptCorrelativo:()=>null};
  Object.assign(w,{planAutomaticClientPayment,assertMonthlyPayment,assertPrimaPayment,partialPaymentDetails,makePartialPaymentConfirmation,monthlyOwnerLotIds});
  w.eval(partialUI);
- w.eval(source.replace(/\}\)\(\);\s*$/,`window.wizardTest={start(state){mdState=state;mdShow();},save:mdSave,review:mdReview};})();`));
+ w.eval(source.replace(/\}\)\(\);\s*$/,`window.wizardTest={start(state){mdState=state;mdShow();},save:mdSave,review:mdReview,importFile:mdImportFile};})();`));
  const rows=[{id:'a',date:'2026-10-25',dateText:'25 Octubre 2026',amount:'2500',receiptRef:'4421',expanded:true},{id:'b',date:'2026-11-25',dateText:'25 Noviembre 2026',amount:'2500',receiptRef:'4422',expanded:false}];
  w.wizardTest.start({kind:'sale',saleId:'s1',saleIds:['s1'],clientId:'c1',residenceId:'r1',clientName:'Ana',lotLabel:'Etapa 1 • A-12',docs:[],snapshot:JSON.stringify(w.db),rows});return dom;
 }
@@ -79,5 +79,27 @@ test('retry verifies the original saved receipts without creating another paymen
   w.cloudApi=async()=>({revision:1,state:w.db});
   d.querySelector('[data-md-sync]').click();await new Promise(resolve=>setTimeout(resolve,0));
   assert.equal(w.writes,1);assert.equal(w.db.payments.length,2);assert.ok(d.querySelector('.md-result-banner'));
+ }finally{dom.window.close();}
+});
+
+test('Importar Excel muestra el icono y agrega un borrador revisable sin guardar pagos',async()=>{
+ const dom=boot(),w=dom.window,d=w.document;
+ try{
+  const input=d.getElementById('md-import-file');assert.ok(input);assert.match(input.parentElement.textContent,/Importar Excel/);assert.ok(d.querySelector('[data-md-import-template]'));
+  w.readExcelRows=async()=>[{sheet:'Pagos',rows:[['Fecha','Monto (L)','Correlativo','Cliente'],['2026-11-20',1000,'9001','Ana'],['2026-11-21',1000,'9002','Ana']]}];
+  Object.defineProperty(input,'files',{value:[{name:'pagos.xlsx',size:100}],configurable:true});
+  await w.wizardTest.importFile(input);assert.equal(w.writes,0);assert.equal(w.db.payments.length,0);
+  assert.match(d.querySelector('[data-md-import-status]').textContent,/2 abonos importados/);
+  w.wizardTest.review();assert.equal(d.querySelectorAll('#md-review tbody tr').length,4);assert.equal(w.writes,0);
+  d.getElementById('md-review-confirm').checked=true;await w.wizardTest.save();assert.equal(w.writes,1);assert.equal(w.db.payments.length,4);
+ }finally{dom.window.close();}
+});
+test('un Excel con correlativo repetido conserva íntegro el borrador anterior',async()=>{
+ const dom=boot(),w=dom.window,d=w.document;
+ try{
+  w.readExcelRows=async()=>[{sheet:'Pagos',rows:[['Fecha','Monto','Correlativo'],['2026-11-20',1000,'9001'],['2026-11-21',1000,'00004421']]}];
+  const input=d.getElementById('md-import-file');Object.defineProperty(input,'files',{value:[{name:'pagos.xlsx',size:100}]});
+  await w.wizardTest.importFile(input);assert.equal(w.writes,0);assert.match(d.querySelector('[data-md-import-status]').textContent,/repetido/);
+  w.wizardTest.review();assert.equal(d.querySelectorAll('#md-review tbody tr').length,2);
  }finally{dom.window.close();}
 });

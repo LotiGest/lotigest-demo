@@ -1,3 +1,43 @@
+// Spreadsheet rows become an editable draft; the normal payment review/save remains authoritative.
+function mdExcelDraftRows(sheets,context){
+ const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+ const aliases={date:['fecha','fechadepago','fechadelpago'],amount:['monto','montol','montolempiras','importe','valor'],ref:['correlativo','recibo','norecibo','numeroderecibo','nrecibo','folio'],client:['cliente','nombre','nombrecliente','nombredelcliente','nombrecompleto','nombrecompletodelcliente'],type:['tipo','tipodepago'],solar:['solar','solares'],block:['bloque'],stage:['etapa']};
+ const normalizeRef=v=>String(v).replace(/^0+(?=\d)/,'');
+ const used=new Set(context.draftRefs.map(normalizeRef)),out=[];let found=false;
+ for(const sheet of sheets){
+  const rows=sheet.rows||[];let index=-1,columns={};
+  for(let i=0;i<Math.min(rows.length,25);i++){
+   const cols={};rows[i].forEach((v,j)=>{const k=Object.keys(aliases).find(k=>aliases[k].includes(norm(v)));if(k)cols[k]=j;});
+   if(['date','amount','ref'].every(k=>k in cols)){index=i;columns=cols;break;}
+  }
+  if(index<0)continue;found=true;
+  for(let i=index+1;i<rows.length;i++){
+   const row=rows[i];if(!row.some(v=>String(v??'').trim()))continue;
+   const fail=message=>{throw Error((sheet.sheet||'Excel')+' · fila '+(i+1)+': '+message);};
+   const get=k=>columns[k]===undefined?'':row[columns[k]]??'';
+   if(String(get('client')).trim()&&norm(get('client'))!==norm(context.clientName))fail('el cliente no coincide con '+context.clientName+'.');
+   if(String(get('type')).trim()&&!['abono','cuota','abonomensual'].includes(norm(get('type'))))fail('solo se importan abonos; registra las primas desde su opción correspondiente.');
+   if(['solar','block','stage'].some(k=>String(get(k)).trim())){
+    if(context.lots.length!==1)fail('para varios solares importa el monto total del cliente y deja etapa, bloque y solar vacíos.');
+    const lot=context.lots[0];
+    for(const k of ['solar','block','stage'])if(String(get(k)).trim()&&norm(get(k))!==norm(lot[k]))fail('el '+k+' no coincide con el solar seleccionado.');
+   }
+   let rawDate=get('date');
+   if(typeof rawDate==='number'&&Number.isInteger(rawDate)&&rawDate>10000&&rawDate<80000)rawDate=new Date((rawDate-25569)*86400000).toISOString().slice(0,10);
+   const date=context.parseDate(rawDate);if(!date||date>context.today)fail('fecha inválida o futura.');
+   const value=String(get('amount')).trim().replace(/^L\.?\s*/i,'').replace(/,/g,'');
+   if(!/^\d+(?:\.\d{1,2})?$/.test(value)||!Number.isSafeInteger(Math.round(Number(value)*100))||Number(value)<=0)fail('monto inválido.');
+   const rawRef=get('ref'),ref=String(rawRef).trim();
+   if(!/^\d{1,80}$/.test(ref)||typeof rawRef==='number'&&!Number.isSafeInteger(rawRef))fail('correlativo inválido; usa formato de texto en Excel.');
+   const key=normalizeRef(ref);if(used.has(key)||context.exists(ref))fail('correlativo '+ref+' repetido o ya registrado.');
+   used.add(key);out.push({date,amount:value,receiptRef:ref});
+   if(out.length+context.draftCount>200)fail('se permiten hasta 200 abonos por importación.');
+  }
+ }
+ if(!found)throw Error('El archivo necesita las columnas Fecha, Monto (L) y Correlativo.');
+ if(!out.length)throw Error('El archivo no contiene abonos.');
+ return out;
+}
 (function installLotigestMultiDateAbonos(){
  'use strict';
  let mdState=null,mdSaving=false,mdSaved=null,mdLastPaymentTarget=null,mdStage='data',mdReviewedKey=null;
@@ -169,6 +209,7 @@
   const last=mdLastPaymentFor(mdState,db,mdState.docs?.[0]?.id);
   const lastLine='<aside class="md-last-inline" role="status">▤ <span>Último pago: '+(last?mdSafe(mdHumanDate(last.date))+' · <b class="md-inline-ref">'+mdSafe(last.reference||'Sin correlativo')+'</b> · <b class="md-inline-money">'+mdSafe(mdFmt(last.amount))+'</b>':'Sin pagos registrados')+'</span></aside>';
   const header='<div class="md-client md-client-reference"><span class="md-client-avatar" aria-hidden="true"><svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2z"/></svg></span><div><strong>'+mdSafe(mdState.clientName)+'</strong><span>Contrato: <b>'+mdSafe(contractLabel)+'</b></span><small>'+mdSafe(mdState.lotLabel.replace(/ · Abono total repartido según las cuotas$/,''))+'</small></div></div>'+lastLine+
+    '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0"><label class="btn btn-outline" title="Importar abonos desde Excel" style="display:inline-flex;align-items:center;gap:6px;min-height:40px;cursor:pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v6h16v-6"/></svg>Importar Excel<input id="md-import-file" type="file" accept=".xlsx,.csv" hidden aria-label="Importar Excel de abonos"></label><button type="button" class="btn btn-outline" data-md-import-template>Descargar formato</button></div><p data-md-import-status role="status" style="font-size:13px">Importa Fecha, Monto (L) y Correlativo del cliente seleccionado. Primero revisarás el listado.</p>'+
     '<form id="md-abonos-form"><div id="md-abonos-list"></div><div class="md-wizard-totals"><button type="button" class="btn btn-outline md-add" data-md-add>+ Agregar abono</button><div class="md-total"><span><strong data-md-count>0</strong> abonos · Total <strong data-md-total>L 0.00</strong></span></div></div><p class="md-error" data-md-error role="alert"></p></form>';
   showModal('Abonos varios',header,'<button class="btn btn-outline" type="button" data-md-back>← Atrás</button><button class="btn btn-outline" type="button" data-md-next>Siguiente abono →</button><button class="btn btn-primary" type="button" data-md-review>Revisar listado →</button><button class="btn btn-primary" type="button" data-md-save hidden>Guardar abonos</button>',true);
   const modal=document.querySelector('#modal-root .modal');if(modal)modal.classList.add('lg-multi-date-modal','md-wizard','md-reference-wizard');
@@ -177,6 +218,28 @@
   const form=mdRoot();if(form){const steps=document.createElement('nav');steps.className='md-wizard-steps';steps.setAttribute('aria-label','Pasos del registro');steps.innerHTML='<span data-md-step-label="data"><i>1</i> Datos</span><span class="md-step-line" aria-hidden="true"></span><span data-md-step-label="review"><i>2</i> Revisión</span><span class="md-step-line" aria-hidden="true"></span><span data-md-step-label="confirm"><i>3</i> Confirmación</span>';modal.querySelector('.modal-content').prepend(steps);const tabs=document.createElement('nav');tabs.className='md-wizard-tabs';tabs.setAttribute('aria-label','Abonos del borrador');form.prepend(tabs);const review=document.createElement('section');review.id='md-review';review.hidden=true;form.append(review);}
   mdRenderRows();
  }
+ async function mdImportFile(input){
+  const file=input.files?.[0],session=mdState,status=document.querySelector('[data-md-import-status]');if(!file||!session||mdSaving||mdSaved)return;
+  input.disabled=true;status.textContent='Leyendo '+file.name+'…';
+  try{
+   if(!/\.(xlsx|csv)$/i.test(file.name)||file.size>5*1024*1024)throw Error('Selecciona un archivo .xlsx o .csv de hasta 5 MB.');
+   const sheets=/\.xlsx$/i.test(file.name)?await readExcelRows(file):[{sheet:'CSV',rows:buyerCsvRows(await file.text())}];
+   if(mdState!==session||!input.isConnected||mdSaving||mdSaved)return;
+   const existing=session.rows.filter(mdRowHasPayment);
+   const lots=session.kind==='sale'?session.saleIds.map(id=>getLot(getSale(id)?.lotId)).filter(Boolean):session.docs.flatMap(d=>(d.references||[]).map(r=>({stage:r.stage,block:r.block,sourceNumber:r.lot})));
+   const parsed=mdExcelDraftRows(sheets,{clientName:session.clientName,today:mdToday(),parseDate:mdDateISO,draftRefs:existing.map(r=>r.receiptRef).filter(Boolean),draftCount:existing.length,lots:lots.map(l=>({stage:l.stage,block:l.block,solar:l.sourceNumber||l.number||l.id})),exists:ref=>Boolean(window.lotigestOwnerPayments.findReceiptCorrelativo(db,ref))});
+   if(session.kind==='owner'&&session.docs.length!==1)throw Error('Selecciona una sola ficha para importar sus abonos.');
+   const imported=parsed.map((r,i)=>({...mdCreateEntry(),...r,dateText:mdHumanDate(r.date),dateEdited:true,amountEdited:true,refEdited:true,expanded:!existing.length&&i===0}));
+   session.rows=[...existing,...imported];mdStage='data';mdReviewedKey=null;mdRenderRows();
+   status.textContent=imported.length+' abonos importados al borrador. Pulsa Revisar listado; todavía no se han guardado pagos.';
+  }catch(error){if(input.isConnected)status.textContent=error.message;}
+  finally{input.disabled=false;input.value='';}
+ }
+ document.addEventListener('change',event=>{if(event.target.id==='md-import-file')mdImportFile(event.target);});
+ document.addEventListener('click',event=>{
+  if(!event.target.closest?.('[data-md-import-template]'))return;
+  downloadExcel('LOTIGEST_Plantilla_Abonos_Varios.xlsx',['Fecha','Monto (L)','Correlativo','Cliente'],[]);
+ });
  function mdRenderRows(){
   const list=document.getElementById('md-abonos-list');if(!list||!mdState)return;
   list.innerHTML=mdState.rows.map(mdRowMarkup).join('');
