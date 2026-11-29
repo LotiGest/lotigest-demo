@@ -45,13 +45,31 @@
   const clients=(db.clients||[]).slice().sort((a,b)=>a.name.localeCompare(b.name,'es'));
   showModal('Preparar mensaje',`<form id="cp-compose"><label>Cliente<select name="clientId" required><option value="">Selecciona un cliente</option>${clients.map(c=>`<option value="${safe(c.id)}">${safe(c.name)}</option>`).join('')}</select></label><label>Contrato<input name="contract" required maxlength="100" placeholder="Número de contrato"></label><label>Mensaje<textarea name="body" rows="6" required maxlength="4000">${safe(templates[type])}</textarea></label><input type="hidden" name="type" value="${type}"><p>Se guardará como borrador. No se enviará a WhatsApp.</p></form>`,'<button type="button" class="btn btn-outline" data-action="close-modal">Cancelar</button><button type="submit" form="cp-compose" class="btn btn-primary">Guardar borrador</button>',true);
  }
+ function closeShortcuts(restoreFocus=false){
+  const dock=document.querySelector('.cp-floating'),menu=dock?.querySelector('.cp-shortcuts'),button=dock?.querySelector('.cp-launcher');
+  if(!menu||!button)return;
+  menu.hidden=true;button.setAttribute('aria-expanded','false');button.setAttribute('aria-label','Abrir accesos principales');
+  if(restoreFocus)button.focus();
+ }
+ // Capture closes the menu before the existing navigation handler renders a page.
+ document.addEventListener('click',e=>{
+  const dock=document.querySelector('.cp-floating');if(!dock)return;
+  const button=e.target.closest('.cp-launcher');
+  if(button&&dock.contains(button)){
+   const menu=dock.querySelector('.cp-shortcuts'),open=menu.hidden;
+   menu.hidden=!open;button.setAttribute('aria-expanded',String(open));button.setAttribute('aria-label',open?'Cerrar accesos principales':'Abrir accesos principales');return;
+  }
+  if(!dock.contains(e.target)||e.target.closest('[data-page]'))closeShortcuts();
+ },true);
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('.cp-shortcuts:not([hidden])')){closeShortcuts(true);e.preventDefault();}});
+ document.addEventListener('focusin',e=>{if(!e.target.closest('.cp-floating'))closeShortcuts();});
  function decorate(){
   const shell=document.querySelector('.lotigest-shell');
   if(!shell){document.querySelector('.cp-dock')?.remove();document.body.classList.remove('cp-inline-payment');return;}
   let dock=document.querySelector('.cp-dock');
-  if(!dock){dock=document.createElement('nav');dock.className='cp-dock';dock.setAttribute('aria-label','Accesos principales');document.body.append(dock);}
+  if(!dock){dock=document.createElement('nav');dock.className='cp-dock cp-floating';dock.setAttribute('aria-label','Accesos principales');document.body.append(dock);}
   const key=[page,document.querySelector('.lg-nav .active')?.dataset.page].join(':');
-  if(dock.dataset.key!==key){dock.dataset.key=key;dock.innerHTML=[['dashboard','Inicio','home'],['contracts','Contratos','fileCheck'],['payments','Abonos','wallet'],['arrayan','Solares','map']].map(([id,label,icon])=>`<button type="button" data-page="${id}" ${page===id?'aria-current="page"':''}>${ic(icon)}<span>${label}</span></button>`).join('');}
+  if(dock.dataset.key!==key){dock.dataset.key=key;dock.innerHTML=`<div id="cp-shortcuts" class="cp-shortcuts" hidden>${[['dashboard','Inicio','home'],['contracts','Contratos','fileCheck'],['payments','Abonos','wallet'],['arrayan','Solares','map']].map(([id,label,icon])=>`<button type="button" data-page="${id}" ${page===id?'aria-current="page"':''}>${ic(icon)}<span>${label}</span></button>`).join('')}</div><button type="button" class="cp-launcher" aria-label="Abrir accesos principales" aria-expanded="false" aria-controls="cp-shortcuts" title="Accesos principales"><span aria-hidden="true">⊞</span></button>`;}
   document.body.classList.toggle('cp-inline-payment',page==='payments'&&!!document.querySelector('#modal-root .lg-payment-modern'));
   const root=document.getElementById('modal-root');if(page==='payments'&&root?.querySelector('.lg-payment-modern')&&(!matchMedia('(max-width:700px)').matches||root.querySelector('.pm-reference-payment'))){const phone=matchMedia('(max-width:700px)').matches,target=phone?document.body:document.querySelector('.workspace');if(target&&root.parentElement!==target){if(phone)target.prepend(root);else target.append(root);}}
  }

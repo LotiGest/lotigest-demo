@@ -1,4 +1,4 @@
 {
-  "version": "1.0.66",
-  "notes": "Historial: Ver recibo PDF abre las acciones del recibo, incluyendo enviar un PDF individual por WhatsApp, descargar e imprimir original y copia."
+  "version": "1.0.67",
+  "notes": "Accesos principales recogidos en un botón flotante ⊞. Inicio, Contratos, Abonos y Solares se despliegan al tocarlo y se recogen al elegir o tocar fuera."
 }

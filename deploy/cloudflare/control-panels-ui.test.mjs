@@ -10,7 +10,7 @@ function setup(){
 }
 test('message drafts use real clients, remain unsent, and escape preview',()=>{
  const dom=setup(),w=dom.window,d=w.document;
- assert.match(d.body.textContent,/Pendiente de conexión/);assert.equal(d.querySelectorAll('.cp-dock button').length,4);
+ assert.match(d.body.textContent,/Pendiente de conexión/);assert.equal(d.querySelectorAll('.cp-dock [data-page]').length,4);
  d.querySelector('[data-cp-template]').click();const form=d.getElementById('cp-compose');form.elements.clientId.value='c1';form.elements.contract.value='CT-1';
  form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
  assert.equal(w.db.messageDrafts.length,1);assert.equal(w.db.messageDrafts[0].status,'draft');assert.match(w.db.messageDrafts[0].body,/Ana <Lopez>/);assert.equal(w.saved,1);assert.equal(d.querySelector('.cp-preview lopez'),null);assert.match(d.querySelector('.cp-preview').textContent,/CT-1/);
@@ -48,4 +48,20 @@ test('cobro manual desde Mora conserva mensaje y exige confirmación explícita'
  d.querySelector('[data-cp-confirm-sent]').click();
  assert.equal(w.db.messageDrafts.length,1);assert.equal(w.db.messageDrafts[0].status,'sent-manual');assert.match(d.body.textContent,/confirmado por usuario/);
  dom.window.close();
+});
+
+test('floating shortcuts start closed and close on selection, outside click, Escape and page changes',()=>{
+ const dom=setup(),w=dom.window,d=w.document;
+ try{
+  const menu=()=>d.getElementById('cp-shortcuts'),launcher=()=>d.querySelector('.cp-launcher');
+  assert.equal(menu().hidden,true);
+  launcher().click();assert.equal(menu().hidden,false);assert.equal(launcher().getAttribute('aria-expanded'),'true');
+  d.querySelector('.cp-dock [data-page="contracts"]').click();assert.equal(menu().hidden,true);
+  launcher().click();d.getElementById('app').click();assert.equal(menu().hidden,true);
+  launcher().click();menu().querySelector('button').focus();
+  d.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+  assert.equal(menu().hidden,true);assert.equal(d.activeElement,launcher());
+  launcher().click();w.page='contracts';w.render();assert.equal(menu().hidden,true);
+  assert.equal(d.querySelectorAll('.cp-floating').length,1);assert.equal(w.saved,0);
+ }finally{dom.window.close();}
 });

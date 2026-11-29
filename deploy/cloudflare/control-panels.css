@@ -299,3 +299,16 @@ body.lotigest-dark .mora-month{color:#ffc1c4}
  body.lotigest-dark :is(.lotigest-shell,#modal-root) :is(input[type=date],input[type=month]){color-scheme:dark}
  body.lotigest-dark :is(.lotigest-shell,#modal-root) :is(button,input,select,textarea):focus-visible{outline:2px solid #8ce9b0;outline-offset:2px}
 }
+
+/* Compact launcher replaces the full-width dock on desktop, tablet and phone. */
+html body .cp-dock.cp-floating{left:auto!important;right:max(18px,env(safe-area-inset-right))!important;bottom:max(18px,env(safe-area-inset-bottom))!important;transform:none!important;display:block;width:52px!important;height:52px;max-width:52px!important;padding:0!important;border:0;border-radius:50%!important;background:transparent!important;box-shadow:none;z-index:450!important}
+html body .cp-floating .cp-launcher{width:52px;height:52px;min-height:52px!important;padding:0!important;display:flex;align-items:center;justify-content:center;border:1px solid #62c78a;border-radius:50%;background:#167b43;color:#fff;box-shadow:0 4px 16px #001b1640;font:32px/1 system-ui!important}
+html body .cp-floating .cp-shortcuts{position:absolute;right:0;bottom:64px;width:min(220px,calc(100vw - 36px));max-height:calc(100dvh - 110px);overflow:auto;display:grid;gap:4px;padding:8px;border:1px solid var(--cp-border);border-radius:18px;background:var(--cp-surface);box-shadow:0 8px 28px #001b1640}
+html body .cp-floating .cp-shortcuts[hidden]{display:none!important}
+html body .cp-floating .cp-shortcuts button{flex-direction:row;justify-content:flex-start;gap:12px!important;padding:11px 14px!important;min-height:46px!important;font-size:14px!important;border-radius:12px}
+html body .cp-floating .cp-shortcuts svg{width:23px!important;height:23px!important}
+html body:has(.lotigest-shell){padding-bottom:calc(88px + env(safe-area-inset-bottom))}
+/* Dialog actions remain above the launcher; inline payments keep their shortcuts. */
+html body:has(#modal-root .modal-cover):not(.cp-inline-payment) .cp-floating{display:none!important}
+html body.cp-inline-payment:has(#modal-root .modal-cover:not(:has(.lg-payment-modern))) .cp-floating{display:none!important}
+@media print{html body .cp-floating{display:none!important}html body:has(.lotigest-shell){padding-bottom:0}}
