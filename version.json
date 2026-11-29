@@ -1,4 +1,4 @@
 {
-  "version": "1.0.70",
-  "notes": "Editar contrato incluye un lápiz junto al nombre para corregir el nombre del cliente y actualizar sus contratos y referencias de pagos al guardar."
+  "version": "1.0.71",
+  "notes": "Al editar un nombre se aplica solo al contrato seleccionado por defecto. Permite separar al titular de otros contratos o corregir explícitamente el nombre del mismo cliente en todas sus fichas."
 }
