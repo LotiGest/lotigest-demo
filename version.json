@@ -1,4 +1,4 @@
 {
-  "version": "1.0.74",
-  "notes": "El botón flotante de accesos muestra el icono de Grupo H configurado en la empresa."
+  "version": "1.0.75",
+  "notes": "Comerciales de Etapa 2 ordenados desde LC-1: C-1, C-2, C-3, C-4 y C-5. Se corrige su posición en el mapa, conservando números de solar, clientes, contratos y pagos."
 }

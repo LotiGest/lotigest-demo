@@ -1,4 +1,6 @@
-import {OFFICIAL_MAP_MEASUREMENTS} from './official-map-measurements-data.mjs';
+import {OFFICIAL_MAP_MEASUREMENTS as SOURCE_MAP_MEASUREMENTS} from './official-map-measurements-data.mjs';
+import {correctStage2CommercialMeasurements} from './deploy/cloudflare/stage2-commercial-order.mjs';
+const OFFICIAL_MAP_MEASUREMENTS=correctStage2CommercialMeasurements(SOURCE_MAP_MEASUREMENTS);
 // A PDF label is authoritative for that edge only; shared-boundary rows retain their source.
 // Never replace negotiated dimensions, area, price, owner, payments or manual GPS coordinates.
 export function applyOfficialMapMeasurements(state){
