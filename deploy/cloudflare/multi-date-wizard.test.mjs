@@ -147,3 +147,24 @@ test('Excel con recibos atrasados presenta y guarda primera cuota en contrato si
   assert.deepEqual(new Set(w.db.payments.map(p=>p.date)),new Set(['2026-02-01','2026-03-01']));
  }finally{dom.window.close();}
 });
+
+test('Excel muestra todas las tarjetas con PRIMA y ABONO numerados y guarda por revisión',async()=>{
+ const dom=boot(),w=dom.window,d=w.document;
+ try{
+  w.db.sales[0].downPayment=3000;
+  w.wizardTest.start({kind:'sale',saleId:'s1',saleIds:['s1'],clientId:'c1',residenceId:'r1',clientName:'Ana',lotLabel:'A-12',docs:[],snapshot:JSON.stringify(w.db),rows:[{id:'empty',date:'',amount:'',receiptRef:'',expanded:true}]});
+  w.readExcelRows=async()=>[{sheet:'Pagos',rows:[['Fecha','Monto','Correlativo','TIPO DE PAGO'],['2026-03-01',1000,'9003','ABONO'],['2026-01-01',3000,'9001','PRIMA'],['2026-02-01',1000,'9002','ABONO']]}];
+  const input=d.getElementById('md-import-file');Object.defineProperty(input,'files',{value:[{name:'pagos.xlsx',size:100}]});
+  await w.wizardTest.importFile(input);
+  assert.deepEqual([...d.querySelectorAll('[data-md-row]:not([hidden]) [data-md-row-label]')].map(x=>x.textContent),['PRIMA','ABONO 1','ABONO 2']);
+  assert.equal(w.writes,0);
+  assert.match(d.querySelector('[data-md-review]').textContent,/guardar todos/i);
+  d.querySelector('[data-md-review]').click();
+  assert.equal(d.querySelector('[data-md-save]').hidden,false);
+  assert.match(d.querySelector('[data-md-save]').textContent,/Guardar todos/);
+  d.getElementById('md-review-confirm').checked=true;await w.wizardTest.save();
+  assert.equal(w.writes,1);assert.equal(w.db.payments.length,3);
+  assert.equal(w.db.payments.find(p=>p.receiptReference==='9001').paymentApplication,'prima');
+  assert.ok(d.querySelector('.md-result-banner'));
+ }finally{dom.window.close();}
+});

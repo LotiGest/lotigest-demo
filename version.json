@@ -1,4 +1,4 @@
 {
-  "version": "1.0.78",
-  "notes": "Importación reconoce fechas numéricas de Excel aunque se reciban como texto, fechas con hora y separadores. Conserva fechas reales y correlativos no consecutivos; explica por separado fechas ilegibles y futuras."
+  "version": "1.0.79",
+  "notes": "Excel en Abonos varios muestra todas las tarjetas editables PRIMA y ABONO numeradas, con revisión y guardado explícito; conserva fechas y correlativos originales."
 }

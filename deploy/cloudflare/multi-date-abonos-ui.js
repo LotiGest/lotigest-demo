@@ -210,11 +210,17 @@ function mdApplyFirstInstallmentChanges(state,changes,actor,at=new Date().toISOS
   if(clients.length<1)return toast('Este solar no tiene propietario confirmado.','error');
   showModal('Elegir propietario para varios abonos','<p>Confirma el propietario antes de registrar los recibos.</p>'+clients.map(id=>'<button type="button" class="btn btn-outline" data-md-pick-owner="'+mdSafe(id)+'" data-md-rid="'+mdSafe(rid)+'">'+mdSafe(getClient(id)?.name||id)+'</button>').join(''),'<button class="btn btn-soft" data-action="close-modal">Cancelar</button>',true);
  }
+ function mdRowLabel(row,index){
+  if(!mdState?.importedBatch)return 'Abono '+(index+1);
+  if(row.paymentType==='prima')return 'PRIMA';
+  const number=mdState.rows.slice(0,index+1).filter(r=>r.paymentType!=='prima').length;
+  return 'ABONO '+number;
+ }
  function mdRowMarkup(row,index){
   const open=Boolean(row.expanded);
   const options=mdState.kind==='owner'?'<label class="md-lot-choice">Ficha / solares<select data-md-field="statementId" data-md-id="'+mdSafe(row.id)+'">'+mdState.docs.map(s=>'<option value="'+mdSafe(s.id)+'" '+(s.id===row.statementId?'selected':'')+'>'+mdSafe(s.sourceName||'Ficha')+' · '+mdSafe((s.references||[]).map(r=>'B '+r.block+' / S '+r.lot).join(', ')||'Solar por confirmar')+'</option>').join('')+'</select></label>':'';
   return '<article class="md-row'+(open?'':' md-row-collapsed')+'" data-md-row="'+mdSafe(row.id)+'">'+
-   '<div class="md-row-top"><button type="button" class="md-row-toggle" data-md-toggle-row="'+mdSafe(row.id)+'" aria-controls="md-row-body-'+mdSafe(row.id)+'" aria-expanded="'+open+'"><span class="md-row-icon" aria-hidden="true">▤</span><strong>Abono '+(index+1)+'</strong><span class="md-row-summary" data-md-summary="'+mdSafe(row.id)+'">'+mdRowSummary(row)+'</span></button>'+
+   '<div class="md-row-top"><button type="button" class="md-row-toggle" data-md-toggle-row="'+mdSafe(row.id)+'" aria-controls="md-row-body-'+mdSafe(row.id)+'" aria-expanded="'+open+'"><span class="md-row-icon" aria-hidden="true">▤</span><strong data-md-row-label>'+mdSafe(mdRowLabel(row,index))+'</strong><span class="md-row-summary" data-md-summary="'+mdSafe(row.id)+'">'+mdRowSummary(row)+'</span></button>'+
    '<div class="md-row-actions"><button type="button" class="md-manual-focus" data-md-edit="'+mdSafe(row.id)+'" aria-label="Escribir fecha, monto y correlativo del abono '+(index+1)+'">✎ Escribir</button>'+
    '<button type="button" class="md-trash" title="Quitar este abono" aria-label="Quitar abono '+(index+1)+'" data-md-remove="'+mdSafe(row.id)+'">✕</button>'+
    '<button type="button" class="md-row-chevron" data-md-toggle-row="'+mdSafe(row.id)+'" aria-controls="md-row-body-'+mdSafe(row.id)+'" aria-expanded="'+open+'" aria-label="'+(open?'Contraer':'Desplegar')+' abono '+(index+1)+'"><span aria-hidden="true">'+(open?'⌃':'⌄')+'</span></button></div></div>'+
@@ -268,9 +274,9 @@ function mdApplyFirstInstallmentChanges(state,changes,actor,at=new Date().toISOS
    const lots=session.kind==='sale'?session.saleIds.map(id=>getLot(getSale(id)?.lotId)).filter(Boolean):session.docs.flatMap(d=>(d.references||[]).map(r=>({stage:r.stage,block:r.block,sourceNumber:r.lot})));
    const parsed=mdExcelDraftRows(sheets,{clientName:session.clientName,today:mdToday(),parseDate:mdDateISO,draftRefs:existing.map(r=>r.receiptRef).filter(Boolean),draftCount:existing.length,lots:lots.map(l=>({stage:l.stage,block:l.block,solar:l.sourceNumber||l.number||l.id})),exists:ref=>Boolean(window.lotigestOwnerPayments.findReceiptCorrelativo(db,ref))});
    if(session.kind==='owner'&&session.docs.length!==1)throw Error('Selecciona una sola ficha para importar sus abonos.');
-   const imported=parsed.map((r,i)=>({...mdCreateEntry(),...r,dateText:mdHumanDate(r.date),dateEdited:true,amountEdited:true,refEdited:true,expanded:!existing.length&&i===0}));
-   session.rows=[...existing,...imported];if(session.kind==='sale'){session.alignFirstDue=true;const align=document.getElementById('md-align-first-due');if(align)align.checked=true;}mdStage='data';mdReviewedKey=null;mdRenderRows();
-   status.textContent=imported.length+' abonos importados al borrador. Pulsa Revisar listado; todavía no se han guardado pagos.';
+   const imported=parsed.slice().sort((a,b)=>a.date.localeCompare(b.date)||Number(b.paymentType==='prima')-Number(a.paymentType==='prima')).map((r,i)=>({...mdCreateEntry(),...r,dateText:mdHumanDate(r.date),dateEdited:true,amountEdited:true,refEdited:true,expanded:!existing.length&&i===0}));
+   session.importedBatch=true;session.rows=[...existing,...imported];if(session.kind==='sale'){session.alignFirstDue=true;const align=document.getElementById('md-align-first-due');if(align)align.checked=true;}mdStage='data';mdReviewedKey=null;mdRenderRows();
+   status.textContent=imported.length+' abonos importados al borrador. Revisa las tarjetas y pulsa Revisar y guardar todos. Todavía no se han guardado pagos.';
   }catch(error){if(input.isConnected)status.textContent=error.message;}
   finally{input.disabled=false;input.value='';}
  }
@@ -289,12 +295,13 @@ function mdApplyFirstInstallmentChanges(state,changes,actor,at=new Date().toISOS
   const modal=mdRoot()?.closest('.modal');if(!modal||!mdState)return;
   modal.dataset.mdStage=mdStage;
   const active=mdState.rows.find(r=>r.expanded)||mdState.rows[0];
-  for(const row of mdState.rows){const card=document.querySelector('[data-md-row="'+row.id+'"]');if(card){card.hidden=mdStage!=='data'||row!==active;if(row===active){card.classList.remove('md-row-collapsed');card.querySelector('.md-row-body').hidden=false;}}}
-  const activeTitle=active&&modal.querySelector('[data-md-row="'+active.id+'"] .md-row-toggle strong');if(activeTitle)activeTitle.textContent='Abono '+(mdState.rows.indexOf(active)+1)+' de '+mdState.rows.length;
-  const tabs=modal.querySelector('.md-wizard-tabs');if(tabs)tabs.innerHTML=mdState.rows.map((r,i)=>'<button type="button" data-md-goto="'+mdSafe(r.id)+'" aria-current="'+(r===active?'step':'false')+'">Abono '+(i+1)+'</button>').join('');
+  for(const row of mdState.rows){const card=document.querySelector('[data-md-row="'+row.id+'"]');if(card){card.hidden=mdStage!=='data'||(!mdState.importedBatch&&row!==active);const open=row===active;card.classList.toggle('md-row-collapsed',!open);card.querySelector('.md-row-body').hidden=!open;}}
+  const activeTitle=active&&modal.querySelector('[data-md-row="'+active.id+'"] .md-row-toggle strong');if(activeTitle&&!mdState.importedBatch)activeTitle.textContent='Abono '+(mdState.rows.indexOf(active)+1)+' de '+mdState.rows.length;
+   modal.classList.toggle('md-imported-batch',Boolean(mdState.importedBatch));
+  const tabs=modal.querySelector('.md-wizard-tabs');if(tabs)tabs.innerHTML=mdState.rows.map((r,i)=>'<button type="button" data-md-goto="'+mdSafe(r.id)+'" aria-current="'+(r===active?'step':'false')+'">'+mdSafe(mdRowLabel(r,i))+'</button>').join('');
   for(const label of modal.querySelectorAll('[data-md-step-label]'))label.classList.toggle('active',label.dataset.mdStepLabel===mdStage);
   const review=document.getElementById('md-review');if(review)review.hidden=mdStage!=='review';
-  const save=modal.querySelector('[data-md-save]'),next=modal.querySelector('[data-md-next]'),reviewButton=modal.querySelector('[data-md-review]');if(save)save.hidden=mdStage!=='review';if(next)next.hidden=mdStage!=='data';if(reviewButton)reviewButton.hidden=mdStage!=='data';
+  const save=modal.querySelector('[data-md-save]'),next=modal.querySelector('[data-md-next]'),reviewButton=modal.querySelector('[data-md-review]');if(save)save.hidden=mdStage!=='review';if(next)next.hidden=mdStage!=='data';if(reviewButton){reviewButton.hidden=mdStage!=='data';reviewButton.textContent=mdState.importedBatch?'Revisar y guardar todos →':'Revisar listado →';}if(save)save.textContent=mdState.importedBatch?'Guardar todos los pagos':'Guardar abonos';
   const activeTab=tabs?.querySelector('[aria-current=step]');if(activeTab&&tabs){const left=activeTab.offsetLeft-tabs.offsetLeft;if(left<tabs.scrollLeft||left+activeTab.offsetWidth>tabs.scrollLeft+tabs.clientWidth)tabs.scrollLeft=Math.max(0,left-tabs.clientWidth+activeTab.offsetWidth);}
  }
  function mdReview(){
@@ -303,7 +310,7 @@ function mdApplyFirstInstallmentChanges(state,changes,actor,at=new Date().toISOS
    const host=document.getElementById('md-review');if(!host)return;
    const cents=rows.reduce((n,r)=>n+r.cents,0);
    const calendar=(plans.dateChanges||[]).map(c=>'<p><strong>Primera cuota:</strong> '+mdSafe(c.from||'Sin fecha')+' → <strong>'+mdSafe(c.to)+'</strong> · '+mdSafe(getLot(c.lotId)?.block||'')+' / '+mdSafe(getLot(c.lotId)?.sourceNumber||c.lotId)+'. Se actualizarán contrato, calendario y amortización al guardar.</p>').join('');
-   host.innerHTML=calendar+'<h3>Revisar abonos</h3><p>Verifica fechas, correlativos y montos antes de guardar.</p><div class="md-review-table"><table><thead><tr><th>Fecha</th><th>Correlativo</th><th>Tipo</th><th>Monto</th><th>Acciones</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+mdSafe(mdHumanDate(r.date))+'</td><td class="md-review-ref">'+mdSafe(r.raw)+'</td><td>'+mdSafe((plans.get(r.id)?.paymentApplication==='prima'||r.paymentType==='prima')?'PRIMA':'ABONO')+'</td><td class="md-review-money">'+mdSafe(mdFmt(r.cents/100))+(plans.has(r.id)?'<div class="sm muted">'+(plans.get(r.id).paymentApplication==='prima'?'PRIMA · pendiente antes del pago: ':'Cuota conjunta: ')+mdSafe(mdFmt(plans.get(r.id).minimumCents/100))+(plans.get(r.id).shortfallCents>0?(plans.get(r.id).paymentApplication==='prima'?'<br>Prima parcial · resta '+mdSafe(mdFmt(plans.get(r.id).shortfallCents/100)):'<br>Abono parcial · consulta el faltante en el calendario'):'')+'<br>Excedente: '+mdSafe(mdFmt(plans.get(r.id).excessCents/100))+'<br>'+plans.get(r.id).allocations.map(a=>{const s=db.sales.find(s=>s.id===a.saleId),l=getLot(s?.lotId);return mdSafe('B '+(l?.block||'—')+' / S '+(l?.sourceNumber||l?.id||'—')+': '+mdFmt(a.amount));}).join('<br>')+'</div>':'')+'</td><td><button type="button" data-md-goto="'+mdSafe(r.id)+'">Editar</button><button type="button" data-md-review-remove="'+mdSafe(r.id)+'">Quitar</button></td></tr>').join('')+'</tbody></table></div><div class="md-review-total">'+rows.length+' abono(s) · Total a registrar <strong>'+mdSafe(mdFmt(cents/100))+'</strong></div><p>Aún no se ha registrado ningún pago.</p><label class="md-review-confirm"><input type="checkbox" id="md-review-confirm"> He revisado la información</label>';
+   host.innerHTML=calendar+'<h3>Revisar abonos</h3><p>Verifica fechas, correlativos y montos antes de guardar.</p><div class="md-review-table"><table><thead><tr><th>Fecha</th><th>Correlativo</th><th>Tipo</th><th>Monto</th><th>Acciones</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+mdSafe(mdHumanDate(r.date))+'</td><td class="md-review-ref">'+mdSafe(r.raw)+'</td><td>'+mdSafe((plans.get(r.id)?.paymentApplication==='prima'||r.paymentType==='prima')?'PRIMA':'ABONO')+'</td><td class="md-review-money">'+mdSafe(mdFmt(r.cents/100))+(plans.has(r.id)?'<div class="sm muted">'+(plans.get(r.id).paymentApplication==='prima'?'PRIMA · pendiente antes del pago: ':'Cuota conjunta: ')+mdSafe(mdFmt(plans.get(r.id).minimumCents/100))+(plans.get(r.id).shortfallCents>0?(plans.get(r.id).paymentApplication==='prima'?'<br>Prima parcial · resta '+mdSafe(mdFmt(plans.get(r.id).shortfallCents/100)):'<br>Abono parcial · consulta el faltante en el calendario'):'')+'<br>Excedente: '+mdSafe(mdFmt(plans.get(r.id).excessCents/100))+'<br>'+plans.get(r.id).allocations.map(a=>{const s=db.sales.find(s=>s.id===a.saleId),l=getLot(s?.lotId);return mdSafe('B '+(l?.block||'—')+' / S '+(l?.sourceNumber||l?.id||'—')+': '+mdFmt(a.amount));}).join('<br>')+'</div>':'')+'</td><td><button type="button" data-md-goto="'+mdSafe(r.id)+'">Editar</button><button type="button" data-md-review-remove="'+mdSafe(r.id)+'">Quitar</button></td></tr>').join('')+'</tbody></table></div><div class="md-review-total">'+rows.length+' abono(s) · Total a registrar <strong>'+mdSafe(mdFmt(cents/100))+'</strong></div><p>Aún no se ha registrado ningún pago. Marca la confirmación y pulsa Guardar todos los pagos para registrar los recibos.</p><label class="md-review-confirm"><input type="checkbox" id="md-review-confirm"> He revisado la información</label>';
    mdWizardPaint();host.scrollIntoView?.({block:'start',behavior:'smooth'});
   }catch(e){mdError(e.message||'Revisa los abonos antes de continuar.');}
  }
@@ -350,7 +357,7 @@ function mdApplyFirstInstallmentChanges(state,changes,actor,at=new Date().toISOS
   const total=entered.reduce((acc,r)=>acc+(Number(r.amount)||0),0);
   const totalEl=document.querySelector('[data-md-total]'),count=document.querySelector('[data-md-count]');
   if(totalEl)totalEl.textContent=mdFmt(total);if(count)count.textContent=String(entered.length);
-  for(const r of mdState.rows){const summary=document.querySelector('[data-md-summary="'+r.id+'"]');if(summary)summary.innerHTML=mdRowSummary(r);}
+  for(const [index,r] of mdState.rows.entries()){const summary=document.querySelector('[data-md-summary="'+r.id+'"]');if(summary)summary.innerHTML=mdRowSummary(r);if(mdState.importedBatch){const label=document.querySelector('[data-md-row="'+r.id+'"] [data-md-row-label]');if(label)label.textContent=mdRowLabel(r,index);const tab=document.querySelector('.md-wizard-tabs [data-md-goto="'+r.id+'"]');if(tab)tab.textContent=mdRowLabel(r,index);}}
   const references=new Map();
   for(const r of mdState.rows){
    const key=window.lotigestOwnerPayments?.normalizeReceiptCorrelativo(r.receiptRef);
@@ -655,7 +662,7 @@ function mdApplyFirstInstallmentChanges(state,changes,actor,at=new Date().toISOS
    if(!confirmed)toast('Los abonos quedaron en este dispositivo pendientes de sincronización. No compartas comprobantes hasta confirmar el guardado en Cloudflare.','error');
    else toast(saved.length+' abonos individuales guardados en Cloudflare.');
   }catch(e){mdError(e.message||'No se pudieron guardar los abonos.');}
-  finally{mdSaving=false;if(btn?.isConnected){btn.disabled=false;btn.textContent='Guardar abonos';}}
+  finally{mdSaving=false;if(btn?.isConnected){btn.disabled=false;btn.textContent=mdState?.importedBatch?'Guardar todos los pagos':'Guardar abonos';}}
  }
  function mdShowSaved(){
   if(!mdSaved)return;
