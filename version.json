@@ -1,4 +1,4 @@
 {
-  "version": "1.0.81",
-  "notes": "Mejora de contraste día/noche en selector de clientes y pagos: filtro de prima, resultados, botones, etiquetas y calendario."
+  "version": "1.0.82",
+  "notes": "Activa el crédito de todos los solares al guardar un nuevo contrato manual. La prima no cobrada sigue pendiente, sin inventar recibos. Conserva fechas, validaciones y fichas históricas."
 }

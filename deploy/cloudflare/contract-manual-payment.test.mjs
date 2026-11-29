@@ -42,8 +42,11 @@ function setup(){
 test('nuevo contrato manual guarda medidas del inventario y no inventa pagos',async()=>{
  const x=setup();await x.run(form(x.data));
  const next=x.db();validate(next);validateNewMonthlyPayments(x.before,next);
- assert.equal(next.contractTexts[0].status,'pending-sale');
- assert.equal(next.sales.length,0);assert.equal(next.payments.length,0);
+ assert.equal(next.contractTexts[0].status,'active');
+ assert.equal(next.sales.length,1);assert.equal(next.payments.length,0);
+ assert.equal(next.contractTexts[0].saleId,next.sales[0].id);assert.equal(next.sales[0].openingPaid,0);
+ assert.equal(next.lots[0].status,'sold');assert.equal(next.lots[0].pendingContractId,undefined);
+ assert.equal(next.contractTexts[0].structured.downPaymentReceived,false);
  assert.equal(next.lots[0].area,170);assert.equal(next.lots[0].dimensions.front,10);
  assert.equal(next.contractTexts[0].structured.date,'2026-11-01');
  assert.equal(x.writes(),1);
@@ -160,4 +163,15 @@ test('no permite convertir un apartado perteneciente a otro titular',async()=>{
  const before=JSON.stringify(x.db());
  await assert.rejects(x.run(form(x.data)),/apartado vigente/);
  assert.equal(x.writes(),0);assert.equal(JSON.stringify(x.db()),before);
+});
+
+test('guardar contrato manual de dos solares activa ambos sin registrar prima ni abonos',async()=>{
+ const x=setup();Object.assign(x.data,{price:'450000',down:'100000',solarPrice_0:'200000',solarDown_0:'50000',extraLotId_0:'L2',extraStage_0:'2',solarPrice_1:'250000',solarDown_1:'50000'});
+ await x.run(form(x.data));const next=x.db();validate(next);validateNewMonthlyPayments(x.before,next);
+ assert.equal(x.writes(),1);assert.equal(next.sales.length,2);assert.equal(next.payments.length,0);
+ assert.ok(next.contractTexts.every(d=>d.status==='active'&&next.sales.some(s=>s.id===d.saleId)));
+ assert.equal(next.sales.reduce((n,s)=>n+s.price,0),450000);assert.equal(next.sales.reduce((n,s)=>n+s.downPayment,0),100000);
+});
+test('contrato manual sin fechas de crédito no se guarda',async()=>{
+ const x=setup();x.data.date='';x.data.firstDueDate='';await assert.rejects(x.run(form(x.data)),/fecha del contrato y la primera cuota/);assert.equal(x.writes(),0);
 });

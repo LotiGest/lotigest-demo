@@ -544,7 +544,7 @@ function contractIntakeFields(){
   '<label>Observaciones del documento<textarea name="observations" rows="4" style="width:100%">'+esc(c.observations||'')+'</textarea></label>'+
   (contractIntakeWorking?.mode==='manual'?'':'<details><summary>Ver/corregir texto reconocido completo</summary><textarea name="rawText" rows="9" style="width:100%">'+esc(c.rawText||'')+'</textarea></details>')+
   '<div id="contract-intake-alert" role="alert">'+(!String(c.name||'').trim()?'<strong>Falta el nombre del cliente.</strong> Corrígelo antes de guardar.':'')+'</div>'+
-  '<p class="sm muted">Guardar ficha vincula al cliente con el solar. Si marcas prima recibida, también se crea la venta y un cobro real de prima. Si no la marcas, se conserva pendiente y podrás activar el crédito después.</p></form>';
+  '<p class="sm muted">Guardar contrato manual activa el crédito automáticamente. La prima solo se registra como recibida si confirmas su cobro real. Las fichas importadas requieren revisión antes de activar.</p></form>';
 }
 function contractIntakeLocalToday(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
 function contractIntakeOpen(clientId='',mode='ocr'){
@@ -769,12 +769,13 @@ async function contractIntakeSave(form){
   Object.assign(data,{lotId:first.id,stage:first.stage,block:first.block,number:String(first.sourceNumber||first.number||'')});
   if(chosen.length>1)data.lots=chosen.map(x=>({lotId:x.lot.id,stage:x.lot.stage,price:x.price,down:Number(x.down)}));
  }
- const received=original.mode==='manual'&&data.primaPaid==='on';
+ const autoActivate=original.mode==='manual';
+ const received=autoActivate&&data.primaPaid==='on';
  if(data.date){buyerDate(data.date,'fecha del contrato');if(!data.firstDueDate)data.firstDueDate=contractSuggestedFirstDue(data.date);}
  if(data.firstDueDate&&(!data.date||buyerDate(data.firstDueDate,'primera cuota')<data.date))throw Error('La fecha de la primera cuota no puede ser anterior a la fecha del contrato.');
  if(data.date&&data.date>businessToday())throw Error('La fecha del contrato no puede estar en el futuro.');
+ if(autoActivate&&(!data.date||!data.firstDueDate))throw Error('Registra la fecha del contrato y la primera cuota para activar el crédito.');
  if(received){
-  if(!data.date||!data.firstDueDate)throw Error('Para guardar una prima pagada, registra la fecha del contrato y la primera cuota.');
   if(!data.primaDate||buyerDate(data.primaDate,'fecha del pago de prima')<data.date||data.primaDate>businessToday())throw Error('Comprueba la fecha real de la prima. Debe ser posterior al contrato y no futura.');
   if(!['Efectivo','Transferencia','Tarjeta'].includes(data.primaMethod))throw Error('Selecciona un método de pago.');
   if(!(Number(data.down)>0))throw Error('La prima pactada debe ser mayor que cero para registrar el cobro.');
@@ -841,24 +842,27 @@ async function contractIntakeSave(form){
      negotiatedPrice:Number(fields.price)!==Number(lot.price),
      monthlyCalculated:Math.round((fields.price-fields.down)/months*100)/100,downPaymentReceived:received},
     ...(groupId?{contractGroupId:groupId,contractLotIds:planned.map(r=>r.lot.id)}:{}),
-    ...(key?{documentKey:key,documentMime:contractIntakeImageMime(original.file)}:{}),format:original.mode==='manual'?'manual':'photo+ocr',status:received?'active':'pending-sale',createdAt:now,updatedAt:now};
+    ...(key?{documentKey:key,documentMime:contractIntakeImageMime(original.file)}:{}),format:original.mode==='manual'?'manual':'photo+ocr',status:autoActivate?'active':'pending-sale',createdAt:now,updatedAt:now};
    next.contractTexts??=[];next.contractTexts.unshift(record);savedDocumentIds.push(record.id);
    if(original.mode==='manual'){
     const v=record.structured;
     for(const [k,value] of Object.entries({areaM2:target.area,areaVaras:target.areaVaras2,pricePerVara:target.priceVara2,north:target.north||target.colindancias?.north||target.dimensions?.north,south:target.south||target.colindancias?.south||target.dimensions?.south,east:target.east||target.colindancias?.east||target.dimensions?.east,west:target.west||target.colindancias?.west||target.dimensions?.west}))if(value!=null&&value!=='')v[k]=value;
    }
    target.ownerClientId=client.id;
-   if(received){
-    if(!(fields.down>0))throw Error('Todos los solares deben tener una prima positiva si se marca como pagada.');
+   if(autoActivate){
+    if(received&&!(fields.down>0))throw Error('Todos los solares deben tener una prima positiva si se marca como pagada.');
     const sale={id:'V-'+crypto.randomUUID(),clientId:client.id,lotId:lot.id,type:'credit',
      price:fields.price,downPayment:fields.down,months,date:data.date,firstDueDate:data.firstDueDate,
      openingPaid:0,importedPaidInstallments:0,historical:false,source:'contract-manual',documentId:record.id};
+    if(received){
     const payment={id:'P-'+crypto.randomUUID(),saleId:sale.id,date:data.primaDate,amount:fields.down,
      concept:'Prima',method:data.primaMethod,recordedAt:now,
      ...(data.primaRef?{receiptReference:String(data.primaRef).trim(),...(/^\d+$/.test(String(data.primaRef).trim())?{receiptReferenceNormalized:String(data.primaRef).trim().replace(/^0+(?=\d)/,'')}:{} )}:{}),
      ...(receiptGroup?{groupId:receiptGroup}:{})};
+    next.payments.unshift(payment);
+    }
     intakeConvertReservation(next,target,sale,now);
-    next.sales.unshift(sale);next.payments.unshift(payment);record.saleId=sale.id;
+    next.sales.unshift(sale);record.saleId=sale.id;
     target.status='sold';target.mapDebtFlag=false;delete target.pendingContractId;
     const residential=next.residences?.find(r=>r.id===target.residenceId);
     if(residential&&target.sourceFeatureKey){
@@ -871,14 +875,14 @@ async function contractIntakeSave(form){
    // El precio negociado es exclusivo del contrato. Nunca escribirlo en Predios.
    if(original.mode!=='manual'&&!(Number(target.price)>0))target.price=fields.price;
   }
-  // El estado de venta sólo se actualizará al activar el crédito.
+  // Contrato manual: activar y guardar en la misma transacción; no inventar pagos.
   if(typeof ensureContractNumbers==='function')ensureContractNumbers(next);
  cloudWrite(JSON.stringify(next));db=next;
   await cloudFlush();
   if(cloudBlocked||cloudOffline||cloudQueue?.latest!==cloudQueue?.confirmed){
    toast('La ficha se conserva pendiente de sincronizar. Comprueba el indicador de nube antes de ingresar otro contrato.','error');
   }else if(contractIdentityDigits(getClient(client.id)?.identity)!==contractIdentityDigits(data.identity))toast('El servidor confirmó el guardado, pero no aparece el DNI correcto. No registres abonos y revisa Clientes.','error');
-  else toast(received?'Contrato, crédito y prima pagada registrados en '+planned.length+' solar(es). Revisa Residenciales y Cobros.':'Ficha y DNI guardados para '+planned.length+' solar(es). Puedes activar cada crédito y registrar los abonos.');
+  else toast(received?'Contrato, crédito y prima pagada registrados en '+planned.length+' solar(es). Revisa Residenciales y Cobros.':autoActivate?'Contrato y crédito activos en '+planned.length+' solar(es). Registra la prima pendiente y los abonos en Cuotas y pagos.':'Ficha y DNI guardados para '+planned.length+' solar(es). Puedes activar cada crédito y registrar los abonos.');
   const quickConfirmed=!cloudBlocked&&!cloudOffline&&cloudQueue?.latest===cloudQueue?.confirmed&&contractIdentityDigits(getClient(client.id)?.identity)===contractIdentityDigits(data.identity);
   const quickAgain=quickConfirmed&&quickAgainRequested;
   if(quickConfirmed&&form.classList?.contains('cq-form')){contractQuickLastClient=client.id;contractQuickDefaults=form.querySelector('#cq-keep-defaults')?.checked?{residenceId:original.residenceId,stage:data.stage,months:data.months}:null;}
@@ -1727,7 +1731,7 @@ function contractQuickMount(){
  const notes=dates.querySelector('.lg-contract-notes'),payment=dates.querySelector('details:has([name="primaPaid"])');
  const extras=document.createElement('section');extras.className='lg-contract-step cq-extras-card';extras.dataset.cqArea='extras';
  if(payment)extras.append(payment);if(notes)extras.append(notes);
- const review=document.createElement('div');review.className='cq-review-check';review.innerHTML='<p>La prima pactada no registra un pago. Usa la opción de prima recibida solo si ya cobraste el dinero.</p><label><input type="checkbox" id="cq-reviewed" required> He revisado los datos del contrato.</label><label><input type="checkbox" id="cq-keep-defaults"> Conservar residencial, etapa y plazo para el siguiente contrato.</label>';extras.append(review);summaryCard.after(extras);
+ const review=document.createElement('div');review.className='cq-review-check';review.innerHTML='<p>Al guardar, el contrato y el crédito quedan activos. La prima pactada no registra un pago; usa la opción de prima recibida solo si ya cobraste el dinero.</p><label><input type="checkbox" id="cq-reviewed" required> He revisado los datos del contrato.</label><label><input type="checkbox" id="cq-keep-defaults"> Conservar residencial, etapa y plazo para el siguiente contrato.</label>';extras.append(review);summaryCard.after(extras);
  const footer=form.closest('.modal')?.querySelector('.modal-footer');
  if(footer){
   footer.querySelectorAll('[data-cq-back],[data-cq-next],[data-cq-again],[data-cq-cancel]').forEach(el=>el.remove());
