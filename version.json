@@ -1,4 +1,4 @@
 {
-  "version": "1.0.77",
-  "notes": "Abonos por fechas permite iniciar calendario y primera cuota contractual desde el primer abono histórico revisado, excluyendo primas. Mantiene fechas originales y ofrece amortización completa con recibos."
+  "version": "1.0.78",
+  "notes": "Importación reconoce fechas numéricas de Excel aunque se reciban como texto, fechas con hora y separadores. Conserva fechas reales y correlativos no consecutivos; explica por separado fechas ilegibles y futuras."
 }

@@ -1,3 +1,11 @@
+// XLSX's shared reader returns numeric cells as strings, including date serials.
+function mdExcelDateValue(value){
+ const text=String(value??'').trim();
+ const numeric=typeof value==='number'?value:/^(?:[1-7]\d{4}(?:\.\d+)?|\d+(?:\.\d+)?[eE][+-]?\d+)$/.test(text)?Number(text):NaN;
+ if(Number.isFinite(numeric)&&numeric>10000&&numeric<80000)return new Date((Math.floor(numeric)-25569)*86400000).toISOString().slice(0,10);
+ // Keep the receipt's calendar day; do not shift an ISO timestamp to another timezone.
+ return text.replace(/^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4})[T ](?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/,'$1').replace(/\\/g,'/');
+}
 // Spreadsheet rows become an editable draft; the normal payment review/save remains authoritative.
 function mdExcelDraftRows(sheets,context){
  const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -23,9 +31,9 @@ function mdExcelDraftRows(sheets,context){
     const lot=context.lots[0];
     for(const k of ['solar','block','stage'])if(String(get(k)).trim()&&norm(get(k))!==norm(lot[k]))fail('el '+k+' no coincide con el solar seleccionado.');
    }
-   let rawDate=get('date');
-   if(typeof rawDate==='number'&&Number.isInteger(rawDate)&&rawDate>10000&&rawDate<80000)rawDate=new Date((rawDate-25569)*86400000).toISOString().slice(0,10);
-   const date=context.parseDate(rawDate);if(!date||date>context.today)fail('fecha inválida o futura.');
+   const rawDate=mdExcelDateValue(get('date')),date=context.parseDate(rawDate);
+   if(!date)fail('no se pudo leer la fecha «'+String(get('date')).slice(0,60)+'». Usa día/mes/año, por ejemplo 01/03/2024.');
+   if(date>context.today)fail('la fecha '+date+' es posterior a hoy ('+context.today+'). Revisa el año del recibo.');
    const value=String(get('amount')).trim().replace(/^L\.?\s*/i,'').replace(/,/g,'');
    if(!/^\d+(?:\.\d{1,2})?$/.test(value)||!Number.isSafeInteger(Math.round(Number(value)*100))||Number(value)<=0)fail('monto inválido.');
    const rawRef=get('ref'),ref=String(rawRef).trim();

@@ -20,3 +20,13 @@ test('TIPO DE PAGO reconoce PRIMA y ABONO y conserva compatibilidad sin la colum
  const rows=parse(sheet([['2026-01-01',3000,'9001','',1,'A',12,'PRIMA'],['2026-02-01',1000,'9002','',1,'A',12,'ABONO'],['2026-03-01',1000,'9003']]),context());
  assert.deepEqual(rows.map(r=>r.paymentType),['prima','monthly','auto']);
 });
+
+test('fechas reales de Excel en texto, decimales y fecha/hora conservan el día del recibo',()=>{
+ for(const [raw,expected] of [['45292','2024-01-01'],['45292.75','2024-01-01'],[45292.25,'2024-01-01'],['4.5292E4','2024-01-01'],['2024-03-01T23:00:00-06:00','2024-03-01'],['2024-03-01 00:00:00','2024-03-01']]){
+  assert.equal(parse(sheet([[raw,1000,'9001']]),context())[0].date,expected);
+ }
+});
+test('correlativos nuevos no tienen que seguir el orden de fecha ni ser consecutivos',()=>{
+ const rows=parse(sheet([['2024-06-15',1000,'9007'],['2024-03-01',1000,'3000'],['2024-06-15',1000,'9555']]),context());
+ assert.deepEqual(rows.map(r=>r.receiptRef),['9007','3000','9555']);assert.deepEqual(rows.map(r=>r.date),['2024-06-15','2024-03-01','2024-06-15']);
+});
