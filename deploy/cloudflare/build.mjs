@@ -61,6 +61,20 @@ files['manifest.webmanifest'] = JSON.stringify({id:'/',name:'LOTIGEST PRO · Sis
 files['_headers'] += '/service-worker.js\n  Cache-Control: no-cache\n';
 
 files['_redirects'] += '/clientes-nube / 302\n/clientes-nube.html / 302\n/operaciones-nube / 302\n/operaciones-nube.html / 302\n';
+// Render startup feedback before downloading application dependencies.
+const startupUi=await readFile(new URL('./startup-ui.js',import.meta.url),'utf8');
+const lazyMapUi=await readFile(new URL('./lazy-map-ui.js',import.meta.url),'utf8');
+let startupHtml=files['index.html'];
+startupHtml=startupHtml.replace(/<link[^>]+href="https:\/\/cdn\.jsdelivr\.net\/npm\/leaflet[^>]*>/g,'').replace(/<script[^>]+src="https:\/\/cdn\.jsdelivr\.net\/npm\/leaflet[^>]*><\/script>/g,'');
+// Local presentation styles ship with the HTML, avoiding render-blocking requests.
+startupHtml=startupHtml.replace(/<link rel="stylesheet" href="\/([^"?]+\.css)">/g,(tag,path)=>files[path]?'<style>'+files[path]+'</style>':tag);
+const startupDependencies=[];
+startupHtml=startupHtml.replace(/<script src="\/[^"<>]+"><\/script>/g,tag=>{startupDependencies.push(tag);return '';});
+const splash='<section id="lg-startup" role="status" aria-label="Iniciando LOTIGEST" style="position:fixed;inset:0;z-index:20000;display:grid;place-content:center;gap:16px;text-align:center;background:#164532;color:white;font:16px system-ui"><img src="/app-icon-192.png" alt="LOTIGEST" width="140" height="140" style="margin:auto"><span data-startup-label>Iniciando LOTIGEST…</span><progress max="100" value="1" aria-label="Progreso de inicio" style="width:min(260px,75vw);height:12px;accent-color:#a6e637"></progress><strong data-startup-percent>1%</strong></section>';
+startupHtml=startupHtml.replace('<div id="app"></div>',()=>'<div id="app"></div>'+splash+'<script>'+startupUi+'</script>'+startupDependencies.join('')+'<script>window.lotigestStartupProgress?.(40,"Preparando acceso…");'+lazyMapUi+'</script>');
+startupHtml=startupHtml.replace("function initGeoMap(){let box=", "function initGeoMap(){if(!window.L&&window.lotigestLoadMap){window.lotigestLoadMap().then(()=>{if(document.querySelector('#geo-map')&&!geoMap)initGeoMap();}).catch(()=>{});}let box=");
+startupHtml=startupHtml.replace("function renderLogin(){const art=mapSvg(1,'hero');", "function renderLogin(){window.lotigestStartupProgress?.(85,'Abriendo inicio de sesión…');const art='';");
+files['index.html']=startupHtml;
 await mkdir(out, { recursive: true });
 await Promise.all(Object.entries(files).map(([name, content]) => writeFile(new URL(name, out), content)));
 await installOcrAssets(out);

@@ -1,4 +1,4 @@
 {
-  "version": "1.0.67",
-  "notes": "Accesos principales recogidos en un botón flotante ⊞. Inicio, Contratos, Abonos y Solares se despliegan al tocarlo y se recogen al elegir o tocar fuera."
+  "version": "1.0.68",
+  "notes": "Inicio con barra de progreso de 1 a 100 y acceso más rápido: mapa bajo demanda y menos descargas que bloquean la pantalla de contraseña."
 }

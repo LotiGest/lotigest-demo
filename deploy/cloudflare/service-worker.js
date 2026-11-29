@@ -5,7 +5,8 @@ const CORE=['/','/acceso-nube.js','/payment-fields.mjs','/version.json','/manife
 const OPTIONAL=['/altos-arrayan-vista-proyecto.webp'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(SHELL).then(cache=>cache.addAll(CORE))));
 self.addEventListener('message',event=>{if(event.data?.type==='ACTIVATE_UPDATE')self.skipWaiting();});
-self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const name of await caches.keys())if(name.startsWith('lotigest-shell-')&&name!==SHELL)await caches.delete(name);await self.clients.claim();await Promise.allSettled([...OPTIONAL,'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js','https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css','https://cdn.jsdelivr.net/npm/leaflet-draw@1.0.4/dist/leaflet.draw.js','https://cdn.jsdelivr.net/npm/leaflet-draw@1.0.4/dist/leaflet.draw.css'].map(async url=>{const response=await network(url,5000);if(response.ok)await (await caches.open(OPTIONAL.includes(url)?SHELL:RESOURCES)).put(url,response);}));})()));
+// Activate immediately; map images and CDN assets are cached when actually requested.
+self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const name of await caches.keys())if(name.startsWith('lotigest-shell-')&&name!==SHELL)await caches.delete(name);await self.clients.claim();})()));
 async function network(request,ms=5000){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),ms);try{return await fetch(request,{signal:controller.signal});}finally{clearTimeout(timer);}}
 self.addEventListener('fetch',event=>{
  const request=event.request,url=new URL(request.url);
