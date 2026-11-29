@@ -274,6 +274,7 @@
    (d.status!=='voided'?'<button class="btn btn-outline btn-sm" data-contract-edit="'+esc(d.id)+'">Editar contrato</button> '+
     '<button class="btn btn-outline btn-sm" data-contract-delete="'+esc(d.id)+'">Eliminar</button> ':'')+
    (d.structured&&d.clientId?'<button class="btn btn-outline btn-sm" data-contract-sheet="'+esc(d.id)+'">PDF</button> ':'')+
+   (r.sale?'<button type="button" class="btn btn-outline btn-sm" title="Cuenta de crédito total PDF" data-ct-credit-total="'+esc(r.clientId)+'">'+pmIcon('fileCheck')+' Estado actual</button> ':'')+
    (r.sale?'<button class="btn btn-outline btn-sm" data-action="contract-preview" data-id="'+esc(r.sale.id)+'">Plantilla</button> ':'')+
    (d.format==='text-only'?'<button class="btn btn-outline btn-sm" data-action="contract-text-edit" data-id="'+esc(d.id)+'">Editar texto</button> ':'')+
    (d.status==='pending-sale'?'<button class="btn btn-primary btn-sm" data-contract-intake-activate="'+esc(d.id)+'">Activar crédito</button> ':'')+
@@ -414,9 +415,10 @@
   if(keys[e.target.id])update(keys[e.target.id],e.target.value);
  });
  document.addEventListener('click',e=>{
-  const btn=e.target.closest?.('[data-ct-activate],[data-ct-manual],[data-ct-print],[data-ct-export],[data-ct-clear],[data-ct-page],[data-ct-show-voided],[data-ct-voided-view],[data-ct-voided-release],[data-ct-release-backup],[data-ct-release-confirm]');
+  const btn=e.target.closest?.('[data-ct-credit-total],[data-ct-activate],[data-ct-manual],[data-ct-print],[data-ct-export],[data-ct-clear],[data-ct-page],[data-ct-show-voided],[data-ct-voided-view],[data-ct-voided-release],[data-ct-release-backup],[data-ct-release-confirm]');
   if(!btn)return;
   e.preventDefault();
+  if(btn.hasAttribute('data-ct-credit-total'))return pmDownloadCreditTotal(btn.dataset.ctCreditTotal,residence().id);
   if(btn.hasAttribute('data-ct-activate'))return activationOpen(btn.dataset.ctActivate);
   if(btn.hasAttribute('data-ct-voided-release'))
    return contractVoidedReleaseOpen(btn.dataset.ctVoidedRelease,btn.dataset.ctVoidedLot);

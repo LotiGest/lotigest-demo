@@ -55,21 +55,6 @@
   move(monthly,quick);
   const lastCard=modal.querySelector('#pm-last-payment')?.closest('.pm-card');
   move(lastCard,quick);
-  // One compact shortcut opens the existing full history without replacing the draft.
-  const entryHeading=modal.querySelector('.pm-reference-entry > h3');
-  if(entryHeading){
-   let history=entryHeading.querySelector('[data-pd-history]');
-   if(!history){
-    history=pmNode('button','btn btn-outline pd-history-icon');
-    history.type='button';history.dataset.pdHistory='true';
-    history.setAttribute('aria-label','Historial de abonos registrados');
-    history.setAttribute('aria-haspopup','dialog');history.title='Ver historial de abonos registrados';
-    history.innerHTML=pmIcon('fileCheck')+'<span>Historial</span>';
-    history.addEventListener('click',()=>pmOpenPaymentHistory());
-    entryHeading.append(history);
-   }
-   history.disabled=!sales.length;
-  }
   const side=modal.querySelector('.pm-reference-side'),progress=modal.querySelector('.pm-reference-progress');
   move(progress,side);
   const summaryHeading=side?.querySelector('.pm-reference-summary > h3');

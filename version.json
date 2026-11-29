@@ -1,4 +1,4 @@
 {
-  "version": "1.0.79",
-  "notes": "Excel en Abonos varios muestra todas las tarjetas editables PRIMA y ABONO numeradas, con revisión y guardado explícito; conserva fechas y correlativos originales."
+  "version": "1.0.80",
+  "notes": "Estado actual del crédito: PDF por correlativo con saldo anterior, abono, saldo restante y avance; iconos Historial y Estado actual en Registrar abono y acceso desde Contratos."
 }

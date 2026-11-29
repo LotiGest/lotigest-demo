@@ -868,3 +868,112 @@ function pmOpenStatement(trigger,context=null){
   shade.onclick=()=>pmClosePaymentHistory();pmReportsKeyboard(layer,dialog);document.body.append(layer);pmHistoryLayer=layer;refresh();if(context?.share&&!shareBtn.disabled)shareBtn.focus();else close.focus();
  }catch(e){toast(e.message,'error');}
 }
+
+
+// Estado actual: lectura financiera por recibo, independiente del calendario.
+function pmCreditTotalModel(state,clientId,rid,asOf,scope){
+ const client=scope.clients.find(c=>c.id===clientId),sales=scope.sales.filter(s=>s.clientId===clientId&&!s.voidedAt&&!s.deletedAt&&!s.cancelledAt&&!['voided','cancelled','annulled'].includes(s.status));
+ if(!client||!sales.length)throw Error('No hay contratos vigentes para este cliente.');
+ const cents=(v)=>{const n=Math.round(Number(v??0)*100);if(!Number.isSafeInteger(n)||n<0)throw Error('Hay un importe inválido en el crédito.');return n;};
+ const ids=new Set(sales.map(s=>s.id)),price=sales.reduce((n,s)=>n+cents(s.price),0),opening=sales.reduce((n,s)=>n+cents(s.openingPaid),0);
+ const groups=new Map();
+ for(const p of scope.payments||[]){
+  if(!ids.has(p.saleId)||p.voidedAt||p.deletedAt||p.cancelledAt||['voided','cancelled','annulled'].includes(p.status))continue;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(p.date||''))throw Error('Hay un pago sin fecha válida; revisa su recibo.');
+  if(p.date>asOf)continue;
+  const amount=cents(p.amount);if(amount<=0)throw Error('Hay un pago con importe inválido.');
+  const key=String(p.sourceOwnerPaymentId?'owner:'+p.sourceOwnerPaymentId:p.groupId||p.id),ref=pmHistoryReference(p);
+  const g=groups.get(key)||{key,date:p.date,recordedAt:String(p.recordedAt||''),refs:new Set(),amount:0,prima:0};
+  if(g.date!==p.date)throw Error('Un recibo agrupado tiene fechas distintas; revisa el correlativo '+ref+'.');
+  if(ref)g.refs.add(ref);
+  const allocations=(p.receiptInfo?.allocations||[]).filter(x=>!x.number&&/prima/i.test(String(x.label||'')));
+  const prima=p.paymentApplication==='prima'||/^prima\b|^abono a prima\b/i.test(p.concept||'')?amount:Math.min(amount,allocations.reduce((n,x)=>n+cents(x.amount),0));
+  g.amount+=amount;g.prima+=prima;groups.set(key,g);
+ }
+ let remaining=price,abono=0;
+ const rows=[];
+ if(opening){rows.push({date:'',reference:'Sin folio',concept:'Saldo de apertura',amount:opening,before:remaining,after:remaining-opening});remaining-=opening;}
+ for(const g of [...groups.values()].sort((a,b)=>a.date.localeCompare(b.date)||a.recordedAt.localeCompare(b.recordedAt)||a.key.localeCompare(b.key))){
+  const concept=g.prima===g.amount?'Prima':g.prima>0?'Prima y abono '+(++abono):'Abono '+(++abono);
+  rows.push({date:g.date,reference:[...g.refs].join(' / ')||'Sin folio',concept,amount:g.amount,before:remaining,after:remaining-g.amount});remaining-=g.amount;
+ }
+ const lots=sales.map(s=>{const l=scope.lots.find(x=>x.id===s.lotId);return 'E '+(l?.stage||'-')+' / B '+(l?.block||'-')+' / S '+(l?.sourceNumber||l?.number||s.lotId);});
+ const contracts=sales.map(s=>{const d=(scope.contractTexts||[]).find(x=>x.saleId===s.id||x.id===s.documentId);return d?.number||s.id;});
+ const paid=price-remaining,percent=price?Math.max(0,Math.min(100,paid/price*100)):0;
+ return {client:client.name,contracts:[...new Set(contracts)].join(' / '),lots:lots.join('; '),residence:state.residences?.find(x=>x.id===rid)?.name||'Residencial',asOf,start:sales.map(s=>s.date).filter(Boolean).sort()[0]||'',price,paid,balance:remaining,percent,rows,count:groups.size,opening,branding:typeof lgDocumentBranding==='function'?lgDocumentBranding(rid,state):null};
+}
+function pmCreditTotalPdf(m){
+ const cl=m.branding?.company||null,rl=m.branding?.residential||null;
+ const navy='0.06 0.24 0.43',blue='0.06 0.33 0.57',green='0.20 0.53 0.14',ink='0.10 0.16 0.22',gray='0.37 0.44 0.50',line='0.79 0.84 0.90',pale='0.94 0.96 0.98',white='1 1 1';
+ const pages=[];let cmds=[],y=0;
+ const escape=s=>String(s??'').replace(/[^\x20-\xFF]/g,' ').replace(/([\\()])/g,'\\$1');
+ const rect=(x,b,w,h,c)=>cmds.push(c+' rg '+[x,b,w,h].join(' ')+' re f');
+ const txt=(s,x,b,size=10,bold=false,c=ink)=>cmds.push(c+' rg BT /'+(bold?'F2':'F1')+' '+size+' Tf 1 0 0 1 '+x+' '+b+' Tm ('+escape(s)+') Tj ET');
+ const cash=n=>'L '+(n/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const date=d=>d?String(d).split('-').reverse().join('/'):'-';
+ const wrap=(v,n)=>{const out=[];let s='';for(const word of String(v??'').split(/\s+/)){if(s&&s.length+word.length+1>n){out.push(s);s='';}if(word.length>n){for(let i=0;i<word.length;i+=n)out.push(word.slice(i,i+n));}else s+=(s?' ':'')+word;}if(s)out.push(s);return out.length?out:[''];};
+ const widths=[32,74,100,106,140,140,144],headers=['No.','Fecha','Correlativo','Concepto','Abono (pago)','Saldo anterior','Saldo actual'];
+ const header=()=>{
+  rect(28,577,736,2,navy);
+  if(cl)cmds.push(lgDocLogoCommand(cl,'CompanyLogo',28,581,94,25));
+  if(rl)cmds.push(lgDocLogoCommand(rl,'ResLogo',cl?126:28,581,112,25));
+  if(!cl&&!rl)txt('LOTIGEST PRO',28,587,17,true,navy);
+  txt('Reporte de pagos - Amortización del crédito',262,591,17,true,navy);
+  txt('Historial completo por correlativo | Corte: '+date(m.asOf),262,581,8,false,gray);
+  y=563;
+  const info=[['Cliente',m.client],['Contrato(s)',m.contracts],['Solar(es)',m.lots],['Residencial',m.residence+' | Inicio: '+date(m.start)]];
+  const values=info.map(([label,value])=>[label,wrap(value,46)]);
+  const h=Math.max(92,values.reduce((n,[,v])=>n+v.length*11+3,8));
+  rect(28,y-h,736,h,pale);let z=y-15;
+  for(const [label,ls] of values){txt(label+':',36,z,8,true,navy);for(const [i,s] of ls.entries())txt(s,100,z-i*11,8);z-=ls.length*11+3;}
+  rect(323,y-h+8,1,h-16,line);
+  [['Precio total',cash(m.price)],['Total pagado',cash(m.paid)],['Saldo actual',cash(m.balance)]].forEach(([label,v],i)=>{txt(label,334,y-20-i*24,9,false,gray);txt(v,426,y-20-i*24,11,true,i===2?green:ink);});
+  rect(555,y-h+8,1,h-16,line);
+  txt('Avance del crédito',567,y-18,10,true,navy);txt(m.percent.toFixed(2)+' %',567,y-37,18,true,green);
+  rect(567,y-53,184,10,line);if(m.percent>0)rect(567,y-53,184*m.percent/100,10,green);
+  txt('0 %',567,y-64,8,false,gray);txt('100 %',727,y-64,8,false,gray);
+  y-=h+13;
+  if(m.opening){txt('Nota: saldo de apertura contabilizado sin recibo individual; no se inventan correlativos.',28,y,8,false,gray);y-=13;}
+  rect(28,y-20,736,20,blue);let x=28;headers.forEach((s,i)=>{txt(s,x+5,y-13,9,true,white);x+=widths[i];});y-=20;
+ };
+ const footer=()=>{rect(28,30,736,1,line);txt('LOTIGEST PRO | Generado: '+date(m.asOf),28,17,8,false,gray);txt('Página '+(pages.length+1),708,17,8,false,gray);pages.push(cmds.join('\n'));cmds=[];};
+ header();
+ let number=0;
+ for(const r of m.rows){
+  const cells=[r.date?String(++number):'-',date(r.date),r.reference,r.concept,cash(r.amount),cash(r.before),cash(r.after)].map((v,i)=>wrap(v,Math.floor((widths[i]-10)/5.5)));
+  const h=Math.max(20,Math.max(...cells.map(v=>v.length))*11+8);
+  if(y-h<45){footer();header();}
+  rect(28,y-h,736,h,number%2?pale:white);if(/^Prima/.test(r.concept))rect(234,y-h,106,h,'0.89 0.96 0.87');
+  let x=28;cells.forEach((ls,i)=>{ls.forEach((s,j)=>txt(s,x+5,y-13-j*11,9,i===6,i===6?navy:ink));x+=widths[i];});
+  rect(28,y-h,736,.5,line);y-=h;
+ }
+ if(y<94){footer();header();}
+ rect(28,y-24,736,24,blue);txt('TOTALES',36,y-16,11,true,white);txt(cash(m.paid),345,y-16,11,true,white);txt(cash(m.balance),625,y-16,11,true,white);y-=32;
+ txt('Recibos registrados: '+m.count+'  |  Pagado: '+m.percent.toFixed(2)+' %  |  Pendiente: '+(100-m.percent).toFixed(2)+' %',28,y-10,10,true,navy);
+ footer();
+ const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids ['+pages.map((_,i)=>(5+i*2)+' 0 R').join(' ')+'] /Count '+pages.length+' >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
+ pages.forEach((stream,i)=>objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 792 612] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> '+(cl||rl?'/XObject << '+(cl?'/CompanyLogo '+(5+pages.length*2)+' 0 R ':'')+(rl?'/ResLogo '+(5+pages.length*2+(cl?1:0))+' 0 R ':'')+'>>':'')+' >> /Contents '+(6+i*2)+' 0 R >>','<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream'));
+ if(cl)objects.push(lgDocLogoObject(cl));if(rl)objects.push(lgDocLogoObject(rl));
+ let pdf='%PDF-1.4\n',offsets=[0];objects.forEach((o,i)=>{offsets.push(pdf.length);pdf+=(i+1)+' 0 obj\n'+o+'\nendobj\n';});const xref=pdf.length;pdf+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF';
+ return new Blob([Uint8Array.from(pdf,x=>x.charCodeAt(0)&255)],{type:'application/pdf'});
+}
+function pmDownloadCreditTotal(clientId,rid){
+ try{
+  if(!cloudReady||cloudBlocked||cloudOffline||!cloudQueue||cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed)throw Error('Sincroniza los cambios antes de emitir el estado actual.');
+  const scope=contractCollectionsScope(db,rid),model=pmCreditTotalModel(db,clientId,rid,businessToday(),scope);
+  const tag=String(model.client).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'_').slice(0,60);
+  download('LOTIGEST_Estado_actual_'+tag+'_'+model.asOf+'.pdf',pmCreditTotalPdf(model),'application/pdf');
+  toast('Estado actual del crédito descargado.');
+ }catch(e){toast(e.message||'No fue posible generar el PDF.','error');}
+}
+function pmCreditTotalButtons(sales){
+ const heading=document.querySelector('.pm-reference-entry > h3');if(!heading)return;
+ let actions=heading.querySelector('.pm-credit-shortcuts');
+ if(!actions){
+  actions=pmNode('span','pm-credit-shortcuts');
+  const history=pmNode('button','btn btn-outline pm-credit-shortcut');history.type='button';history.dataset.pdHistory='true';history.title='Ver historial de abonos';history.setAttribute('aria-label','Historial de pagos');history.innerHTML=pmIcon('fileCheck')+'<span>Historial</span>';history.onclick=()=>pmOpenPaymentHistory();
+  const report=pmNode('button','btn btn-outline pm-credit-shortcut');report.type='button';report.dataset.pmCreditTotal='true';report.title='Descargar estado actual del crédito total (PDF)';report.setAttribute('aria-label','Estado actual del crédito en PDF');report.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 16h8M8 12h5"/><path d="M8 19h8"/></svg><span>Estado actual</span>';report.onclick=()=>{const ids=new Set(pmSales().map(s=>s.clientId));if(ids.size!==1)return toast('Selecciona un cliente con contrato.','error');pmDownloadCreditTotal([...ids][0],residence().id);};
+  actions.append(history,report);heading.append(actions);
+ }
+ const valid=new Set(sales.map(s=>s.clientId)).size===1;actions.querySelectorAll('button').forEach(b=>b.disabled=!valid);
+}

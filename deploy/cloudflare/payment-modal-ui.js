@@ -482,6 +482,7 @@ function pmCompactSales(form,shell,search,person,last,historyBar,summary,cal,ent
  form.addEventListener('invalid',event=>{if(event.target.closest('.pm-payment-options')){modal.classList.add('pm-mobile-expanded');const more=modal.querySelector('.pm-mobile-details-toggle');if(more){more.setAttribute('aria-expanded','true');more.textContent='Volver al abono';}}for(let el=event.target.parentElement;el&&el!==form;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;},true);
 }
 function pmReferenceRefresh(sales){
+ pmCreditTotalButtons(sales);
  const history=document.getElementById('pm-reference-history'),progress=document.getElementById('pm-reference-progress');
  if(!history||!progress)return;
  const clientId=sales[0]?.clientId||paymentDraft?.clientId,assigned=pmAssignedSales(clientId);

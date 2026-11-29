@@ -155,3 +155,8 @@
   min-height:60px!important;height:60px!important;font-size:clamp(22px,1.8vw,26px)!important;padding:8px 12px!important;
  }
 }
+
+#modal-root .pm-reference-entry>h3{display:flex!important;align-items:center;flex-wrap:wrap;gap:6px}
+#modal-root .pm-credit-shortcuts{display:inline-flex;gap:5px;flex-wrap:wrap;margin-left:auto;align-items:center}
+#modal-root .pm-credit-shortcut{display:inline-flex;align-items:center;gap:4px;font-size:11px;min-height:32px;padding:5px 7px;border-radius:7px;white-space:nowrap}
+#modal-root .pm-credit-shortcut svg{width:15px;height:15px;flex:none}
