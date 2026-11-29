@@ -1,4 +1,4 @@
 {
-  "version": "1.0.68",
-  "notes": "Inicio con barra de progreso de 1 a 100 y acceso más rápido: mapa bajo demanda y menos descargas que bloquean la pantalla de contraseña."
+  "version": "1.0.69",
+  "notes": "Al corregir el solar desde Contratos se trasladan automáticamente la prima, los abonos y las fichas históricas vinculadas, conservando fechas, montos y correlativos sin duplicar pagos."
 }

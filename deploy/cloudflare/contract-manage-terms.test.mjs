@@ -18,5 +18,6 @@ test('recalcula nuevo precio, prima y plazo en centavos',()=>{
 });
 test('protege recibos, prima pagada y coherencia de fechas',()=>{
  for(const inputOverride of [{price:'9000',down:'1000'},{date:'2024-01-01',firstDueDate:'2024-02-01'},{down:'9999'},{firstDueDate:'2023-01-01'}])assert.throws(()=>terms(state,doc,{...input,...inputOverride},'2026-11-25'));
- assert.throws(()=>terms({...state,ownerPayments:[{allocations:[{references:[{lotId:'L'}]}]}]},doc,input,'2026-11-25'));
+ assert.throws(()=>terms({...state,ownerPayments:[{id:'OP',allocations:[{references:[{lotId:'L'}]}]}]},doc,input,'2026-11-25'));
+ assert.doesNotThrow(()=>terms({...state,ownerPayments:[{id:'OP',allocations:[{references:[{lotId:'L'}]}]}]},doc,{...input,date:state.sales[0].date},'2026-11-25'));
 });

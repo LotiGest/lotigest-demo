@@ -1240,7 +1240,9 @@ function contractManageTerms(state,doc,data,today){
   if(payments.some(p=>p.date<date))throw Error('La fecha del contrato no puede ser posterior a un recibo existente.');
   const explicitPrima=payments.filter(p=>p.paymentApplication==='prima'||/^prima\b|^abono a prima\b/i.test(p.concept||'')).reduce((n,p)=>n+cents(p.amount),0);
   if(cents(down)<explicitPrima)throw Error('La prima pactada no puede ser menor que la prima ya registrada. Revisa los recibos.');
-  if((state.ownerPayments||[]).some(p=>(p.allocations||[]).some(a=>(a.references||[]).some(r=>r.lotId===sale.lotId))))throw Error('Este solar tiene pagos de fichas históricas; requiere conciliación antes de cambiar condiciones.');
+  const changing=price!==Number(sale.price)||down!==Number(sale.downPayment)||months!==Number(sale.months)||date!==sale.date||firstDueDate!==(sale.firstDueDate||'');
+  const owners=(state.ownerPayments||[]).filter(p=>(p.allocations||[]).some(a=>(a.references||[]).some(r=>r.lotId===sale.lotId)));
+  if(changing&&owners.length)throw Error('Para cambiar montos o fechas con recibos históricos se requiere revisar las condiciones. Puedes corregir el solar conservando las condiciones y se trasladarán todos sus pagos.');
  }
  const monthly=Math.round((cents(price)-cents(down))/months)/100;
  return {sale,terms:{price,down,months,financed:(cents(price)-cents(down))/100,monthly,monthlyCalculated:monthly,date,firstDueDate}};
@@ -1275,6 +1277,57 @@ function contractRelocationCandidates(state,doc){
    !l.historyRequiresReview;
  });
 }
+// Prepare reference changes before mutating the contract. Receipt amounts, IDs,
+// dates, QR tokens and source documents are never recreated or edited.
+function contractRelocationPayments(state,doc,old,target,sale){
+ const number=l=>String(l.sourceNumber||l.number||l.id);
+ const direct=x=>x&&typeof x==='object'&&(x.lotId===old.id||(x.lotIds||[]).includes(old.id));
+ const refs=x=>direct(x)||(x.references||[]).some(direct)||(x.allocations||[]).some(a=>direct(a)||(a.references||[]).some(direct));
+ const historicalIds=new Set((state.historicalContracts||[]).filter(x=>refs(x)||sale&&x.saleId===sale.id||x.id===sale?.historicalContractId).map(x=>x.id));
+ const linked=x=>refs(x)||Boolean(sale&&x.saleId===sale.id)||historicalIds.has(x.contractId);
+ const changes={},audit={};
+ function rewrite(x){
+  if(!x||typeof x!=='object')return;
+  const changedReferences=(x.references||[]).some(r=>r.lotId===old.id);
+  if(x.lotId===old.id){
+   x.lotId=target.id;
+   if('stage' in x)x.stage=target.stage;
+   if('block' in x)x.block=target.block;
+   for(const key of ['solar','lot','number','sourceNumber'])if(key in x&&typeof x[key]!=='object')x[key]=number(target);
+  }
+  if(Array.isArray(x.lotIds))x.lotIds=x.lotIds.map(id=>id===old.id?target.id:id);
+  if(Array.isArray(x.candidateLotIds))x.candidateLotIds=x.candidateLotIds.map(id=>id===old.id?target.id:id);
+  for(const key of ['references','allocations','lots'])if(Array.isArray(x[key]))x[key].forEach(rewrite);
+  if(x.receiptInfo)rewrite(x.receiptInfo);
+  if(changedReferences){
+   const refs=x.references,blocks=[...new Set(refs.map(r=>r.block))],stages=[...new Set(refs.map(r=>r.stage))];
+   if('block' in x&&blocks.length===1)x.block=blocks[0];
+   if('stage' in x&&stages.length===1)x.stage=stages[0];
+   for(const key of ['lot','solar'])if(key in x&&typeof x[key]!=='object')x[key]=refs.map(r=>r.lot||r.solar).join(', ');
+  }
+ }
+ for(const key of ['payments','ownerPayments','historicalPayments','historicalContracts','ownershipStatements','cashEntries','receipts','reservations']){
+  const affected=[];
+  changes[key]=(state[key]||[]).map(row=>{
+   if(!linked(row)&&!(key==='historicalContracts'&&historicalIds.has(row.id)))return row;
+   if(row.clientId&&row.clientId!==doc.clientId||row.residenceId&&row.residenceId!==doc.residenceId)throw Error('Hay pagos vinculados de otro cliente o residencial. Revisa su asignación antes de cambiar el solar.');
+   if(sale&&row.saleId===sale.id&&row.lotId&&row.lotId!==old.id)throw Error('Un movimiento tiene una venta y un solar incompatibles.');
+   const next=JSON.parse(JSON.stringify(row));rewrite(next);affected.push(row.id);
+   return next;
+  });
+  if(affected.length)audit[key]=affected;
+ }
+ // Owner receipt snapshots must keep matching their original statement and index.
+ for(const [payments,statements,lotId] of [[state.ownerPayments||[],state.ownershipStatements||[],old.id],[changes.ownerPayments,changes.ownershipStatements,target.id]])for(const payment of payments){
+  for(const allocation of payment.allocations||[]){
+   if(!(allocation.references||[]).some(r=>r.lotId===lotId))continue;
+   const statement=statements.find(x=>x.id===allocation.statementId);
+   const expected=allocation.referenceIndex==null?statement?.references:[statement?.references?.[allocation.referenceIndex]];
+   if(!statement||statement.clientId!==doc.clientId||!expected?.length||expected.some(r=>!r)||JSON.stringify(expected.map(r=>[r.lotId,r.block,String(r.lot||r.solar)]))!==JSON.stringify(allocation.references.map(r=>[r.lotId,r.block,String(r.solar||r.lot)])))throw Error('La ficha del pago no coincide con sus solares. Revisa el vínculo antes de trasladarlo.');
+  }
+ }
+ return {changes,audit};
+}
 function contractRelocateSolar(state,id,newLotId,actor,reason,at){
  const d=(state.contractTexts||[]).find(x=>x.id===id&&x.status!=='voided'),old=state.lots.find(l=>l.id===d?.lotId),target=state.lots.find(l=>l.id===newLotId);
  if(!d||!old||!target||old.residenceId!==d.residenceId||!d.clientId)throw Error('No se pudo identificar el contrato o solar.');
@@ -1286,15 +1339,15 @@ function contractRelocateSolar(state,id,newLotId,actor,reason,at){
  const linked=state.sales.filter(s=>s.lotId===old.id||s.id===d.saleId||s.documentId===d.id);
  if(linked.length>1||linked.some(s=>s.lotId!==old.id||s.clientId!==d.clientId||(d.saleId&&s.id!==d.saleId))||(d.saleId&&!linked.length)||(d.status==='active'&&!linked.length))throw Error('La venta vinculada requiere revisión.');
  const sale=linked[0],affected=new Set([old.id,target.id]);
- const references=x=>affected.has(x?.lotId)||(x?.lotIds||[]).some(l=>affected.has(l))||(x?.references||[]).some(r=>affected.has(r.lotId))||(x?.allocations||[]).some(a=>affected.has(a.lotId)||(a.references||[]).some(r=>affected.has(r.lotId)))||(sale&&x?.saleId===sale.id);
- for(const key of ['historicalContracts','historicalPayments','ownershipStatements','ownerPayments','cashEntries'])if((state[key]||[]).some(references))throw Error('Existen movimientos históricos o de caja vinculados; requiere conciliación antes de cambiar solar.');
- if((state.reservations||[]).some(r=>(affected.has(r.lotId)||sale&&r.saleId===sale.id)&&!['expired','cancelled','voided'].includes(r.status)))throw Error('Hay una reserva vinculada; revisa antes de cambiar solar.');
+ const transfer=contractRelocationPayments(state,d,old,target,sale);
+ if((state.reservations||[]).some(r=>(affected.has(r.lotId)||sale&&r.saleId===sale.id)&&!['expired','cancelled','voided'].includes(r.status)&&!(r.status==='converted'&&sale&&r.saleId===sale.id&&r.clientId===d.clientId)))throw Error('Hay una reserva vinculada; revisa antes de cambiar solar.');
  if((state.clientRequests||[]).some(r=>affected.has(r.lotId)&&!['rejected','cancelled','voided'].includes(r.status)))throw Error('Hay una solicitud pendiente asociada al terreno.');
  const residence=state.residences?.find(r=>r.id===d.residenceId);
  for(const l of [old,target]){const map=residence?.records?.[l.sourceFeatureKey];if(map?.lotId&&map.lotId!==l.id)throw Error('La figura del plano corresponde a otro solar.');if(l===target&&map?.status==='private')throw Error('El nuevo solar es una propiedad privada.');}
  const describe=l=>({lotId:l.id,stage:l.stage,block:l.block,number:String(l.sourceNumber||l.number||l.id)});
  const previous={...describe(old),status:old.status},after=describe(target),debt=Boolean(old.mapDebtFlag);
- d.lotEditHistory??=[];d.lotEditHistory.push({before:previous,after,reason:String(reason).trim(),by:String(actor),at,saleId:sale?.id||null,paymentIds:state.payments.filter(p=>sale&&p.saleId===sale.id).map(p=>p.id)});
+ for(const [key,rows] of Object.entries(transfer.changes))if(state[key])state[key]=rows;
+ d.lotEditHistory??=[];d.lotEditHistory.push({before:previous,after,reason:String(reason).trim(),by:String(actor),at,saleId:sale?.id||null,paymentIds:state.payments.filter(p=>sale&&p.saleId===sale.id).map(p=>p.id),transferredRecords:transfer.audit});
  d.lotId=target.id;
  const p=d.structured??={};Object.assign(p,after);
  for(const key of ['areaM2','areaVaras','pricePerVara','north','south','east','west','documentAreaM2','documentAreaVaras'])delete p[key];
@@ -1307,6 +1360,8 @@ function contractRelocateSolar(state,id,newLotId,actor,reason,at){
  }
  if(sale)sale.lotId=target.id;
  for(const k of ['ownerClientId','clientId','pendingContractId','contractId'])delete old[k];
+ if(old.historicalContractIds){target.historicalContractIds=[...new Set([...(target.historicalContractIds||[]),...old.historicalContractIds])];delete old.historicalContractIds;}
+ if(old.historyRequiresReview){target.historyRequiresReview=true;delete old.historyRequiresReview;}
  old.status='available';old.purchaseFromPlan=false;delete old.mapDebtFlag;
  // Preserve the previous provisional assignment in the audit; never delete payments.
  if(target.status!=='available'||target.ownerClientId||target.clientId||target.purchaseFromPlan||target.mapDebtFlag||target.pendingContractId||target.contractId){
@@ -1323,7 +1378,7 @@ function contractRelocationOptions(doc){
  const stages=[...new Set(choices.map(l=>String(l.stage??'')))].sort((a,b)=>a.localeCompare(b,'es',{numeric:true}));
  const label=l=>'Etapa '+(l.stage??'—')+' · Bloque '+(l.block||'—')+' · Solar '+(l.sourceNumber||l.number||l.id);
  const option=(value,name,selected=false)=>'<option value="'+esc(value)+'" '+(selected?'selected':'')+'>'+esc(name)+'</option>';
- return '<section class="notice-card" style="margin:12px 0"><strong>Corregir ubicación del contrato</strong><p class="sm muted">Elige el solar correcto de la misma residencial. Los solares negros sin contrato ni vínculos protegidos también se pueden seleccionar. Se conservan los pagos.</p>'+
+ return '<section class="notice-card" style="margin:12px 0"><strong>Corregir ubicación del contrato</strong><p class="sm muted">Elige el solar correcto de la misma residencial. Los solares negros sin contrato ni vínculos protegidos también se pueden seleccionar. La prima y los abonos se trasladan automáticamente al solar elegido, conservando fechas y correlativos.</p>'+
   '<div class="form-grid"><label class="field-group"><span>Etapa</span><select name="relocationStage">'+option('','Todas')+stages.map(x=>option(x,'Etapa '+x,String(current?.stage??'')===x)).join('')+'</select></label>'+
   '<label class="field-group"><span>Bloque</span><select name="relocationBlock">'+option('','Todos')+'</select></label>'+
   '<label class="field-group full"><span>Solar</span><select name="relocationLotId" required>'+choices.map(l=>option(l.id,label(l),l.id===doc.lotId)).join('')+'</select></label></div>'+
@@ -1419,7 +1474,7 @@ async function contractManageEditSave(form){
  closeModal();render();
  if(cloudBlocked||cloudOffline||cloudQueue?.latest!==cloudQueue?.confirmed)
   toast('Contrato modificado localmente; falta confirmar su sincronización.','error');
- else toast(moving?'Solar corregido. Recibos conservados y mapa actualizado.':'Contrato editado. Cuotas y saldo recalculados; recibos y medidas conservados.');
+ else toast(moving?'Solar corregido. Prima y abonos trasladados; fechas y correlativos conservados.':'Contrato editado. Cuotas y saldo recalculados; recibos y medidas conservados.');
 }
 // Anular una ficha concreta sin tocar otras ventas ni liberar recibos compartidos.
 function contractCancelFinancialRecords(state,id,actor,reason,at){
