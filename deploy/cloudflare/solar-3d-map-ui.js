@@ -3,8 +3,8 @@
 // No guarda información en Cloudflare ni reemplaza los trazados del PDF.
 (function(){
  'use strict';
- const modeKey='lotigest-map-mode-3d-v2';
- let view='project', yaw=-6;
+ const modeKey='lotigest-map-mode-light-v3';
+ let view='2d', yaw=-6;
  // La navegación de detalle es una presentación local, no modifica el inventario.
  let scopeStage='', scopeBlock='', scopeResidence='';
  const originalBoxes=new WeakMap();
@@ -67,7 +67,7 @@
  }
  function switchScope(stage,block,full=false){
   scopeStage=stage;scopeBlock=block;resetLegacyMapFilters();
-  if(!full&&view==='project')view='3d';
+  if(!full&&view==='project')view='2d';
   try{localStorage.setItem(modeKey,view);}catch(_){}
   render();
   const viewport=document.getElementById('arrayan-scroll');
@@ -80,14 +80,14 @@
   const html=previousPage(...args);
   if(typeof html!=='string'||!html.includes('id="arrayan-scroll"'))return html;
   const bar='<div class="lg-map-visual-toolbar" role="group" aria-label="Visualización del plano">'+
-   '<strong>Visualización del mapa</strong>'+
+   '<strong>Mapa sencillo</strong>'+
+   '<button type="button" class="btn btn-primary" data-lg-map-view="2d" aria-pressed="'+(view==='2d')+'">▤ Vista 2D</button><details><summary>Otras vistas</summary>'+
    (projectAllowed()?'<button type="button" class="btn btn-outline" data-lg-map-view="project" aria-pressed="'+(view==='project')+'">Vista del proyecto</button>':'')+
-   '<button type="button" class="btn btn-outline" data-lg-map-view="2d" aria-pressed="'+(view==='2d')+'">▤ Vista 2D</button>'+
    '<button type="button" class="btn btn-primary" data-lg-map-view="3d" aria-pressed="'+(view==='3d')+'">◈ Vista 3D</button>'+
    '<button type="button" class="btn btn-outline" data-lg-map-turn="-1" title="Girar a la izquierda">↶ Girar</button>'+
    '<button type="button" class="btn btn-outline" data-lg-map-turn="1" title="Girar a la derecha">Girar ↷</button>'+
-   '<small>Casas simbólicas: techos verdes = vendidos / prima; amarillos = disponibles; rojos = mora; morados = apartados; gris = privado; verde limón = contrato sin prima. Relieve y alineación ilustrativos.</small></div>';
-  const illustration=!projectAllowed()?'':'<figure class="lg-map-project"><img src="/altos-arrayan-vista-proyecto.webp" width="1536" height="1024" alt="Propuesta visual de Altos del Arrayán con casas y terrazas sobre imagen satelital" decoding="async"><figcaption>Vista ilustrativa del proyecto · casas, colores y alturas de referencia. Para consultar estados actuales y seleccionar terrenos, abre Vista 2D o Vista 3D.<br><span>Punto de referencia: 14.4279541, -88.9510169 · alineación aproximada.</span><button type="button" class="btn btn-primary" data-lg-map-view="3d">Seleccionar un solar</button></figcaption></figure>';
+   '<small>Casas simbólicas: techos verdes = vendidos / prima; amarillos = disponibles; rojos = mora; morados = apartados; gris = privado; verde limón = contrato sin prima. Relieve y alineación ilustrativos.</small></details></div>';
+  const illustration=!projectAllowed()?'':'<figure class="lg-map-project"><img data-lg-project-src="/altos-arrayan-vista-proyecto.webp" loading="lazy" width="1536" height="1024" alt="Propuesta visual de Altos del Arrayán con casas y terrazas sobre imagen satelital" decoding="async"><figcaption>Vista ilustrativa del proyecto · casas, colores y alturas de referencia. Para consultar estados actuales y seleccionar terrenos, abre Vista 2D o Vista 3D.<br><span>Punto de referencia: 14.4279541, -88.9510169 · alineación aproximada.</span><button type="button" class="btn btn-primary" data-lg-map-view="3d">Seleccionar un solar</button></figcaption></figure>';
   return html.replace('<div class="page-cols">',bar+scopeToolbar()+'<div class="page-cols">').replace(/(<div[^>]*id="arrayan-scroll"[^>]*>)/,'$1'+illustration);
  };
  const ns='http://www.w3.org/2000/svg';
@@ -174,8 +174,11 @@
   if(!viewport)return;
   const svg=viewport.querySelector('#arrayan-native');
   if(!svg)return;
-  addSolarRelief(svg);if(projectAllowed())addTerraces(svg);addHouses(svg);applyScope(svg);
-  const activeView=view==='project'&&!projectAllowed()?'3d':view;
+  const activeView=view==='project'&&!projectAllowed()?'2d':view;
+  if(activeView==='3d'){addSolarRelief(svg);if(projectAllowed())addTerraces(svg);addHouses(svg);}
+  else{for(const node of svg.querySelectorAll('.lg-map-house,.lg-solar-depth,.lg-map-terraces,clipPath[id^="house-clip-"]'))node.remove();delete svg.dataset.lgDepthPrepared;}
+  if(activeView==='project'){const image=viewport.querySelector('[data-lg-project-src]');if(image&&!image.getAttribute('src'))image.setAttribute('src',image.dataset.lgProjectSrc);}
+  applyScope(svg);
   viewport.classList.toggle('lg-3d-mode',activeView==='3d');
   viewport.classList.toggle('lg-project-mode',activeView==='project');
   viewport.style.setProperty('--lg-map-yaw',yaw+'deg');

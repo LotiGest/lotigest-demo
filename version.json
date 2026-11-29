@@ -1,4 +1,4 @@
 {
-  "version": "1.0.71",
-  "notes": "Al editar un nombre se aplica solo al contrato seleccionado por defecto. Permite separar al titular de otros contratos o corregir explícitamente el nombre del mismo cliente en todas sus fichas."
+  "version": "1.0.72",
+  "notes": "Mapa sencillo 2D por defecto, sin generar casas ni relieve al iniciar. Imagen del proyecto y medidas detalladas se cargan solo al solicitarlas."
 }

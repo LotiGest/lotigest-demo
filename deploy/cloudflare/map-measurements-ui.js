@@ -1,4 +1,4 @@
-let mapMeasuresVisible=true;
+let mapMeasuresVisible=false;
 function mapMeasureFormat(value){return Number(value).toLocaleString('es-HN',{maximumFractionDigits:2})+' m';}
 function mapMeasureNeighbor(key){const r=OFFICIAL_MAP_MEASUREMENTS.lots[key];return r?'solar '+r.number+' · bloque '+r.block+' · etapa '+r.stage:'solar colindante';}
 function mapMeasuresInfo(lot){
