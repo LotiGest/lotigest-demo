@@ -1,4 +1,4 @@
 {
-  "version": "1.0.82",
-  "notes": "Activa el crédito de todos los solares al guardar un nuevo contrato manual. La prima no cobrada sigue pendiente, sin inventar recibos. Conserva fechas, validaciones y fichas históricas."
+  "version": "1.0.83",
+  "notes": "Prima pactada automática desde Terrenos: conserva las primas individuales, suma el total editable y sincroniza ambas direcciones; no inventa una prima faltante ni registra cobros."
 }

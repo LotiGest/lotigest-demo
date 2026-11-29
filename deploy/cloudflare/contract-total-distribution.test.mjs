@@ -25,3 +25,18 @@ test('prima inválida bloquea y borra la distribución anterior; un solar recibe
 test('repartos proporcionales siempre conservan los centavos',()=>{
  const {dom,w}=setup();for(let n=1;n<=20;n++)for(let total=0;total<1000;total+=37){const weights=Array.from({length:n},(_,i)=>i+1),parts=w.contractSplitCents(total,weights);assert.equal(parts.reduce((a,b)=>a+b,0),total);assert.equal(parts.every(Number.isInteger),true);}dom.window.close();
 });
+
+test('primas de catálogo individuales se suman sin redistribuir; ambos campos editables',()=>{
+ const {dom,w,form:f}=setup();f.dataset.contractPrimaMode='individual';f.elements.contractTotalPrice.value='500000';f.elements.solarDown_0.value='40000';f.elements.solarDown_1.value='25000';w.contractTotalsApply(f);
+ assert.equal(f.elements.contractTotalPrima.value,'65000.00');assert.equal(f.elements.solarDown_0.value,'40000');assert.equal(f.elements.solarDown_1.value,'25000');assert.equal(f.elements.solarDown_0.readOnly,false);
+ f.elements.solarDown_1.value='30000';w.contractTotalsApply(f,'solarDown_1');assert.equal(f.elements.contractTotalPrima.value,'70000.00');
+ f.elements.contractTotalPrima.value='60000';w.contractTotalsApply(f,'contractTotalPrima');assert.equal(f.elements.solarDown_0.value,'30000.00');assert.equal(f.elements.solarDown_1.value,'30000.00');
+ f.elements.solarDown_0.value='35000';w.contractTotalsApply(f,'solarDown_0');assert.equal(f.elements.contractTotalPrima.value,'65000.00');dom.window.close();
+});
+test('una prima no registrada queda vacía; cero real es válido y un solar sincroniza el total',()=>{
+ const {dom,w,form:f}=setup(1);f.dataset.contractPrimaMode='individual';f.elements.contractTotalPrice.value='397560';w.contractTotalsApply(f);
+ assert.equal(f.elements.contractTotalPrima.value,'');assert.equal(f.elements.down.value,'');
+ f.elements.down.value='0';w.contractTotalsApply(f,'down');assert.equal(f.elements.contractTotalPrima.value,'0.00');
+ f.elements.down.value='39756';w.contractTotalsApply(f,'down');assert.equal(f.elements.contractTotalPrima.value,'39756.00');
+ f.elements.contractTotalPrima.value='45000';w.contractTotalsApply(f,'contractTotalPrima');assert.equal(f.elements.down.value,'45000.00');dom.window.close();
+});

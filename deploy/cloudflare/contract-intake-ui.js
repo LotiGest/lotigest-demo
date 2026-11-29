@@ -17,7 +17,7 @@ function contractIntakeRememberExtras(form){
  if(contractIntakeWorking.mode==='manual'&&data.lotId!==contractIntakeWorking.values.lotId){
   const lot=getLot(data.lotId);
   data.solarPrice_0=lot?.price??'';
-  data.down=lot?.quotePrima??lot?.pdfPrima??lot?.defaultDownPayment??lot?.downPayment??lot?.prima??'';
+  data.down=([lot?.quotePrima,lot?.pdfPrima,lot?.defaultDownPayment,lot?.downPayment,lot?.prima].find(v=>v!=null&&String(v).trim()!==''&&Number.isFinite(Number(v))&&Number(v)>=0)??'');
   data.solarDown_0=data.down;
   if(lot&&!data.months)data.months=lot.quoteMonths??'';
  }
@@ -25,7 +25,7 @@ function contractIntakeRememberExtras(form){
   const id=data['extraLotId_'+i]||'',lot=getLot(id),changed=id!==old.lotId;
   if(contractIntakeWorking.mode==='manual'&&changed){
    data['solarPrice_'+(i+1)]=lot?.price??'';
-   data['solarDown_'+(i+1)]=lot?.quotePrima??lot?.pdfPrima??lot?.defaultDownPayment??lot?.downPayment??lot?.prima??'';
+   data['solarDown_'+(i+1)]=([lot?.quotePrima,lot?.pdfPrima,lot?.defaultDownPayment,lot?.downPayment,lot?.prima].find(v=>v!=null&&String(v).trim()!==''&&Number.isFinite(Number(v))&&Number(v)>=0)??'');
   }
   return {...old,stage:data['extraStage_'+i]||'',lotId:id,
    ...(lot?{block:lot.block,number:String(lot.sourceNumber||lot.number||'')}:{}),
@@ -217,7 +217,7 @@ function contractIntakeManualFields(){
  const finances=termsLots+'<div class="lg-contract-terms-grid"><div class="lg-contract-term-fields">'+
   field(multi?'Precio de venta del primer solar (L) · Editable':'Precio de venta (L) · Editable','solarPrice_0','number',true,false,v.solarPrice_0??selected?.price??'')+
   (multi?field('Prima del primer solar (L)','solarDown_0','number',true,false,v.solarDown_0??v.down??'')+
-    hidden('down',prima??''):field('Prima (L) · Editable','down','number',true,false,v.down??selected?.quotePrima??selected?.pdfPrima??selected?.defaultDownPayment??selected?.downPayment??selected?.prima??''))+
+    hidden('down',prima??''):field('Prima (L) · Editable','down','number',true,false,v.down??([selected?.quotePrima,selected?.pdfPrima,selected?.defaultDownPayment,selected?.downPayment,selected?.prima].find(v=>v!=null&&String(v).trim()!==''&&Number.isFinite(Number(v))&&Number(v)>=0)??'')))+
   '<label class="field-group"><span>Plazo (meses)</span><input type="number" name="months" min="1" max="360" step="1" required value="'+val(v.months??'')+'"></label></div>'+
   '<aside class="lg-contract-calc"><h4>Cálculo automático · 0 % interés</h4>'+
   '<div class="lg-contract-calc-row"><span>Precio del contrato</span><strong id="contract-auto-price">'+priceLabel+'</strong></div>'+
@@ -309,7 +309,7 @@ function contractSplitCents(total,weights){
  for(const row of [...rows].sort((a,b)=>a.rest===b.rest?a.i-b.i:a.rest>b.rest?-1:1)){if(!left)break;row.value++;left--;}
  return rows.map(r=>r.value);
 }
-function contractTotalsApply(form){
+function contractTotalsApply(form,edited=''){
  const mode=form.elements.namedItem('contractPriceMode'),total=form.elements.namedItem('contractTotalPrice'),prima=form.elements.namedItem('contractTotalPrima');
  if(!mode||!total||!prima)return;
  const count=1+(contractIntakeWorking.extraLots?.length||0),different=mode.value==='different';
@@ -317,19 +317,25 @@ function contractTotalsApply(form){
  const prices=Array.from({length:count},(_,i)=>form.elements.namedItem('solarPrice_'+i));
  const downs=Array.from({length:count},(_,i)=>form.elements.namedItem(count>1?'solarDown_'+i:'down'));
  for(const input of prices){if(!input)continue;const wrap=input.closest('.field-group');if(wrap)wrap.hidden=!different;input.readOnly=!different;}
- for(const input of downs){const wrap=input?.closest('.field-group');if(wrap)wrap.hidden=true;if(input)input.readOnly=true;}
+ for(const input of downs){const wrap=input?.closest('.field-group');if(wrap)wrap.hidden=false;if(input)input.readOnly=false;}
+ if(edited==='contractTotalPrima')form.dataset.contractPrimaMode='proportional';
+ else if(edited==='down'||/^solarDown_\d+$/.test(edited))form.dataset.contractPrimaMode='individual';
+ const individual=form.dataset.contractPrimaMode==='individual';
  total.readOnly=different;total.setCustomValidity('');prima.setCustomValidity('');
  let values=prices.map(cents),priceCents=cents(total),primaCents=cents(prima);
+ const savedDowns=downs.map(cents);
+ if(individual){primaCents=savedDowns.every(v=>v!==null&&v>=0)?savedDowns.reduce((n,v)=>n+v,0):null;prima.value=primaCents===null?'':(primaCents/100).toFixed(2);}
  if(different){priceCents=values.every(v=>v!==null&&v>0)?values.reduce((a,b)=>a+b,0):null;total.value=priceCents===null?'':(priceCents/100).toFixed(2);}
  else if(priceCents!==null&&priceCents>=count)values=contractSplitCents(priceCents,Array(count).fill(1));
  else values=Array(count).fill(null);
  if(priceCents===null||priceCents<count)total.setCustomValidity('Ingresa un precio total positivo con máximo dos decimales.');
  if(primaCents===null||primaCents<0||priceCents===null||primaCents>=priceCents)prima.setCustomValidity('La prima total debe ser igual o mayor que cero y menor que el precio total.');
  const valid=values.every(v=>v!==null&&v>0)&&primaCents!==null&&primaCents>=0&&priceCents!==null&&primaCents<priceCents;
- const allocation=valid?contractSplitCents(primaCents,values):Array(count).fill(null);
+ const allocation=individual?savedDowns:valid?contractSplitCents(primaCents,values):Array(count).fill(null);
+ if(individual&&allocation.some((v,i)=>v!==null&&values[i]!==null&&v>=values[i]))prima.setCustomValidity('La prima de cada solar debe ser menor que su precio.');
  for(let i=0;i<count;i++){
   if(!different&&prices[i])prices[i].value=values[i]===null?'':(values[i]/100).toFixed(2);
-  if(downs[i])downs[i].value=allocation[i]===null?'':(allocation[i]/100).toFixed(2);
+  if(downs[i]&&!individual)downs[i].value=allocation[i]===null?'':(allocation[i]/100).toFixed(2);
  }
  const preview=form.querySelector('[data-contract-total-preview]');
  if(preview){preview.replaceChildren();for(let i=0;i<count;i++){
@@ -339,7 +345,7 @@ function contractTotalsApply(form){
 }
 function contractTotalsMount(form,lots){
  const values=contractIntakeWorking.values||{},box=document.createElement('section');box.className='notice-card full';box.dataset.contractTotals='true';
- box.innerHTML='<h3>Total del contrato</h3><div class="form-grid"><label class="field-group"><span>Cómo acordar los precios</span><select name="contractPriceMode"><option value="equal">Precio total · repartir entre los solares</option><option value="different">Precios diferentes por solar</option></select></label><label class="field-group"><span>Precio total acordado (L)</span><input type="number" name="contractTotalPrice" min="0.01" step="0.01" required></label><label class="field-group"><span>Prima total pactada (L)</span><input type="number" name="contractTotalPrima" min="0" step="0.01" required></label></div><p>La prima se distribuye proporcionalmente al precio de cada solar. Pactarla no registra un pago.</p><div data-contract-total-preview aria-live="polite"></div>';
+ box.innerHTML='<h3>Total del contrato</h3><div class="form-grid"><label class="field-group"><span>Cómo acordar los precios</span><select name="contractPriceMode"><option value="equal">Precio total · repartir entre los solares</option><option value="different">Precios diferentes por solar</option></select></label><label class="field-group"><span>Precio total acordado (L)</span><input type="number" name="contractTotalPrice" min="0.01" step="0.01" required></label><label class="field-group"><span>Prima total pactada (L)</span><input type="number" name="contractTotalPrima" min="0" step="0.01" required></label></div><p>Se propone la prima registrada de cada solar. Puedes editar cada prima o el total (se distribuye proporcionalmente). Pactarla no registra un pago.</p><div data-contract-total-preview aria-live="polite"></div>';
  lots.append(box);
  form.elements.namedItem('contractPriceMode').value=values.contractPriceMode||'equal';
  // Una oferta de Predios es solo una sugerencia editable para una ficha de un solar.
@@ -347,17 +353,21 @@ function contractTotalsMount(form,lots){
  const single=!(contractIntakeWorking.extraLots||[]).length;
  const selected=single?getLot(form.elements.namedItem('lotId')?.value):null;
  const suggestedPrice=selected&&Number(selected.price)>0?String(selected.price):'';
- const suggestedPrima=selected?(selected.quotePrima??selected.pdfPrima??''):'';
+ // El total nunca debe arrastrar la prima del solar anterior ni reemplazar la prima individual.
+ form.dataset.contractPrimaMode='individual';
  form.elements.namedItem('contractTotalPrice').value=String(values.contractTotalPrice??'').trim()!==''?values.contractTotalPrice:suggestedPrice;
- form.elements.namedItem('contractTotalPrima').value=String(values.contractTotalPrima??'').trim()!==''?values.contractTotalPrima:suggestedPrima;
- const refresh=()=>{contractIntakeManualRecalculate(form);const check=form.querySelector('#cq-reviewed');if(check)check.checked=false;};
+ const count=1+(contractIntakeWorking.extraLots||[]).length;
+ const downInputs=Array.from({length:count},(_,i)=>form.elements.namedItem(count>1?'solarDown_'+i:'down'));
+ const amounts=downInputs.map(el=>String(el?.value??'').trim());
+ form.elements.namedItem('contractTotalPrima').value=amounts.every(x=>x!==''&&Number.isFinite(Number(x))&&Number(x)>=0)?(amounts.reduce((n,x)=>n+Math.round(Number(x)*100),0)/100).toFixed(2):'';
+ const refresh=event=>{contractIntakeManualRecalculate(form,event.target.name);const check=form.querySelector('#cq-reviewed');if(check)check.checked=false;};
  box.addEventListener('input',refresh);box.addEventListener('change',refresh);
  contractIntakeManualRecalculate(form);
 }
 
-function contractIntakeManualRecalculate(form){
+function contractIntakeManualRecalculate(form,edited=''){
  if(!form||contractIntakeWorking?.mode!=='manual')return;
- contractTotalsApply(form);
+ contractTotalsApply(form,edited);
  const get=k=>form.elements.namedItem(k)?.value??'';
  const primary=getLot(get('lotId'));
  const n=Number(get('months')),count=contractIntakeWorking.extraLots?.length||0;
@@ -436,7 +446,7 @@ document.addEventListener('input',event=>{
  const form=event.target.closest?.('#contract-intake-form');
  if(!form)return;
  if(['down','months','solarPrice_0','primaReceivedTotal'].includes(event.target.name)||/^(?:solarPrice_|solarDown_)/.test(event.target.name))
-  contractIntakeManualRecalculate(form);
+  contractIntakeManualRecalculate(form,event.target.name);
 },true);
 document.addEventListener('click',event=>{
  if(!contractIntakeWorking||contractIntakeWorking.mode!=='manual')return;
@@ -479,7 +489,7 @@ document.addEventListener('click',event=>{
   if(assigned.length===1){
    const l=assigned[0];
    Object.assign(draft.values,{lotId:l.id,stage:String(l.stage),block:l.block,number:String(l.sourceNumber||l.number||''),
-    solarPrice_0:l.price??'',down:l.quotePrima??l.pdfPrima??l.defaultDownPayment??l.downPayment??l.prima??''});
+    solarPrice_0:l.price??'',down:([l?.quotePrima,l?.pdfPrima,l?.defaultDownPayment,l?.downPayment,l?.prima].find(v=>v!=null&&String(v).trim()!==''&&Number.isFinite(Number(v))&&Number(v)>=0)??'')});
   }
  }
  document.getElementById('contract-intake-review').innerHTML=contractIntakeFields();
@@ -986,6 +996,7 @@ document.addEventListener('change',event=>{
  const data=contractIntakeData(form);
  if(contractIntakeWorking.mode==='manual'&&target.name==='lotId'){
   for(const key of ['solarPrice_0','down','solarDown_0'])data[key]=contractIntakeWorking.values[key];
+  if(!(contractIntakeWorking.extraLots||[]).length)data.contractTotalPrice=data.solarPrice_0??'';
  }
  if(contractIntakeWorking.mode==='manual'&&/^extra(?:LotId|Stage)_/.test(target.name)){
   for(let i=0;i<(contractIntakeWorking.extraLots||[]).length;i++){
