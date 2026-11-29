@@ -1,4 +1,4 @@
 {
-  "version": "1.0.75",
-  "notes": "Comerciales de Etapa 2 ordenados desde LC-1: C-1, C-2, C-3, C-4 y C-5. Se corrige su posición en el mapa, conservando números de solar, clientes, contratos y pagos."
+  "version": "1.0.76",
+  "notes": "Importación en Abonos varios acepta TIPO DE PAGO: PRIMA o ABONO. Prima separada de cuotas, validación de saldo pendiente y prelistado por tipo antes de guardar."
 }

@@ -16,7 +16,8 @@ function mdExcelDraftRows(sheets,context){
    const fail=message=>{throw Error((sheet.sheet||'Excel')+' · fila '+(i+1)+': '+message);};
    const get=k=>columns[k]===undefined?'':row[columns[k]]??'';
    if(String(get('client')).trim()&&norm(get('client'))!==norm(context.clientName))fail('el cliente no coincide con '+context.clientName+'.');
-   if(String(get('type')).trim()&&!['abono','cuota','abonomensual'].includes(norm(get('type'))))fail('solo se importan abonos; registra las primas desde su opción correspondiente.');
+   const type=norm(get('type')),paymentType=!type?'auto':['prima','primainicial','abonoaprima'].includes(type)?'prima':['abono','cuota','abonomensual'].includes(type)?'monthly':null;
+   if(!paymentType)fail('TIPO DE PAGO debe ser PRIMA o ABONO.');
    if(['solar','block','stage'].some(k=>String(get(k)).trim())){
     if(context.lots.length!==1)fail('para varios solares importa el monto total del cliente y deja etapa, bloque y solar vacíos.');
     const lot=context.lots[0];
@@ -30,7 +31,7 @@ function mdExcelDraftRows(sheets,context){
    const rawRef=get('ref'),ref=String(rawRef).trim();
    if(!/^\d{1,80}$/.test(ref)||typeof rawRef==='number'&&!Number.isSafeInteger(rawRef))fail('correlativo inválido; usa formato de texto en Excel.');
    const key=normalizeRef(ref);if(used.has(key)||context.exists(ref))fail('correlativo '+ref+' repetido o ya registrado.');
-   used.add(key);out.push({date,amount:value,receiptRef:ref});
+   used.add(key);out.push({date,amount:value,receiptRef:ref,paymentType});
    if(out.length+context.draftCount>200)fail('se permiten hasta 200 abonos por importación.');
   }
  }
@@ -133,7 +134,7 @@ function mdExcelDraftRows(sheets,context){
  }
 
  function mdCreateEntry(){
-  return {id:'MDR'+crypto.randomUUID().replace(/-/g,''),date:'',dateText:'',amount:'',receiptRef:'',statementId:mdState?.docs?.[0]?.id||'',photo:null,preview:null,status:'',dateEdited:false,amountEdited:false,amountSuggested:false,refEdited:false,refSuggested:false,expanded:false};
+  return {id:'MDR'+crypto.randomUUID().replace(/-/g,''),date:'',dateText:'',amount:'',receiptRef:'',paymentType:'auto',statementId:mdState?.docs?.[0]?.id||'',photo:null,preview:null,status:'',dateEdited:false,amountEdited:false,amountSuggested:false,refEdited:false,refSuggested:false,expanded:false};
  }
  function mdStartSale(saleId){
   if(!cloudReady||cloudUser?.role!=='admin')return toast('Se requiere acceso de administrador para registrar abonos.','error');
@@ -183,6 +184,7 @@ function mdExcelDraftRows(sheets,context){
    '<button type="button" class="md-row-chevron" data-md-toggle-row="'+mdSafe(row.id)+'" aria-controls="md-row-body-'+mdSafe(row.id)+'" aria-expanded="'+open+'" aria-label="'+(open?'Contraer':'Desplegar')+' abono '+(index+1)+'"><span aria-hidden="true">'+(open?'⌃':'⌄')+'</span></button></div></div>'+
    '<div class="md-row-body" id="md-row-body-'+mdSafe(row.id)+'"'+(open?'':' hidden')+'>'+options+
     (mdState.kind==='owner'&&mdState.docs.length>1?mdLastPaymentMarkup(mdState,db,row.statementId,row.id):'')+
+   '<label class="md-lot-choice">Tipo de pago<select data-md-field="paymentType" data-md-id="'+mdSafe(row.id)+'">'+[['auto','Automático según prima pendiente'],['prima','PRIMA · no cuenta como cuota'],['monthly','ABONO · cuota mensual']].map(([value,label])=>'<option value="'+value+'" '+((row.paymentType||'auto')===value?'selected':'')+'>'+label+'</option>').join('')+'</select></label>'+
    '<div class="md-manual-head"><span>Escribe la fecha del recibo · Enter avanza al siguiente abono.</span></div>'+
    '<div class="md-fields"><label class="md-date-label">Fecha del pago *<span class="md-date-control"><input type="text" inputmode="numeric" autocomplete="off" spellcheck="false" data-md-field="date" data-md-id="'+mdSafe(row.id)+'" value="'+mdSafe(row.dateText??mdHumanDate(row.date))+'" placeholder="DD/MM/AA · sin /" enterkeyhint="next" aria-label="Escribe los seis números de la fecha sin plecas; ejemplo 251125 es 25 de noviembre de 2025" required><button type="button" class="md-date-calendar" data-md-open-picker="'+mdSafe(row.id)+'" aria-label="Elegir fecha en calendario">▦</button><input type="date" class="md-native-date" data-md-picker="'+mdSafe(row.id)+'" aria-label="Calendario de fecha" value="'+mdSafe(row.date||'')+'" max="'+mdSafe(mdToday())+'" tabindex="-1"></span></label>'+
    '<label class="md-amount-label">Monto (L) *<span class="md-money-control"><span class="md-money-symbol" aria-hidden="true">L</span><input type="text" inputmode="decimal" autocomplete="off" data-md-field="amount" data-md-id="'+mdSafe(row.id)+'" value="'+mdSafe(mdMoneyText(row.amount))+'" placeholder="Ej. 12,000.00" enterkeyhint="next" aria-label="Escribir monto manual del abono en lempiras" required></span></label>'+
@@ -200,6 +202,7 @@ function mdExcelDraftRows(sheets,context){
   return '<span class="md-summary-date">'+(date?'Fecha: '+mdSafe(date.replace(/^(\d{1,2}) (\S+) (\d{4})$/u,(_,d,m,y)=>d+' de '+m.toLocaleLowerCase('es')+' '+y)):'Fecha pendiente')+'</span>'+
    '<span class="md-summary-ref">'+(ref?'# '+mdSafe(ref):'Sin correlativo')+'</span>'+
    '<span class="md-summary-amount">'+(hasAmount?'L '+mdSafe(mdMoneyText(row.amount)):'Sin monto')+'</span>'+
+   (row.paymentType==='prima'?'<strong> · PRIMA</strong>':row.paymentType==='monthly'?'<strong> · ABONO</strong>':'')+
    (row.amountSuggested&&!row.date?'<small class="md-summary-suggested">Monto sugerido</small>':'');
  }
  function mdShow(){
@@ -209,7 +212,7 @@ function mdExcelDraftRows(sheets,context){
   const last=mdLastPaymentFor(mdState,db,mdState.docs?.[0]?.id);
   const lastLine='<aside class="md-last-inline" role="status">▤ <span>Último pago: '+(last?mdSafe(mdHumanDate(last.date))+' · <b class="md-inline-ref">'+mdSafe(last.reference||'Sin correlativo')+'</b> · <b class="md-inline-money">'+mdSafe(mdFmt(last.amount))+'</b>':'Sin pagos registrados')+'</span></aside>';
   const header='<div class="md-client md-client-reference"><span class="md-client-avatar" aria-hidden="true"><svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2z"/></svg></span><div><strong>'+mdSafe(mdState.clientName)+'</strong><span>Contrato: <b>'+mdSafe(contractLabel)+'</b></span><small>'+mdSafe(mdState.lotLabel.replace(/ · Abono total repartido según las cuotas$/,''))+'</small></div></div>'+lastLine+
-    '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0"><label class="btn btn-outline" title="Importar abonos desde Excel" style="display:inline-flex;align-items:center;gap:6px;min-height:40px;cursor:pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v6h16v-6"/></svg>Importar Excel<input id="md-import-file" type="file" accept=".xlsx,.csv" hidden aria-label="Importar Excel de abonos"></label><button type="button" class="btn btn-outline" data-md-import-template>Descargar formato</button></div><p data-md-import-status role="status" style="font-size:13px">Importa Fecha, Monto (L) y Correlativo del cliente seleccionado. Primero revisarás el listado.</p>'+
+    '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:10px 0"><label class="btn btn-outline" title="Importar abonos desde Excel" style="display:inline-flex;align-items:center;gap:6px;min-height:40px;cursor:pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 15v6h16v-6"/></svg>Importar Excel<input id="md-import-file" type="file" accept=".xlsx,.csv" hidden aria-label="Importar Excel de abonos"></label><button type="button" class="btn btn-outline" data-md-import-template>Descargar formato</button></div><p data-md-import-status role="status" style="font-size:13px">Importa Fecha, Monto (L), Correlativo y TIPO DE PAGO: PRIMA o ABONO del cliente seleccionado. Primero revisarás el listado.</p>'+
     '<form id="md-abonos-form"><div id="md-abonos-list"></div><div class="md-wizard-totals"><button type="button" class="btn btn-outline md-add" data-md-add>+ Agregar abono</button><div class="md-total"><span><strong data-md-count>0</strong> abonos · Total <strong data-md-total>L 0.00</strong></span></div></div><p class="md-error" data-md-error role="alert"></p></form>';
   showModal('Abonos varios',header,'<button class="btn btn-outline" type="button" data-md-back>← Atrás</button><button class="btn btn-outline" type="button" data-md-next>Siguiente abono →</button><button class="btn btn-primary" type="button" data-md-review>Revisar listado →</button><button class="btn btn-primary" type="button" data-md-save hidden>Guardar abonos</button>',true);
   const modal=document.querySelector('#modal-root .modal');if(modal)modal.classList.add('lg-multi-date-modal','md-wizard','md-reference-wizard');
@@ -238,14 +241,14 @@ function mdExcelDraftRows(sheets,context){
  document.addEventListener('change',event=>{if(event.target.id==='md-import-file')mdImportFile(event.target);});
  document.addEventListener('click',event=>{
   if(!event.target.closest?.('[data-md-import-template]'))return;
-  downloadExcel('LOTIGEST_Plantilla_Abonos_Varios.xlsx',['Fecha','Monto (L)','Correlativo','Cliente'],[]);
+  downloadExcel('LOTIGEST_Plantilla_Abonos_Varios.xlsx',['Fecha','Monto (L)','Correlativo','Cliente','TIPO DE PAGO'],[]);
  });
  function mdRenderRows(){
   const list=document.getElementById('md-abonos-list');if(!list||!mdState)return;
   list.innerHTML=mdState.rows.map(mdRowMarkup).join('');
   mdRefresh();mdWizardPaint();
  }
- function mdReviewSignature(rows){return JSON.stringify(rows.map(r=>[r.id,r.date,r.cents,r.raw,r.statementId,r.photo?.name||'',r.photo?.size||0,r.photo?.lastModified||0]));}
+ function mdReviewSignature(rows){return JSON.stringify(rows.map(r=>[r.id,r.date,r.cents,r.raw,r.statementId,r.paymentType||'auto',r.photo?.name||'',r.photo?.size||0,r.photo?.lastModified||0]));}
  function mdWizardPaint(){
   const modal=mdRoot()?.closest('.modal');if(!modal||!mdState)return;
   modal.dataset.mdStage=mdStage;
@@ -263,7 +266,7 @@ function mdExcelDraftRows(sheets,context){
    const rows=mdValidate();const plans=mdPreviewAllocations(rows);mdReviewedKey=mdReviewSignature(rows);mdStage='review';
    const host=document.getElementById('md-review');if(!host)return;
    const cents=rows.reduce((n,r)=>n+r.cents,0);
-   host.innerHTML='<h3>Revisar abonos</h3><p>Verifica fechas, correlativos y montos antes de guardar.</p><div class="md-review-table"><table><thead><tr><th>Fecha</th><th>Correlativo</th><th>Monto</th><th>Acciones</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+mdSafe(mdHumanDate(r.date))+'</td><td class="md-review-ref">'+mdSafe(r.raw)+'</td><td class="md-review-money">'+mdSafe(mdFmt(r.cents/100))+(plans.has(r.id)?'<div class="sm muted">'+(plans.get(r.id).paymentApplication==='prima'?'PRIMA · pendiente antes del pago: ':'Cuota conjunta: ')+mdSafe(mdFmt(plans.get(r.id).minimumCents/100))+(plans.get(r.id).shortfallCents>0?(plans.get(r.id).paymentApplication==='prima'?'<br>Prima parcial · resta '+mdSafe(mdFmt(plans.get(r.id).shortfallCents/100)):'<br>Abono parcial · consulta el faltante en el calendario'):'')+'<br>Excedente: '+mdSafe(mdFmt(plans.get(r.id).excessCents/100))+'<br>'+plans.get(r.id).allocations.map(a=>{const s=db.sales.find(s=>s.id===a.saleId),l=getLot(s?.lotId);return mdSafe('B '+(l?.block||'—')+' / S '+(l?.sourceNumber||l?.id||'—')+': '+mdFmt(a.amount));}).join('<br>')+'</div>':'')+'</td><td><button type="button" data-md-goto="'+mdSafe(r.id)+'">Editar</button><button type="button" data-md-review-remove="'+mdSafe(r.id)+'">Quitar</button></td></tr>').join('')+'</tbody></table></div><div class="md-review-total">'+rows.length+' abono(s) · Total a registrar <strong>'+mdSafe(mdFmt(cents/100))+'</strong></div><p>Aún no se ha registrado ningún pago.</p><label class="md-review-confirm"><input type="checkbox" id="md-review-confirm"> He revisado la información</label>';
+   host.innerHTML='<h3>Revisar abonos</h3><p>Verifica fechas, correlativos y montos antes de guardar.</p><div class="md-review-table"><table><thead><tr><th>Fecha</th><th>Correlativo</th><th>Tipo</th><th>Monto</th><th>Acciones</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+mdSafe(mdHumanDate(r.date))+'</td><td class="md-review-ref">'+mdSafe(r.raw)+'</td><td>'+mdSafe((plans.get(r.id)?.paymentApplication==='prima'||r.paymentType==='prima')?'PRIMA':'ABONO')+'</td><td class="md-review-money">'+mdSafe(mdFmt(r.cents/100))+(plans.has(r.id)?'<div class="sm muted">'+(plans.get(r.id).paymentApplication==='prima'?'PRIMA · pendiente antes del pago: ':'Cuota conjunta: ')+mdSafe(mdFmt(plans.get(r.id).minimumCents/100))+(plans.get(r.id).shortfallCents>0?(plans.get(r.id).paymentApplication==='prima'?'<br>Prima parcial · resta '+mdSafe(mdFmt(plans.get(r.id).shortfallCents/100)):'<br>Abono parcial · consulta el faltante en el calendario'):'')+'<br>Excedente: '+mdSafe(mdFmt(plans.get(r.id).excessCents/100))+'<br>'+plans.get(r.id).allocations.map(a=>{const s=db.sales.find(s=>s.id===a.saleId),l=getLot(s?.lotId);return mdSafe('B '+(l?.block||'—')+' / S '+(l?.sourceNumber||l?.id||'—')+': '+mdFmt(a.amount));}).join('<br>')+'</div>':'')+'</td><td><button type="button" data-md-goto="'+mdSafe(r.id)+'">Editar</button><button type="button" data-md-review-remove="'+mdSafe(r.id)+'">Quitar</button></td></tr>').join('')+'</tbody></table></div><div class="md-review-total">'+rows.length+' abono(s) · Total a registrar <strong>'+mdSafe(mdFmt(cents/100))+'</strong></div><p>Aún no se ha registrado ningún pago.</p><label class="md-review-confirm"><input type="checkbox" id="md-review-confirm"> He revisado la información</label>';
    mdWizardPaint();host.scrollIntoView?.({block:'start',behavior:'smooth'});
   }catch(e){mdError(e.message||'Revisa los abonos antes de continuar.');}
  }
@@ -333,7 +336,7 @@ function mdExcelDraftRows(sheets,context){
  function mdUpdateField(input){
   const row=mdById(input.dataset.mdId);if(!row)return;
   const field=input.dataset.mdField;
-  if(!['date','amount','receiptRef','statementId'].includes(field))return;
+  if(!['date','amount','receiptRef','statementId','paymentType'].includes(field))return;
   if(field==='date'){
    const old=input.value,caret=input.selectionStart??old.length;
    const formatted=mdDateAutoSlash(old,caret);
@@ -516,15 +519,23 @@ function mdExcelDraftRows(sheets,context){
    existingKeys.add(normalized);
    if(mdState.kind==='owner'&&!mdState.docs.some(d=>d.id===row.statementId))throw Error('Selecciona una ficha válida en el abono '+(i+1)+'.');
    if(row.photo&&(!window.lotigestFiles||row.photo.size>12*1024*1024))throw Error('No se puede conservar la fotografía del abono '+(i+1)+'.');
+   if(!['auto','prima','monthly'].includes(row.paymentType||'auto'))throw Error('Selecciona un tipo de pago válido.');
    result.push({...row,amount:val,cents,raw,normalized,position:i});
   }
-  return result.sort((a,b)=>a.date.localeCompare(b.date)||a.position-b.position);
+  return result.sort((a,b)=>a.date.localeCompare(b.date)||Number(b.paymentType==='prima')-Number(a.paymentType==='prima')||a.position-b.position);
+ }
+ function mdPlanSaleRow(state,row){
+  const plan=planAutomaticClientPayment(state,mdState.saleIds||[mdState.saleId],row.cents,row.date);
+  const prima=plan.paymentApplication==='prima';
+  if(row.paymentType==='prima'&&!prima)throw Error('La prima ya está completa. Registra este pago como ABONO.');
+  if(row.paymentType==='monthly'&&prima)throw Error('Primero completa la prima pendiente antes de registrar ABONO.');
+  return plan;
  }
  function mdPreviewAllocations(rows){
   const plans=new Map();if(mdState.kind!=='sale')return plans;
   const working=JSON.parse(JSON.stringify(db));
   for(const row of rows){
-   let plan;try{plan=planAutomaticClientPayment(working,mdState.saleIds||[mdState.saleId],row.cents,row.date);}catch(e){throw Error('Abono '+(row.position+1)+' · Recibo '+row.raw+': '+e.message);}
+   let plan;try{plan=mdPlanSaleRow(working,row);}catch(e){throw Error('Abono '+(row.position+1)+' · Recibo '+row.raw+': '+e.message);}
    plans.set(row.id,plan);
    for(const a of plan.allocations)working.payments.push({id:'preview-'+row.id+'-'+a.saleId,saleId:a.saleId,amount:a.amount,date:row.date,concept:a.concept||'Abono mensual',paymentApplication:a.paymentApplication});
   }
@@ -532,7 +543,7 @@ function mdExcelDraftRows(sheets,context){
  }
  function mdReceiptProof(state,item){
   const rows=item.kind==='owner'?(state.ownerPayments||[]).filter(p=>p.id===item.id):(state.payments||[]).filter(p=>item.groupId?p.groupId===item.groupId:p.id===item.id);
-  return rows.map(p=>({id:p.id,saleId:p.saleId||null,amountCents:item.kind==='owner'?Number(p.amountCents):Math.round(Number(p.amount)*100),date:p.date,ref:String(p.receiptReference||p.receiptRef||'').trim(),voided:!!(p.voidedAt||p.deletedAt||p.cancelledAt||['voided','cancelled','annulled'].includes(p.status)),confirmation:p.partialPaymentConfirmation||null,allocations:item.kind==='owner'?(p.allocations||[]).map(a=>({statementId:a.statementId,referenceIndex:a.referenceIndex??null,amountCents:a.amountCents,lotIds:(a.references||[]).map(r=>r.lotId||null),confirmation:a.partialPaymentConfirmation||null})):null})).sort((a,b)=>a.id.localeCompare(b.id));
+  return rows.map(p=>({id:p.id,saleId:p.saleId||null,amountCents:item.kind==='owner'?Number(p.amountCents):Math.round(Number(p.amount)*100),date:p.date,application:p.paymentApplication||(/^prima\b/i.test(p.concept||'')?'prima':'monthly'),ref:String(p.receiptReference||p.receiptRef||'').trim(),voided:!!(p.voidedAt||p.deletedAt||p.cancelledAt||['voided','cancelled','annulled'].includes(p.status)),confirmation:p.partialPaymentConfirmation||null,allocations:item.kind==='owner'?(p.allocations||[]).map(a=>({statementId:a.statementId,referenceIndex:a.referenceIndex??null,amountCents:a.amountCents,lotIds:(a.references||[]).map(r=>r.lotId||null),confirmation:a.partialPaymentConfirmation||null})):null})).sort((a,b)=>a.id.localeCompare(b.id));
  }
  async function mdReceiptsConfirmed(items){
   try{
@@ -561,7 +572,7 @@ function mdExcelDraftRows(sheets,context){
     let id;
     const photoKey=row.photo?'AbonoFoto_'+crypto.randomUUID().replace(/-/g,''):null;
     if(mdState.kind==='sale'){
-     const {allocations}=planAutomaticClientPayment(next,mdState.saleIds||[sale.id],row.cents,row.date);
+     const {allocations}=mdPlanSaleRow(next,row);
      const groupId=uid('RC');
      // Un recibo por fecha: todas sus distribuciones deben compartir el QR.
      const verifyToken=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
@@ -575,8 +586,8 @@ function mdExcelDraftRows(sheets,context){
       if(index===0)id=payment.id;
      }
     }else{
-     const partial=partialEntry(next,monthlyOwnerLotIds(next,row.statementId,null),row.cents,row.date,'owner:'+row.id,{ref:row.raw,rowId:row.id});
-     const outcome=window.lotigestOwnerPayments.createOwnerPayment(next,{id:'OP-'+crypto.randomUUID(),clientId:mdState.clientId,residenceId:mdState.residenceId,date:row.date,method:'Efectivo',concept:'Abono mensual · Registro por fechas',receiptRef:row.raw,reviewed:true,allocations:[{statementId:row.statementId,referenceIndex:null,amount:row.amount}]});
+     const partial=partialEntry(next,monthlyOwnerLotIds(next,row.statementId,null),row.cents,row.date,'owner:'+row.id,{prima:row.paymentType==='prima',ref:row.raw,rowId:row.id});
+     const outcome=window.lotigestOwnerPayments.createOwnerPayment(next,{id:'OP-'+crypto.randomUUID(),clientId:mdState.clientId,residenceId:mdState.residenceId,date:row.date,method:'Efectivo',concept:row.paymentType==='prima'?'Prima':'Abono mensual · Registro por fechas',receiptRef:row.raw,reviewed:true,allocations:[{statementId:row.statementId,referenceIndex:null,amount:row.amount}]});
      next=outcome.state;id=outcome.receipt.id;
      const receipt=next.ownerPayments.find(p=>p.id===id);if(photoKey)receipt.receiptImageKey=photoKey;
      if(partial)pendingPartial.push({...partial,paymentId:receipt.id,kind:'owner'});

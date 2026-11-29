@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {JSDOM} from 'jsdom';
-import {planAutomaticClientPayment,assertMonthlyPayment,assertPrimaPayment,partialPaymentDetails,makePartialPaymentConfirmation,monthlyOwnerLotIds} from '../../monthly-payment-rules.mjs';
+import {planAutomaticClientPayment,assertMonthlyPayment,assertPrimaPayment,partialPaymentDetails,makePartialPaymentConfirmation,monthlyOwnerLotIds,validateNewMonthlyPayments,monthlyPaymentInfo} from '../../monthly-payment-rules.mjs';
 const source=await readFile(new URL('./multi-date-abonos-ui.js',import.meta.url),'utf8');
 const monthlyUI=await readFile(new URL('./monthly-payment-ui.js',import.meta.url),'utf8');
 const partialUI=monthlyUI.slice(monthlyUI.indexOf('function partialAdvanceFor('),monthlyUI.indexOf('function partialFormEntries('));
@@ -102,4 +102,34 @@ test('un Excel con correlativo repetido conserva íntegro el borrador anterior',
   await w.wizardTest.importFile(input);assert.equal(w.writes,0);assert.match(d.querySelector('[data-md-import-status]').textContent,/repetido/);
   w.wizardTest.review();assert.equal(d.querySelectorAll('#md-review tbody tr').length,2);
  }finally{dom.window.close();}
+});
+
+test('Excel mixto guarda prima separada y abono mensual, incluso si el abono aparece antes en la hoja',async()=>{
+ const dom=boot(),w=dom.window,d=w.document;
+ try{
+  w.db.sales[0].downPayment=3000;const financialBefore=JSON.parse(JSON.stringify(w.db));
+  w.wizardTest.start({kind:'sale',saleId:'s1',saleIds:['s1'],clientId:'c1',residenceId:'r1',clientName:'Ana',lotLabel:'A-12',docs:[],snapshot:JSON.stringify(w.db),rows:[{id:'empty',date:'',amount:'',receiptRef:'',expanded:true}]});
+  w.readExcelRows=async()=>[{sheet:'Pagos',rows:[['Fecha','Monto (L)','Correlativo','TIPO DE PAGO'],['2026-01-01',1000,'9002','ABONO'],['2026-01-01',3000,'9001','PRIMA']]}];
+  const input=d.getElementById('md-import-file');Object.defineProperty(input,'files',{value:[{name:'primas-y-abonos.xlsx',size:100}]});
+  await w.wizardTest.importFile(input);assert.equal(w.writes,0);
+  w.wizardTest.review();assert.equal(d.querySelectorAll('#md-review tbody tr').length,2);assert.match(d.querySelector('#md-review tbody tr').textContent,/PRIMA/);
+  d.getElementById('md-review-confirm').checked=true;await w.wizardTest.save();
+  assert.equal(w.writes,1);assert.equal(w.db.payments.length,2);
+  const prima=w.db.payments.find(p=>p.receiptReference==='9001'),abono=w.db.payments.find(p=>p.receiptReference==='9002');
+  assert.equal(prima.paymentApplication,'prima');assert.equal(prima.concept,'Prima');assert.equal(prima.amount,3000);
+  assert.notEqual(abono.paymentApplication,'prima');assert.equal(abono.amount,1000);
+  assert.doesNotThrow(()=>validateNewMonthlyPayments(financialBefore,w.db,{partialActor:'admin'}));assert.equal(monthlyPaymentInfo(w.db,['l1']).primaRemainingCents,0);assert.equal(monthlyPaymentInfo(w.db,['l1']).remainingCents,600000);
+ }finally{dom.window.close();}
+});
+test('tipo PRIMA con prima completa y tipo ABONO con prima pendiente bloquean revisión sin guardar',async()=>{
+ for(const [down,type,message] of [[0,'PRIMA',/prima ya está completa/],[3000,'ABONO',/completa la prima/]]){
+  const dom=boot(),w=dom.window,d=w.document;
+  try{
+   w.db.sales[0].downPayment=down;
+   w.wizardTest.start({kind:'sale',saleId:'s1',saleIds:['s1'],clientId:'c1',residenceId:'r1',clientName:'Ana',lotLabel:'A-12',docs:[],snapshot:JSON.stringify(w.db),rows:[{id:'empty',date:'',amount:'',receiptRef:'',expanded:true}]});
+   w.readExcelRows=async()=>[{sheet:'Pagos',rows:[['Fecha','Monto','Correlativo','TIPO DE PAGO'],['2026-01-01',1000,'9001',type]]}];
+   const input=d.getElementById('md-import-file');Object.defineProperty(input,'files',{value:[{name:'pagos.xlsx',size:100}]});await w.wizardTest.importFile(input);
+   w.wizardTest.review();assert.equal(w.writes,0);assert.equal(w.db.payments.length,0);assert.match(w.errors.at(-1),message);
+  }finally{dom.window.close();}
+ }
 });
