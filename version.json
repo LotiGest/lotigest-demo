@@ -1,4 +1,4 @@
 {
-  "version": "1.0.80",
-  "notes": "Estado actual del crédito: PDF por correlativo con saldo anterior, abono, saldo restante y avance; iconos Historial y Estado actual en Registrar abono y acceso desde Contratos."
+  "version": "1.0.81",
+  "notes": "Mejora de contraste día/noche en selector de clientes y pagos: filtro de prima, resultados, botones, etiquetas y calendario."
 }

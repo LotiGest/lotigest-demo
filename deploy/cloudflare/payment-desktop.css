@@ -160,3 +160,70 @@
 #modal-root .pm-credit-shortcuts{display:inline-flex;gap:5px;flex-wrap:wrap;margin-left:auto;align-items:center}
 #modal-root .pm-credit-shortcut{display:inline-flex;align-items:center;gap:4px;font-size:11px;min-height:32px;padding:5px 7px;border-radius:7px;white-space:nowrap}
 #modal-root .pm-credit-shortcut svg{width:15px;height:15px;flex:none}
+
+/* Contraste de pagos en los dos temas, incluido el selector inicial.
+   Las superficies y la tinta se cambian siempre como pareja. No modifica layout. */
+@media screen{
+ html body #modal-root .lg-payment-modern{
+  --pay-text:#18372b;--pay-muted:#425e51;--pay-surface:#ffffff;--pay-card:#eff7f2;--pay-hover:#dcefe3;--pay-border:#839e8d;
+  --pay-ok-bg:#e0f3e4;--pay-ok:#135b2d;--pay-ok-border:#6aa77a;
+  --pay-warn-bg:#fff3d5;--pay-warn:#704a08;--pay-warn-border:#ad873c;
+  --pay-red-bg:#ffe9ec;--pay-red:#8c2033;--pay-red-border:#c7818b;
+  --pay-blue-bg:#e4efff;--pay-blue:#194c8c;--pay-blue-border:#729acb;
+ }
+ html body.lotigest-dark #modal-root .lg-payment-modern{
+  --pay-text:#f1f7f4;--pay-muted:#c5d9cf;--pay-surface:#0c251f;--pay-card:#173b30;--pay-hover:#245343;--pay-border:#668a79;
+  --pay-ok-bg:#153e29;--pay-ok:#b5f6c6;--pay-ok-border:#6ebf88;
+  --pay-warn-bg:#413319;--pay-warn:#ffe6a0;--pay-warn-border:#c4a158;
+  --pay-red-bg:#40232b;--pay-red:#ffc4ce;--pay-red-border:#cb8896;
+  --pay-blue-bg:#1b344d;--pay-blue:#bfddff;--pay-blue-border:#7099cf;
+ }
+ html body #modal-root .lg-payment-modern .modal-content{color:var(--pay-text)!important}
+ html body #modal-root .lg-payment-modern :is(#owner-payment-customers,#multi-payment-results){color:var(--pay-text)!important}
+ html body #modal-root .lg-payment-modern :is(#owner-payment-customers,#multi-payment-results) > button,
+ html body #modal-root .lg-payment-modern :is(.pm-client-switch,.pm-credit-shortcut,.pd-all-payments,.pm-statement-launch,.pm-history-launch,.pm-yearbar button,.pm-month-receipt-line button){
+  background:var(--pay-card)!important;color:var(--pay-text)!important;border-color:var(--pay-border)!important;opacity:1
+ }
+ html body #modal-root .lg-payment-modern :is(#owner-payment-customers,#multi-payment-results) > button:is(:hover,:focus-visible),
+ html body #modal-root .lg-payment-modern :is(.pm-client-switch,.pm-credit-shortcut,.pd-all-payments,.pm-statement-launch,.pm-history-launch,.pm-yearbar button):is(:hover,:focus-visible){
+  background:var(--pay-hover)!important;color:var(--pay-text)!important;
+ }
+ html body #modal-root .lg-payment-modern :is(#owner-payment-customers,#multi-payment-results) > button :is(strong,small):not(.pm-prima-tag){
+  color:var(--pay-text)!important;opacity:1
+ }
+ html body #modal-root .lg-payment-modern #owner-payment-customers .pm-prima-filter{
+  background:var(--pay-red-bg)!important;color:var(--pay-red)!important;border-color:var(--pay-red-border)!important;
+  opacity:1;white-space:normal;line-height:1.5;
+ }
+ html body #modal-root .lg-payment-modern #owner-payment-customers .pm-prima-filter input[type=checkbox]{accent-color:#b93449;appearance:auto;flex:none;width:17px!important;height:17px!important;min-height:17px!important}
+ html body #modal-root .lg-payment-modern :is(.pm-prima-tag-neutral,.pm-tag,.pm-prima-ok,.pm-summary-row.pm-good,.pm-month.paid,.pm-month.paid-late,.pm-month.advance-covered){
+  background:var(--pay-ok-bg)!important;color:var(--pay-ok)!important;border-color:var(--pay-ok-border)!important
+ }
+ html body #modal-root .lg-payment-modern :is(.pm-prima-tag-red,.pm-prima-unpaid,.pm-summary-row.pm-warning,.pm-month.late){
+  background:var(--pay-red-bg)!important;color:var(--pay-red)!important;border-color:var(--pay-red-border)!important
+ }
+ html body #modal-root .lg-payment-modern :is(.pm-prima-unknown,.pm-month.pending,.pm-month.partial,.pm-month.mixed){
+  background:var(--pay-warn-bg)!important;color:var(--pay-warn)!important;border-color:var(--pay-warn-border)!important
+ }
+ html body #modal-root .lg-payment-modern :is(.pm-month.advance,.pm-month.excess-covered){
+  background:var(--pay-blue-bg)!important;color:var(--pay-blue)!important;border-color:var(--pay-blue-border)!important
+ }
+ html body #modal-root .lg-payment-modern :is(.pm-month.none,.pm-progress,.pm-month-receipt,.pm-ocr details,.pm-historical-lots){
+  background:var(--pay-card)!important;color:var(--pay-text)!important;border-color:var(--pay-border)!important
+ }
+ html body #modal-root .lg-payment-modern :is(.pm-month,.pm-prima-alert,.pm-summary-row.pm-good,.pm-summary-row.pm-warning) :is(strong,small,span),
+ html body #modal-root .lg-payment-modern :is(.pm-progress,.pm-month-receipt,.pm-ocr details) :is(strong,span,summary){
+  color:inherit!important;opacity:1
+ }
+ html body #modal-root .lg-payment-modern :is(.pm-help,.pm-calendar-note,.pm-clientbox p,.pm-clientbox small,.pm-month-receipt>small){
+  color:var(--pay-muted)!important
+ }
+ html body #modal-root .lg-payment-modern :is(#owner-payment-search,#multi-payment-search,.pm-mobile-selectors select){
+  background:var(--pay-surface)!important;color:var(--pay-text)!important;border-color:var(--pay-border)!important;opacity:1
+ }
+ html body #modal-root .lg-payment-modern :is(#owner-payment-search,#multi-payment-search)::placeholder{
+  color:var(--pay-muted)!important;opacity:1
+ }
+ html body #modal-root .lg-payment-modern :is(.pm-error,[data-md-error]){color:var(--pay-red)!important}
+ html body #modal-root .lg-payment-modern .pm-credit-shortcut:disabled{opacity:.65}
+}
