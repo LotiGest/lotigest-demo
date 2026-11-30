@@ -172,11 +172,12 @@ function mdApplyFirstInstallmentChanges(state,changes,actor,at=new Date().toISOS
  function mdCreateEntry(){
   return {id:'MDR'+crypto.randomUUID().replace(/-/g,''),date:'',dateText:'',amount:'',receiptRef:'',paymentType:'auto',statementId:mdState?.docs?.[0]?.id||'',photo:null,preview:null,status:'',dateEdited:false,amountEdited:false,amountSuggested:false,refEdited:false,refSuggested:false,expanded:false};
  }
- function mdStartSale(saleId){
+ async function mdStartSale(saleId){
+  if(typeof cloudRetryPending==='function'&&(cloudBusy||cloudQueue?.pending||cloudQueue?.latest!==cloudQueue?.confirmed)&&!cloudBlocked){await cloudFlush();}
   if(!cloudReady||cloudUser?.role!=='admin')return toast('Se requiere acceso de administrador para registrar abonos.','error');
   const sale=getSale(saleId),lot=getLot(sale?.lotId),client=getClient(sale?.clientId);
   if(!sale||!lot||!client||sale.type!=='credit'||balance(sale)<.01)return toast('Selecciona un solar con crédito y saldo pendiente.','error');
-  if(cloudBlocked||cloudBusy||cloudQueue?.pending||cloudQueue?.latest!==cloudQueue?.confirmed)return toast('Sincroniza primero los cambios pendientes antes de registrar varios pagos.','error');
+  if(cloudBlocked||cloudBusy||cloudQueue?.pending||cloudQueue?.latest!==cloudQueue?.confirmed)return toast('Hay cambios pendientes. Pulsa el indicador de nube y Sincronizar ahora; no borres tu copia local.','error');
   const clientSales=db.sales.filter(x=>x.clientId===client.id&&x.type==='credit'&&getLot(x.lotId)?.residenceId===lot.residenceId&&balance(x)>.009);
   mdState={kind:'sale',alignFirstDue:true,saleId:sale.id,saleIds:clientSales.map(x=>x.id),clientId:client.id,residenceId:lot.residenceId,clientName:client.name,lotLabel:clientSales.map(x=>{const l=getLot(x.lotId);return 'Etapa '+(l.stage||'—')+' · Bloque '+l.block+' · Solar '+(l.sourceNumber||l.id);}).join(' / ')+' · Abono total repartido según las cuotas',snapshot:JSON.stringify(db),rows:[],docs:[]};
   mdState.rows.push(mdCreateEntry());
@@ -185,7 +186,8 @@ function mdApplyFirstInstallmentChanges(state,changes,actor,at=new Date().toISOS
   mdLastPaymentTarget={kind:'sale',saleId:sale.id};
   mdSaved=null;mdShow();
  }
- function mdStartOwner(clientId,rid){
+ async function mdStartOwner(clientId,rid){
+  if(typeof cloudRetryPending==='function'&&(cloudBusy||cloudQueue?.pending||cloudQueue?.latest!==cloudQueue?.confirmed)&&!cloudBlocked){await cloudFlush();}
   if(!cloudReady||cloudUser?.role!=='admin')return toast('Se requiere acceso de administrador para registrar abonos.','error');
   const client=getClient(clientId);if(!client)return toast('No se encontró el propietario.','error');
   const docs=(db.ownershipStatements||[]).filter(x=>x.clientId===clientId&&x.residenceId===rid&&!(x.contractIds||[]).some(id=>(db.historicalContracts||[]).find(c=>c.id===id)?.saleId));
@@ -194,7 +196,7 @@ function mdApplyFirstInstallmentChanges(state,changes,actor,at=new Date().toISOS
    if(sale)return mdStartSale(sale.id);
    return toast('No existen fichas de solares con saldo para registrar varios abonos.','error');
   }
-  if(cloudBlocked||cloudBusy||cloudQueue?.pending||cloudQueue?.latest!==cloudQueue?.confirmed)return toast('Sincroniza primero los cambios pendientes antes de registrar varios pagos.','error');
+  if(cloudBlocked||cloudBusy||cloudQueue?.pending||cloudQueue?.latest!==cloudQueue?.confirmed)return toast('Hay cambios pendientes. Pulsa el indicador de nube y Sincronizar ahora; no borres tu copia local.','error');
   mdState={kind:'owner',clientId,residenceId:rid,clientName:client.name,lotLabel:'Fichas de propietario · '+docs.length+' documento(s)',docs,snapshot:JSON.stringify(db),rows:[]};
   mdState.rows.push(mdCreateEntry());
   mdState.rows[0].expanded=true;

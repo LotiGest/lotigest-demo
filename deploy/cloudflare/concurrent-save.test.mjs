@@ -64,3 +64,11 @@ test('copia antigua sin base confirmada no se fusiona a ciegas',()=>{
  const saved=vm.runInContext('cloudUnpack(raw)',ctx);
  assert.equal(saved.confirmed,null);assert.equal(saved.pending.raw,'datos');
 });
+
+test('dos llamadas simultáneas a guardar esperan la misma confirmación del servidor',async()=>{
+ const base=blank(),local=change(base,1);let release,calls=0;
+ const ctx={cloudReady:true,cloudBusy:false,cloudBlocked:false,cloudOffline:false,cloudUser:{role:'admin'},cloudQueue:{owner:'admin',revision:1,confirmed:JSON.stringify(base),latest:JSON.stringify(local),pending:null},db:local,navigator:{onLine:true},CLOUD_CACHE:'cache',localStorage:{setItem(){}},cloudFlushFiles:async()=>{},cloudStatus(){},activeModal:null,render(){},crypto:{randomUUID:()=> 'test'},cloudCredential:null,readStoredLotigest:JSON.parse,cloudApi:async()=>{calls++;await new Promise(r=>release=r);return {revision:2};}};
+ vm.createContext(ctx);vm.runInContext(code,ctx);
+ const first=vm.runInContext('cloudFlush()',ctx),second=vm.runInContext('cloudFlush()',ctx);let done=false;second.then(()=>done=true);
+ await new Promise(r=>setImmediate(r));assert.equal(calls,1);assert.equal(done,false);release();await Promise.all([first,second]);assert.equal(ctx.cloudQueue.latest,ctx.cloudQueue.confirmed);assert.equal(ctx.cloudQueue.pending,null);assert.equal(done,true);
+});

@@ -1,4 +1,4 @@
 {
-  "version": "1.0.83",
-  "notes": "Prima pactada automática desde Terrenos: conserva las primas individuales, suma el total editable y sincroniza ambas direcciones; no inventa una prima faltante ni registra cobros."
+  "version": "1.0.84",
+  "notes": "Sincronización D1 más rápida, guardados concurrentes esperan confirmación, reintento manual seguro y actualización entre ventanas sin bloquear por copias ya confirmadas."
 }
