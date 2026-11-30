@@ -17,7 +17,7 @@ function cloudStatus(message,error=false){
  if(!indicator){indicator=document.createElement('button');indicator.id='lotigest-sync-indicator';indicator.type='button';indicator.setAttribute('aria-live','polite');indicator.onclick=()=>{el.hidden=!el.hidden;};document.body.append(indicator);}
  const dirty=cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed);
  const kind=cloudBlocked?'conflict':error?'error':message.includes('Guardando')?'saving':dirty?'pending':message.includes('Guardado')?'saved':'info';
- indicator.textContent=cloudBlocked?'! Revisar cambios':kind==='saved'?'✓ Guardado':kind==='saving'?'↻ Guardando':dirty?'● Pendiente':cloudOffline?'● Sin conexión':'☁ Conexión';indicator.title=message;indicator.setAttribute('aria-label','Estado de sincronización: '+indicator.textContent+'. Mostrar u ocultar detalle');
+ indicator.textContent=cloudBlocked?'! Revisar cambios':kind==='saved'?'✓ Guardado':kind==='saving'?'↻ Guardando':dirty?'● Pendiente':cloudOffline?(navigator.onLine===false?'● Sin conexión':'↻ Reconectando'):'☁ Conexión';indicator.title=message;indicator.setAttribute('aria-label','Estado de sincronización: '+indicator.textContent+'. Mostrar u ocultar detalle');
  const open=kind!==cloudNoticeKind;cloudNoticeKind=kind;
  el.replaceChildren(document.createTextNode(message+' '));el.dataset.error=String(error);
  const close=document.createElement('button');close.textContent='×';close.className='cloud-notice-close';close.setAttribute('aria-label','Cerrar notificación');close.onclick=()=>{el.hidden=true;};el.append(close);
@@ -36,7 +36,8 @@ async function cloudApi(path,options={}){
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
  try{
   const r=await fetch('/api/app/'+path,{cache:'no-store',credentials:'same-origin',...options,signal:controller.signal,headers:{...(options.body?{'Content-Type':'application/json'}:{}),...options.headers}});
-  let result;try{result=await r.json();}catch{throw Error('Respuesta del servidor no válida. Tus cambios pendientes se conservan.');}
+  cloudOffline=false;
+  let result;try{result=await r.json();}catch{throw Object.assign(Error('Respuesta del servidor no válida. Tus cambios pendientes se conservan.'),{status:r.status||502});}
   if(!r.ok)throw Object.assign(Error(result.error||'No se pudo conectar.'),{status:r.status});return result;
  }catch(e){if(e.name==='AbortError')throw Error('La conexión tardó demasiado. Tus cambios siguen pendientes; puedes reintentar.');throw e;}
  finally{clearTimeout(timer);}
@@ -173,7 +174,7 @@ async function cloudFlushRun(){
   }
   if(mergedRemote&&!activeModal)render();
   if(confirmedWrite){cloudOffline=false;cloudStatus('Guardado en Cloudflare D1 · revisión '+cloudQueue.revision);}
- }catch(e){if(!e.status||e.status>=500)cloudOffline=true;if(e.status===401){cloudReady=false;sessionStorage.removeItem(SESSION);render();}if([409,413,400,403].includes(e.status))cloudBlocked=true;cloudStatus(e.message||'Sin conexión. Cambios pendientes conservados en este equipo.',cloudBlocked||e.status===401);}
+ }catch(e){cloudOffline=!e.status;if(e.status===401){cloudReady=false;sessionStorage.removeItem(SESSION);render();}if([409,413,400,403].includes(e.status))cloudBlocked=true;cloudStatus(e.message||'Sin conexión. Cambios pendientes conservados en este equipo.',cloudBlocked||e.status===401);}
  finally{cloudBusy=false;}
 }
 // Retry only through the existing revision guard and three-way merge. Never force a stale snapshot.
@@ -339,7 +340,7 @@ async function cloudRefresh(){
   let check;try{check=await cloudApi('state?revision=1');}catch(e){if(e.status!==401||!cloudCredential)throw e;await cloudApi('session',{method:'POST',body:JSON.stringify({credential:cloudCredential})});check=await cloudApi('state?revision=1');}
   if(check.revision!==cloudQueue.revision&&!activeModal)await cloudLoad({preservePage:true});
   cloudOffline=false;cloudStatus('Datos sincronizados automáticamente.');
- }catch(e){cloudOffline=true;cloudStatus(e.status===401?'Sesión vencida. Los datos de este equipo se conservan; vuelve a iniciar sesión.':e.status===403?'No se pudo verificar el acceso a Cloudflare. Los datos locales se conservan.':'No se pudo actualizar con Cloudflare. Se conservaron los datos de este equipo; se reintentará automáticamente.');}
+ }catch(e){cloudOffline=!e.status;cloudStatus(e.status===401?'Sesión vencida. Los datos de este equipo se conservan; vuelve a iniciar sesión.':e.status===403?'No se pudo verificar el acceso a Cloudflare. Los datos locales se conservan.':'No se pudo actualizar con Cloudflare. Se conservaron los datos de este equipo; se reintentará automáticamente.');}
  finally{cloudRefreshBusy=false;}
 }
 function cloudActivateUpdate(){if(!cloudUserRequestedUpdate||cloudAuthBusy||document.querySelector('#login-form [name=password]')?.value)return;const dirty=cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed);if(cloudRegistration?.waiting&&!dirty&&!activeModal)cloudRegistration.waiting.postMessage({type:'ACTIVATE_UPDATE'});}
@@ -415,7 +416,9 @@ setTimeout(cloudPrepareOffline,0);
 
  
 // Aviso automático de versiones; instalar sigue siendo una acción del usuario.
-let cloudVersionChecking=false,cloudVersionCheckedAt=0,cloudVersionSnoozedUntil=0,cloudAvailableVersion=null;
+let cloudVersionChecking=false,cloudVersionCheckedAt=0,cloudAvailableVersion=null;
+const CLOUD_DISMISSED_RELEASE='lotigest_dismissed_release_v1';
+function cloudDismissedRelease(){try{return localStorage.getItem(CLOUD_DISMISSED_RELEASE);}catch{return null;}}
 function cloudVersionIsNewer(value){
  if(typeof value!=='string'||!/^\d+\.\d+\.\d+$/.test(value))return false;
  const latest=value.split('.').map(Number),current=CLOUD_BUILD_VERSION.split('.').map(Number);
@@ -430,14 +433,15 @@ async function cloudCheckAvailableVersion(){
   const response=await fetch('/version.json?check='+Date.now(),{cache:'no-store',signal:controller.signal});
   if(!response.ok)return;
   const info=await response.json();if(!cloudVersionIsNewer(info.version))return;
-  if(cloudAvailableVersion!==info.version){cloudAvailableVersion=info.version;cloudVersionSnoozedUntil=0;}
+  cloudAvailableVersion=info.version;
+  if(cloudDismissedRelease()===info.version)return;
   const notice=document.getElementById('lgUpdateNotice'),version=document.getElementById('lgUpdateVersion'),now=document.getElementById('lgUpdateNow'),later=document.getElementById('lgUpdateLater');
   if(!notice||!now)return;
   if(version)version.textContent='LOTIGEST '+info.version+' ya está disponible.';
   now.dataset.action='cloud-manual-update';
-  if(later&&!later.dataset.cloudBound){later.dataset.cloudBound='true';later.addEventListener('click',()=>{cloudVersionSnoozedUntil=Date.now()+600000;notice.hidden=true;});}
+  if(later&&!later.dataset.cloudBound){later.dataset.cloudBound='true';later.addEventListener('click',()=>{try{localStorage.setItem(CLOUD_DISMISSED_RELEASE,cloudAvailableVersion);}catch{}notice.hidden=true;});}
   notice.style.bottom='calc(115px + env(safe-area-inset-bottom, 0px))';
-  if(Date.now()>=cloudVersionSnoozedUntil)notice.hidden=false;
+  notice.hidden=false;
  }catch{/* Una comprobación sin conexión no interrumpe el trabajo. */}
  finally{clearTimeout(timer);cloudVersionChecking=false;}
 }

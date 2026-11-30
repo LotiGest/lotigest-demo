@@ -229,7 +229,7 @@ test('Contratos: discrepancias entre ficha y solar vinculado se advierten sin ed
  }finally{close();}
 });
 
-test('Reactivación: PIN solo administrador, valida entrada, conserva pagos y rota al usarlo',async()=>{
+test('Reactivación: administrador confirma sin PIN y conserva pagos y auditoría',async()=>{
  const {w,close}=boot();
  try{
   assert.equal(w.document.querySelector('[data-ct-pin-value]'),null);
@@ -247,12 +247,9 @@ test('Reactivación: PIN solo administrador, valida entrada, conserva pagos y ro
   w.showModal=(title,body)=>{w.document.body.insertAdjacentHTML('beforeend',body);};
   w.document.querySelector('[data-ct-activate="D1"]').click();
   const form=w.document.querySelector('#ct-activation-form');
-  form.elements.pin.value='xxxx';form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
-  assert.equal(w.db.contractTexts[0].status,'voided');
-  await new Promise(resolve=>setTimeout(resolve,0));
-  assert.match(w.document.querySelector('#ct-activation-error').textContent,/cuatro dígitos/);
-  assert.equal(code,'1234','Un PIN inválido no consume ni rota el PIN');
-  form.elements.pin.value=pin;form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
+  assert.equal(form.elements.pin.required,false);
+  assert.equal(form.elements.pin.closest('label').hidden,true);
+  form.dispatchEvent(new w.Event('submit',{bubbles:true,cancelable:true}));
   await new Promise(resolve=>setTimeout(resolve,0));
   assert.equal(w.db.contractTexts[0].status,'pending-sale');
   assert.equal(w.db.lots[0].pendingContractId,'D1');
@@ -261,7 +258,8 @@ test('Reactivación: PIN solo administrador, valida entrada, conserva pagos y ro
   assert.equal(w.db.contractTexts[0].voidReason,'Prueba');
   assert.deepEqual(JSON.parse(JSON.stringify(w.db.payments)),[{id:'P1',amount:100}]);
   await new Promise(resolve=>setTimeout(resolve,0));
-  assert.equal(w.document.querySelector('[data-ct-pin-value]').textContent,'5678','El PIN se rota después de usarlo');
+  assert.equal(code,'1234','El administrador no consume un PIN al confirmar');
+  w.cloudUser.role='sales';await assert.rejects(w.lotigestConfirmAdminPin('1234'),/administrador/);
   w.cloudUser.role='reader';w.render();
   assert.equal(w.document.querySelector('[data-ct-pin-value]'),null);
  }finally{close();}
@@ -313,8 +311,8 @@ test('Fecha y hora de ingreso después de Estado, zona Honduras, sin inventar ho
   assert.match(rows.find(r=>r.textContent.includes('D2')).cells[idx].textContent,/Hora no registrada/);
   assert.match(rows.find(r=>r.textContent.includes('S1')).cells[idx].textContent,/Sin registro/);
   w.document.querySelector('[data-ct-export]').click();
-  assert.deepEqual(reports[0][1].slice(-2),['Fecha de ingreso','Hora de ingreso (Honduras)']);
-  assert.deepEqual(reports[0][2].find(r=>r[0]==='D1').slice(-2),['29/11/2026','10:16:25 p. m.']);
+  assert.deepEqual(Array.from(reports[0][1].slice(-2)),['Fecha de ingreso','Hora de ingreso (Honduras)']);
+  assert.deepEqual(Array.from(reports[0][2].find(r=>r[0]==='D1').slice(-2)),['29/11/2026','10:16:25 p. m.']);
  }finally{close();}
 });
 

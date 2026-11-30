@@ -1,4 +1,4 @@
 {
-  "version": "1.0.94",
-  "notes": "Reconexión móvil: diferencia PIN no verificado de desconexión real, reintento al tocar PIN, reloj del servidor para vigencia y confirmación de guardado solo tras respuesta D1."
+  "version": "1.0.95",
+  "notes": "Avisos solo por nueva versión del programa; Más tarde se conserva por versión. Errores de sesión y servidor separados de desconexión y reconexión automática. Administrador modifica contratos y recibos sin solicitud adicional de PIN; se conservan permisos de vendedor."
 }

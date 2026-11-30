@@ -187,6 +187,7 @@
   finally{pinLoading=false;paintActivationPin();if(epoch!==pinEpoch&&activationAdmin())void refreshActivationPin();}
  }
  window.lotigestConfirmAdminPin=async function(pin){
+  if(activationAdmin()&&contractIntakeAdmin())return true;
   if(!activationAdmin()||!contractIntakeAdmin())throw Error('Se requiere administrador con la nube sincronizada.');
   if(!/^\d{4}$/.test(String(pin||'')))throw Error('Introduce los cuatro dígitos del PIN.');
   await cloudApi('admin-pin',{method:'POST',body:JSON.stringify({pin})});
@@ -219,8 +220,8 @@
   try{
    const d=activationRecord(id);refreshActivationPin();
    showModal('Activar contrato',
-    '<p>Reactivar contrato <strong>'+esc(d.number||d.id)+'</strong> de '+esc(getClient(d.clientId)?.name)+'.</p><p>Introduce el PIN vigente de Contratos en cualquier equipo con una cuenta administradora.</p>'+
-    '<form id="ct-activation-form"><input type="hidden" name="documentId" value="'+esc(id)+'"><label>PIN de 4 dígitos<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="off" required></label><p id="ct-activation-error" role="alert"></p></form>',
+    '<p>Reactivar contrato <strong>'+esc(d.number||d.id)+'</strong> de '+esc(getClient(d.clientId)?.name)+'.</p><p>Confirma la reactivación con tu sesión administradora.</p>'+
+    '<form id="ct-activation-form"><input type="hidden" name="documentId" value="'+esc(id)+'"><label '+(activationAdmin()?'hidden':'')+'>PIN de 4 dígitos<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="off" '+(activationAdmin()?'':'required')+'></label><p id="ct-activation-error" role="alert"></p></form>',
     '<button type="button" class="btn btn-outline" data-action="close-modal">Cancelar</button><button type="submit" form="ct-activation-form" class="btn btn-primary">Activar contrato</button>',true);
   }catch(e){toast(e.message,'error');}
  }

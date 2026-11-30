@@ -239,7 +239,7 @@ function pmHistoryEditForm(row,item,refresh){
  const field=(label,value,type='text')=>{
   const wrap=pmNode('label','',label),input=pmNode('input');input.type=type;input.value=String(value??'');input.required=true;wrap.append(input);form.append(wrap);return input;
  };
- form.append(pmNode('strong','','Editar recibo completo'),pmNode('p','','Conserva los solares y el mismo recibo. Confirma los montos de cada solar, el motivo y el PIN vigente de Contratos en este equipo o en tu celular con la misma cuenta.'));
+ form.append(pmNode('strong','','Editar recibo completo'),pmNode('p','','Conserva los solares y el mismo recibo. Confirma los montos de cada solar y el motivo con tu sesión administradora.'));
  const date=field('Fecha de pago',selected.date,'date');date.max=businessToday();
  const reference=field('Correlativo',pmHistoryReference(selected));reference.inputMode='text';reference.autocapitalize='characters';reference.maxLength=80;reference.style.color='#b42332';
  const method=field('Método de pago',selected.method);method.maxLength=80;
@@ -257,7 +257,7 @@ function pmHistoryEditForm(row,item,refresh){
  }
  form.append(total);update();
  const why=field('Motivo de edición','');why.minLength=5;why.maxLength=300;
- const pin=field('PIN del administrador','','password');pin.inputMode='numeric';pin.maxLength=4;pin.autocomplete='off';
+ const pin=field('PIN del administrador','','password');if(cloudUser?.role==='admin'){pin.required=false;pin.closest('label').hidden=true;}pin.inputMode='numeric';pin.maxLength=4;pin.autocomplete='off';
  const message=pmNode('p','pm-help');message.setAttribute('role','alert');
  const cancel=pmNode('button','btn btn-outline btn-sm','Cancelar');cancel.type='button';cancel.addEventListener('click',()=>form.remove());
  const save=pmNode('button','btn btn-outline btn-sm','Guardar cambios');save.type='submit';save.style.color='#176c34';
@@ -288,8 +288,8 @@ function pmHistoryVoidForm(row,item,refresh){
  const group=db.payments.filter(p=>selected.groupId?p.groupId===selected.groupId:p.id===selected.id);
  const snapshot=JSON.stringify(db);
  form.append(pmNode('strong','','Anular recibo completo · '+money(group.reduce((n,p)=>n+Number(p.amount),0))),
-  pmNode('p','','Incluye '+group.length+' movimiento(s). El saldo y las cuotas se recalcularán; los originales quedarán en auditoría. Introduce el PIN vigente del panel Contratos (puedes consultarlo desde tu celular con la misma cuenta).'));
- const pinLabel=pmNode('label','','PIN del administrador'),pin=pmNode('input');pin.type='password';pin.inputMode='numeric';pin.maxLength=4;pin.required=true;pin.autocomplete='off';pinLabel.append(pin);
+  pmNode('p','','Incluye '+group.length+' movimiento(s). El saldo y las cuotas se recalcularán; los originales quedarán en auditoría. Confirma la operación con tu sesión administradora.'));
+ const pinLabel=pmNode('label','','PIN del administrador'),pin=pmNode('input');pin.type='password';pin.inputMode='numeric';pin.maxLength=4;pin.required=cloudUser?.role!=='admin';pinLabel.hidden=cloudUser?.role==='admin';pin.autocomplete='off';pinLabel.append(pin);
  const whyLabel=pmNode('label','','Motivo de anulación'),why=pmNode('input');why.required=true;why.minLength=5;why.maxLength=300;whyLabel.append(why);
  const message=pmNode('p','pm-help');message.setAttribute('role','alert');
  const cancel=pmNode('button','btn btn-outline btn-sm','Cancelar');cancel.type='button';cancel.addEventListener('click',()=>form.remove());

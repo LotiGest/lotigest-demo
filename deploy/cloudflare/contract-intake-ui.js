@@ -1488,9 +1488,9 @@ function contractManageEditOpen(id){
   '<p style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong>'+esc(client?.name||v.name||'Cliente')+'</strong><button type="button" class="btn btn-outline btn-sm" data-contract-name-edit aria-label="Editar nombre del cliente" title="Editar nombre" aria-expanded="false" aria-controls="contract-name-field" style="padding:5px 9px;min-height:36px">✎</button><span> · DNI '+esc(client?.identity||v.identity||'')+'</span></p>'+
   '<div id="contract-name-field" hidden style="margin-bottom:16px"><label class="field-group" for="contract-client-name">Nombre completo del cliente</label><input id="contract-client-name" name="clientName" form="contract-manage-edit" autocomplete="name" maxlength="200" required disabled value="'+esc(client?.name||v.name||'')+'" style="width:100%;box-sizing:border-box"><small>Elige si es otra persona en este contrato o una corrección del mismo cliente.</small><label for="contract-name-scope" style="display:block;margin-top:8px">Aplicar cambio a</label><select id="contract-name-scope" name="clientNameScope" form="contract-manage-edit" disabled><option value="contract">Solo este contrato · otra persona</option><option value="client">Mismo cliente · todos sus contratos</option></select></div>'+
   '<p>Etapa '+esc(lot?.stage||'—')+' · Bloque '+esc(lot?.block||'—')+' · Solar '+esc(lot?.sourceNumber||'—')+'</p>'+
-  '<p class="sm muted">Las medidas se obtienen del inventario del solar seleccionado. '+(sale&&financial?'Puedes corregir precio, prima pactada, plazo y ambas fechas. Los recibos se conservan; se recalcula la amortización. Fecha de venta registrada: '+esc(sale.date)+'. Los cambios financieros requieren motivo y PIN.':financial?'Puedes corregir precio, prima pactada, fechas y plazo.':'Venta de contado: condiciones financieras protegidas.')+'</p>'+
+  '<p class="sm muted">Las medidas se obtienen del inventario del solar seleccionado. '+(sale&&financial?'Puedes corregir precio, prima pactada, plazo y ambas fechas. Los recibos se conservan; se recalcula la amortización. Fecha de venta registrada: '+esc(sale.date)+'. Los cambios financieros requieren un motivo y autorización.':financial?'Puedes corregir precio, prima pactada, fechas y plazo.':'Venta de contado: condiciones financieras protegidas.')+'</p>'+
   '<form id="contract-manage-edit"><input name="documentId" type="hidden" value="'+esc(id)+'">'+contractRelocationOptions(d)+'<div class="form-grid">'+basic+credit+'</div>'+
-  '<label class="field-group"><span>Motivo de la corrección de solar o condiciones</span><input name="termsReason" maxlength="300" autocomplete="off"></label><label class="field-group"><span>PIN de administrador (para cambiar solar o condiciones de un contrato activo)</span><input name="termsPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></label>'+
+  '<label class="field-group"><span>Motivo de la corrección de solar o condiciones</span><input name="termsReason" maxlength="300" autocomplete="off"></label><label class="field-group" '+(cloudUser?.role==='admin'?'hidden':'')+'><span>PIN de administrador (para cambiar solar o condiciones de un contrato activo)</span><input name="termsPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></label>'+
   '<label>Observaciones<textarea name="observations" maxlength="5000" rows="3">'+esc(v.observations||'')+'</textarea></label></form>',
   '<button class="btn btn-outline" data-action="close-modal" type="button">Cancelar</button>'+
   '<button class="btn btn-primary" type="submit" form="contract-manage-edit">Guardar cambios</button>',true);
@@ -1519,7 +1519,7 @@ async function contractManageEditSave(form){
   if((target&&changed)||moving){
    const reason=String(data.termsReason||'').trim(),pin=String(data.termsPin||'');
    if(!reason||reason.length>300)throw Error('Indica el motivo de la corrección.');
-   if(!/^\d{4}$/.test(pin)||typeof window.lotigestConfirmAdminPin!=='function')throw Error('Introduce el PIN vigente de administrador.');
+   if((cloudUser?.role!=='admin'&&!/^\d{4}$/.test(pin))||typeof window.lotigestConfirmAdminPin!=='function')throw Error('Introduce el PIN vigente de administrador.');
    contractManageEditBusy=true;
    try{await window.lotigestConfirmAdminPin(pin);
     if(!form.isConnected||!contractIntakeAdmin()||contractManageEditSnapshot?.id!==d.id||contractManageEditSnapshot.raw!==JSON.stringify(db))throw Error('La ventana o los datos cambiaron durante la confirmación. Abre nuevamente el contrato.');
@@ -1536,7 +1536,7 @@ async function contractManageEditSave(form){
  if(moving){
   const reason=String(data.termsReason||'').trim(),pin=String(data.termsPin||'');
   if(!reason||reason.length>300)throw Error('Indica el motivo de la corrección del solar.');
-  if(!pinConfirmed){if(!/^\d{4}$/.test(pin)||typeof window.lotigestConfirmAdminPin!=='function')throw Error('Introduce el PIN vigente de administrador.');
+  if(!pinConfirmed){if((cloudUser?.role!=='admin'&&!/^\d{4}$/.test(pin))||typeof window.lotigestConfirmAdminPin!=='function')throw Error('Introduce el PIN vigente de administrador.');
    contractManageEditBusy=true;try{await window.lotigestConfirmAdminPin(pin);
     if(!form.isConnected||!contractIntakeAdmin()||contractManageEditSnapshot?.id!==d.id||contractManageEditSnapshot.raw!==JSON.stringify(db))throw Error('Los datos cambiaron durante la confirmación.');
    }finally{contractManageEditBusy=false;}}
@@ -1617,7 +1617,7 @@ function contractManageDeleteOpen(id){
   '<p>Los recibos compartidos o históricos requieren revisión. Reactivar la ficha no restaurará los recibos retirados.</p>'+
   '<form id="contract-manage-delete"><input type="hidden" name="documentId" value="'+esc(id)+'"><label>Escribe ELIMINAR para confirmar<input name="confirmation" required autocomplete="off"></label>'+
   '<label>Motivo de la anulación<textarea name="reason" maxlength="300" rows="2" required></textarea></label>'+
-  '<label>PIN de administrador<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" required autocomplete="off"></label></form>',
+  '<label '+(cloudUser?.role==='admin'?'hidden':'')+'>PIN de administrador<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" '+(cloudUser?.role==='admin'?'':'required')+' autocomplete="off"></label></form>',
   '<button class="btn btn-outline" type="button" data-action="close-modal">Cancelar</button>'+
   '<button class="btn btn-primary" type="submit" form="contract-manage-delete">Confirmar anulación</button>',true);
 }
@@ -1628,7 +1628,7 @@ async function contractManageDeleteSave(form){
  if(String(data.confirmation||'').trim().toUpperCase()!=='ELIMINAR')throw Error('Escribe ELIMINAR para confirmar.');
  const reason=String(data.reason||'').trim(),pin=String(data.pin||'');
  if(!reason||reason.length>300)throw Error('Indica el motivo de la anulación.');
- if(!/^\d{4}$/.test(pin)||typeof window.lotigestConfirmAdminPin!=='function')throw Error('Introduce el PIN vigente de administrador.');
+ if((cloudUser?.role!=='admin'&&!/^\d{4}$/.test(pin))||typeof window.lotigestConfirmAdminPin!=='function')throw Error('Introduce el PIN vigente de administrador.');
  const d=contractCancellationRecord(data.documentId);if(!d)throw Error('Contrato inexistente o ya procesado.');
  const snapshot=JSON.stringify(db);
  contractCancellationBusy=true;

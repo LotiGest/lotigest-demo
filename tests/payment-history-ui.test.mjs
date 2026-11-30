@@ -271,7 +271,7 @@ test('después de guardar, el historial conserva ventana y filtros y actualiza b
  ctx.paymentDraft.snapshot='borrador obsoleto';
  vm.runInContext("pmHistoryAfterEdit('anterior','antes',true,refresh)",ctx);
  assert.equal(ctx.paymentDraft.snapshot,'borrador obsoleto');
- assert.match(historySource,/const all=pmHistoryRows\(\)/);assert.match(historySource,/visible=all\.filter\(p=>\(!from\.value\|\|p\.date>=from\.value\)&&\(!to\.value\|\|p\.date<=to\.value\)/);
+ assert.match(historySource,/const all=pmHistoryRows\(context\)/);assert.match(historySource,/visible=all\.filter\(p=>\(!from\.value\|\|p\.date>=from\.value\)&&\(!to\.value\|\|p\.date<=to\.value\)/);
  assert.doesNotMatch(historySource,/pmClosePaymentHistory\(\);closeModal\(\);render\(\)/);
 });
 
