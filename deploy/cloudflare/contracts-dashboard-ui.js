@@ -141,64 +141,13 @@
   showModal('Consultar contrato anulado',body,
    '<button type="button" class="btn btn-outline" data-action="close-modal">Cerrar</button>',true);
  }
- // El PIN es compartido por todos los administradores de esta instalación.
- let activationBusy=false,pinLoading=false,pinCache=null,pinEpoch=0,pinFailed='',pinRetryAt=0;
+ // La sesión administradora autoriza los cambios; no consultar ni mostrar un PIN.
+ let activationBusy=false;
  const activationAdmin=()=>typeof cloudUser!=='undefined'&&cloudUser?.role==='admin';
- function pinDisplayState({offline,blocked,pending,pin,expires,now,failure='',syncOffline=false}){
-  if(offline)return {kind:'offline',value:'— — — —',status:pending?'Sin conexión · cambios pendientes en este equipo':'Sin conexión · guardado local disponible para operaciones compatibles'};
-  if(blocked)return {kind:'blocked',value:'— — — —',status:'Sincronización bloqueada · revisa los cambios pendientes'};
-  if(failure)return {kind:'waiting',value:'— — — —',status:failure};
-  if(syncOffline)return {kind:'pending',value:'— — — —',status:'No se pudo sincronizar con D1 · toca para reintentar'};
-  const valid=/^\d{4}$/.test(String(pin||''))&&expires>now;
-  return {kind:valid?(pending?'pending':'online'):'waiting',value:valid?pin:'— — — —',status:pending?'Cambios pendientes de sincronizar':valid?'Conectado · PIN vigente':'PIN pendiente de verificar'};
- }
- const pinOffline=()=>navigator.onLine===false;
- const pinDirty=()=>typeof cloudQueue!=='undefined'&&Boolean(cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed));
- function paintActivationPin(){
-  const bar=document.querySelector('.lg-topbar'),old=document.querySelector('.ct-activation-pin');
-  if(!activationAdmin()||!bar){old?.remove();pinCache=null;return;}
-  if(pinCache&&pinCache.owner!==cloudUser.name)pinCache=null;
-  const tools=bar.querySelector('.lg-top-tools');if(!tools)return;
-  let el=old;if(!el){el=document.createElement('button');el.type='button';el.className='ct-activation-pin';el.onclick=()=>{pinRetryAt=0;void refreshActivationPin(true);if(typeof cloudRefresh==='function')void cloudRefresh();};el.innerHTML='<span class="ct-pin-symbol" aria-hidden="true">◆</span><span class="ct-pin-label">PIN</span><strong data-ct-pin-value>— — — —</strong><i class="ct-pin-pending" hidden aria-hidden="true"></i>';el.setAttribute('role','status');tools.prepend(el);}
-  const d=pinDisplayState({offline:pinOffline(),blocked:typeof cloudBlocked!=='undefined'&&cloudBlocked,pending:pinDirty(),pin:pinCache?.pin,expires:pinCache?.deadline,now:performance.now(),failure:pinFailed,syncOffline:typeof cloudOffline!=='undefined'&&cloudOffline});
-  el.dataset.state=d.kind;el.querySelector('[data-ct-pin-value]').textContent=d.value;el.querySelector('.ct-pin-symbol').textContent=d.kind==='offline'?'×':'◆';el.querySelector('.ct-pin-pending').hidden=!pinDirty();el.title=d.status+'. PIN compartido entre administradores. Requiere conexión y vence al usarse o a los dos minutos.';el.setAttribute('aria-label','PIN del administrador: '+d.value+'. '+d.status);
- }
- async function refreshActivationPin(manual=false){
-  paintActivationPin();
-  if(!activationAdmin()||!document.querySelector('.lg-topbar')||pinLoading||navigator.onLine===false||typeof cloudApi!=='function'||(!manual&&Date.now()<pinRetryAt))return;
-  const username=cloudUser.name,epoch=pinEpoch;pinLoading=true;
-  try{
-   const started=performance.now();
-   let result;
-   try{result=await cloudApi('admin-pin?clock=1');}catch(e){
-    if(e.status!==401||typeof cloudCredential==='undefined'||!cloudCredential)throw e;
-    await cloudApi('session',{method:'POST',body:JSON.stringify({credential:cloudCredential})});
-    result=await cloudApi('admin-pin?clock=1');
-   }
-   if(!activationAdmin()||cloudUser.name!==username||epoch!==pinEpoch)return;
-   const ttl=Math.min(120000,result.expires-(Number.isFinite(result.serverNow)?result.serverNow:Date.now()))-Math.max(0,performance.now()-started);
-   if(!/^\d{4}$/.test(String(result.pin))||!Number.isFinite(ttl)||ttl<=0)throw Error('PIN vencido o inválido');
-   pinCache={owner:username,pin:result.pin,deadline:performance.now()+ttl};pinFailed='';pinRetryAt=0;
-  }catch(e){if(activationAdmin()&&cloudUser.name===username&&epoch===pinEpoch){pinCache=null;
-   pinFailed=e.status===401?'Sesión vencida · vuelve a iniciar sesión':e.status===403?'No se pudo verificar el permiso de administrador':e.status===429?'PIN temporalmente bloqueado · espera su renovación':'No se pudo verificar el PIN · toca para reintentar';
-   pinRetryAt=Date.now()+((e.status===401||e.status===403||e.status===429)?30000:5000);
-   if(manual&&typeof toast==='function')toast(pinFailed,'error');
-  }}
-  finally{pinLoading=false;paintActivationPin();if(epoch!==pinEpoch&&activationAdmin())void refreshActivationPin();}
- }
- window.lotigestConfirmAdminPin=async function(pin){
-  if(activationAdmin()&&contractIntakeAdmin())return true;
+ window.lotigestConfirmAdminPin=async function(){
   if(!activationAdmin()||!contractIntakeAdmin())throw Error('Se requiere administrador con la nube sincronizada.');
-  if(!/^\d{4}$/.test(String(pin||'')))throw Error('Introduce los cuatro dígitos del PIN.');
-  await cloudApi('admin-pin',{method:'POST',body:JSON.stringify({pin})});
-  pinEpoch++;pinCache=null;pinFailed='';pinRetryAt=0;paintActivationPin();void refreshActivationPin();
   return true;
  };
- setInterval(()=>{paintActivationPin();if(document.visibilityState!=='hidden')void refreshActivationPin();},5000);
- setInterval(paintActivationPin,1000);
- window.addEventListener('offline',()=>{pinEpoch++;pinCache=null;paintActivationPin();});
- window.addEventListener('online',()=>{pinFailed='';pinRetryAt=0;void refreshActivationPin();});
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void refreshActivationPin();});
  function activationRecord(id){
   if(!activationAdmin()||!contractIntakeAdmin())throw Error('Se requiere administrador con la nube sincronizada.');
   const d=(db.contractTexts||[]).find(x=>x.id===id&&x.status==='voided'&&x.residenceId===residence().id);
@@ -218,7 +167,7 @@
  }
  function activationOpen(id){
   try{
-   const d=activationRecord(id);refreshActivationPin();
+   const d=activationRecord(id);
    showModal('Activar contrato',
     '<p>Reactivar contrato <strong>'+esc(d.number||d.id)+'</strong> de '+esc(getClient(d.clientId)?.name)+'.</p><p>Confirma la reactivación con tu sesión administradora.</p>'+
     '<form id="ct-activation-form"><input type="hidden" name="documentId" value="'+esc(id)+'"><label '+(activationAdmin()?'hidden':'')+'>PIN de 4 dígitos<input name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="off" '+(activationAdmin()?'':'required')+'></label><p id="ct-activation-error" role="alert"></p></form>',
@@ -420,7 +369,7 @@
  render=function(){
   const result=contractDashboardPreviousRender.apply(this,arguments);
   if(page==='contracts')contractToolbarInTopbar();
-  paintActivationPin();if(activationAdmin()&&!pinCache)void refreshActivationPin();
+  document.querySelectorAll('.ct-activation-pin').forEach(el=>el.remove());
   return result;
  };
  function update(key,val){state[key]=val;state.page=1;if(key==='stage'){state.block='all';state.solar='all';}else if(key==='block')state.solar='all';render();}

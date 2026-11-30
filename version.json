@@ -1,4 +1,4 @@
 {
-  "version": "1.0.95",
-  "notes": "Avisos solo por nueva versión del programa; Más tarde se conserva por versión. Errores de sesión y servidor separados de desconexión y reconexión automática. Administrador modifica contratos y recibos sin solicitud adicional de PIN; se conservan permisos de vendedor."
+  "version": "1.0.96",
+  "notes": "Retira el indicador PIN obsoleto y sus consultas periódicas de la barra. La sesión administradora autoriza los cambios; conserva los permisos de vendedor y la sincronización de datos."
 }
