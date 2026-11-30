@@ -30,3 +30,12 @@ test('correlativos nuevos no tienen que seguir el orden de fecha ni ser consecut
  const rows=parse(sheet([['2024-06-15',1000,'9007'],['2024-03-01',1000,'3000'],['2024-06-15',1000,'9555']]),context());
  assert.deepEqual(rows.map(r=>r.receiptRef),['9007','3000','9555']);assert.deepEqual(rows.map(r=>r.date),['2024-06-15','2024-03-01','2024-06-15']);
 });
+
+test('importa centavos de Excel sin perder precisión y conserva los correlativos originales',()=>{
+ const vals=['8653.030000000001','8653.029999999999',8653.03,'8,653.03','8.653,03','8653,03','8.65303E3','8636.010000000002','57509.00000000001'];
+ const expected=['8653.03','8653.03','8653.03','8653.03','8653.03','8653.03','8653.03','8636.01','57509.00'];
+ const rows=parse(sheet(vals.map((v,i)=>['2023-12-28',v,'0000'+(1152+i)])),context());
+ assert.deepEqual(rows.map(r=>r.amount),expected);
+ assert.equal(rows[0].receiptRef,'00001152');assert.equal(rows[0].date,'2023-12-28');
+ for(const value of ['8653.031','8653.035','1.001','12,34,56','0','-1','NaN','Infinity','1e-10'])assert.throws(()=>parse(sheet([['2023-12-28',value,'00001152']]),context()),/monto inválido/);
+});

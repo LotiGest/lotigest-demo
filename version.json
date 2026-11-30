@@ -1,4 +1,4 @@
 {
-  "version": "1.0.85",
-  "notes": "Flecha Atrás en la cabecera de Cuotas y pagos para regresar a la selección de clientes, sin alterar pagos guardados y con protección de borradores."
+  "version": "1.0.86",
+  "notes": "Importación de abonos Excel: corrige ruido de precisión decimal sin redondear fracciones reales de centavo, conserva fechas y correlativos y muestra el importe inválido."
 }

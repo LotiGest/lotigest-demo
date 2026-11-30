@@ -6,6 +6,20 @@ function mdExcelDateValue(value){
  // Keep the receipt's calendar day; do not shift an ISO timestamp to another timezone.
  return text.replace(/^(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4})[T ](?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/,'$1').replace(/\\/g,'/');
 }
+// Excel puede serializar 8653.03 como 8653.030000000001. Solo se corrige
+// el ruido de representación numérica; las fracciones reales de centavo se rechazan.
+function mdExcelAmountValue(raw){
+ let text=String(raw??'').trim().replace(/^(?:HNL|LPS\.?|L\.?)\s*/i,'');
+ if(/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(text))text=text.replace(/,/g,'');
+ else if(/^\d{1,3}(?:\.\d{3})+,\d{1,2}$/.test(text))text=text.replace(/\./g,'').replace(',','.');
+ else if(/^\d+,\d{1,2}$/.test(text))text=text.replace(',','.');
+ if(!/^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(text))return null;
+ const n=Number(text),scaled=n*100,cents=Math.round(scaled);
+ const tolerance=Math.min(0.00001,8*Number.EPSILON*Math.max(1,Math.abs(scaled)));
+ if(!Number.isSafeInteger(cents)||cents<=0||Math.abs(scaled-cents)>tolerance)return null;
+ // Preserve the exact cent value; never rewrite dates or receipt references.
+ return Math.floor(cents/100)+'.'+String(cents%100).padStart(2,'0');
+}
 // Spreadsheet rows become an editable draft; the normal payment review/save remains authoritative.
 function mdExcelDraftRows(sheets,context){
  const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -34,8 +48,8 @@ function mdExcelDraftRows(sheets,context){
    const rawDate=mdExcelDateValue(get('date')),date=context.parseDate(rawDate);
    if(!date)fail('no se pudo leer la fecha «'+String(get('date')).slice(0,60)+'». Usa día/mes/año, por ejemplo 01/03/2024.');
    if(date>context.today)fail('la fecha '+date+' es posterior a hoy ('+context.today+'). Revisa el año del recibo.');
-   const value=String(get('amount')).trim().replace(/^L\.?\s*/i,'').replace(/,/g,'');
-   if(!/^\d+(?:\.\d{1,2})?$/.test(value)||!Number.isSafeInteger(Math.round(Number(value)*100))||Number(value)<=0)fail('monto inválido.');
+   const value=mdExcelAmountValue(get('amount'));
+   if(value===null)fail('monto inválido en la columna Monto (L): «'+String(get('amount')).slice(0,60)+'». Debe ser positivo y tener centavos válidos.');
    const rawRef=get('ref'),ref=String(rawRef).trim();
    if(!/^\d{1,80}$/.test(ref)||typeof rawRef==='number'&&!Number.isSafeInteger(rawRef))fail('correlativo inválido; usa formato de texto en Excel.');
    const key=normalizeRef(ref);if(used.has(key)||context.exists(ref))fail('correlativo '+ref+' repetido o ya registrado.');
