@@ -1,4 +1,4 @@
 {
-  "version": "1.0.96",
-  "notes": "Retira el indicador PIN obsoleto y sus consultas periódicas de la barra. La sesión administradora autoriza los cambios; conserva los permisos de vendedor y la sincronización de datos."
+  "version": "1.0.97",
+  "notes": "Actualizar LOTIGEST intenta sincronizar cambios pendientes antes de bloquear la instalación. Conserva el bloqueo ante conflictos o pagos sin confirmación y explica cómo proteger la copia local."
 }

@@ -355,9 +355,17 @@ async function cloudPrepareOffline(){
 
 async function cloudManualUpdate(){
  if(navigator.onLine===false){toast('Necesitas internet para actualizar LOTIGEST.','error');return;}
+ // Intentar primero el guardado con las mismas reglas de revisión y conciliación.
+ // Una descarga de respaldo por sí sola no confirma los cambios en el servidor.
  if(cloudBlocked||cloudBusy||(cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed))){
-  cloudStatus('Hay cambios de pagos pendientes o un conflicto. Sincronízalos o descárgalos antes de instalar una versión.',true);
-  return;
+  try{await cloudRetryPending();}catch{
+   cloudStatus('No se pudo confirmar el guardado. Descarga tu copia y reintenta Sincronizar ahora. La actualización sigue pausada para proteger tus cambios.',true);
+   return;
+  }
+  if(cloudBlocked||cloudBusy||(cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed))){
+   cloudStatus('La actualización está pausada: quedan cambios sin confirmar en el servidor. Descarga tu copia y pulsa Sincronizar ahora; si persiste, comparte el mensaje de sincronización. No uses datos del servidor sin revisar tu copia.',true);
+   return;
+  }
  }
  try{
   const response=await fetch('/version.json?manual='+Date.now(),{cache:'no-store'});
