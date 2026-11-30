@@ -139,3 +139,42 @@
  document.addEventListener('click',e=>{if(e.target.closest('[data-pm-year],[data-pm-month]'))decorate();});
  desktop.addEventListener('change',decorate);
 })();
+
+// Regresar al selector de clientes desde la cabecera de Cuotas y pagos.
+// No usa el historial del navegador y no modifica recibos ni contratos guardados.
+function pdBackToPaymentClients(){
+ if(page!=='payments')return false;
+ const modal=document.querySelector('#modal-root .lg-payment-modern');
+ if(!modal||!modal.querySelector('#multi-payment-form,#owner-abono-form'))return false;
+ if(typeof cloudBusy!=='undefined'&&cloudBusy){toast('El pago se está guardando. Intenta regresar cuando termine.','error');return false;}
+ if(!pmCanLeave(modal,'Hay datos de un abono sin guardar. ¿Descartarlos y regresar a la selección de clientes?'))return false;
+ newPayment(null,false);
+ const input=document.getElementById('owner-payment-search')||document.getElementById('multi-payment-search');
+ if(input){input.focus();}
+ return true;
+}
+function pdPaintPaymentBack(){
+ const title=document.querySelector('.lg-topbar .lg-top-title');
+ if(!title)return;
+ const button=title.querySelector('[data-pd-back-clients]');
+ const visible=page==='payments'&&matchMedia('(min-width:901px)').matches&&Boolean(document.querySelector('#modal-root .lg-payment-modern #multi-payment-form,#modal-root .lg-payment-modern #owner-abono-form'));
+ title.classList.toggle('pd-has-back',visible);
+ if(!visible){if(button)button.remove();return;}
+ if(button)return;
+ const back=document.createElement('button');
+ back.type='button';back.className='pd-back-clients';back.dataset.pdBackClients='true';
+ back.title='Regresar a Abonos · Seleccionar otro cliente';back.setAttribute('aria-label','Regresar a la selección de clientes');
+ back.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7M5 12h14"/></svg>';
+ back.addEventListener('click',pdBackToPaymentClients);title.prepend(back);
+}
+(()=>{
+ let queued=false;
+ const schedule=()=>{if(queued)return;queued=true;queueMicrotask(()=>{queued=false;pdPaintPaymentBack();});};
+ const app=document.getElementById('app'),root=document.getElementById('modal-root');
+ const observer=new MutationObserver(schedule);
+ if(app)observer.observe(app,{childList:true,subtree:true});
+ if(root&&!app?.contains(root))observer.observe(root,{childList:true,subtree:true});
+ // El modal puede volver a su contenedor original al cambiar de módulo.
+ matchMedia('(min-width:901px)').addEventListener('change',schedule);
+ schedule();
+})();

@@ -227,3 +227,12 @@
  html body #modal-root .lg-payment-modern :is(.pm-error,[data-md-error]){color:var(--pay-red)!important}
  html body #modal-root .lg-payment-modern .pm-credit-shortcut:disabled{opacity:.65}
 }
+
+/* Flecha de regreso al selector de Abonos en la cabecera principal de PC. */
+@media(min-width:901px){
+ html body .lg-topbar .lg-top-title.pd-has-back{position:relative;padding-left:44px!important;box-sizing:border-box}
+ html body .lg-topbar .lg-top-title .pd-back-clients{position:absolute;left:0;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:34px;height:34px;padding:0;border:1px solid var(--cp-border,#9db9a9);border-radius:9px;background:var(--cp-surface,#eaf5ee);color:var(--cp-text,#184630);cursor:pointer}
+ html body .lg-topbar .lg-top-title .pd-back-clients:hover{filter:brightness(.94)}
+ html body .lg-topbar .lg-top-title .pd-back-clients:focus-visible{outline:2px solid #48bd74;outline-offset:3px}
+ html body.lotigest-dark .lg-topbar .lg-top-title .pd-back-clients{background:#254f40;color:#e9fff2;border-color:#699582}
+}

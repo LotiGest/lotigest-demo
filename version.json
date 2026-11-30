@@ -1,4 +1,4 @@
 {
-  "version": "1.0.84",
-  "notes": "Sincronización D1 más rápida, guardados concurrentes esperan confirmación, reintento manual seguro y actualización entre ventanas sin bloquear por copias ya confirmadas."
+  "version": "1.0.85",
+  "notes": "Flecha Atrás en la cabecera de Cuotas y pagos para regresar a la selección de clientes, sin alterar pagos guardados y con protección de borradores."
 }
