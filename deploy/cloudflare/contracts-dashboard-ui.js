@@ -16,6 +16,22 @@
   return [...new Set(Array.isArray(d.contractLotIds)?d.contractLotIds:[])]
    .filter(id=>!primary.has(id)).map(getLot).filter(l=>l?.residenceId===d.residenceId);
  }
+ // Hora real de creación de la ficha, no fecha de compra ni última modificación.
+ function ctEntryStamp(doc){
+  const raw=String(doc?.createdAt??'').trim();
+  if(!raw)return {day:'—',time:'Sin registro'};
+  if(/^\d{4}-\d{2}-\d{2}$/.test(raw)){
+   const d=new Date(raw+'T12:00:00Z');
+   if(!Number.isFinite(+d)||d.toISOString().slice(0,10)!==raw)return {day:'—',time:'Sin registro'};
+   return {day:raw.split('-').reverse().join('/'),time:'Hora no registrada'};
+  }
+  if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(raw))return {day:'—',time:'Sin registro'};
+  const d=new Date(raw);
+  if(!Number.isFinite(+d))return {day:'—',time:'Sin registro'};
+  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Tegucigalpa',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(d);
+  const v=Object.fromEntries(parts.map(x=>[x.type,x.value])),h=Number(v.hour);
+  return {day:v.day+'/'+v.month+'/'+v.year,time:(h%12||12)+':'+v.minute+':'+v.second+' '+(h<12?'a. m.':'p. m.')};
+ }
  function makeRows(){
   const rid=residence().id;
   const docs=(db.contractTexts||[]).filter(d=>d.residenceId===rid);
@@ -311,12 +327,12 @@
     '<button class="btn btn-outline" type="button" data-ct-clear>Limpiar</button></div></section>';
   const table='<section class="card"><div class="panel-table-head"><h2>'+(state.status==='voided'?'Contratos anulados':'Registro de contratos')+'</h2><span class="sm muted">'+list.length+' resultado(s)</span></div>'+
     '<div class="table-scroll ct-scroll" role="region" aria-label="Tabla de contratos" tabindex="0"><table class="ct-table"><thead><tr>'+
-    '<th>N.º contrato / ficha</th><th>Cliente</th><th>Terreno (etapa / bloque / solar)</th><th>Fecha / registro</th><th>Monto (L)</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>'+
+    '<th>N.º contrato / ficha</th><th>Cliente</th><th>Terreno (etapa / bloque / solar)</th><th>Fecha / registro</th><th>Monto (L)</th><th>Estado</th><th>Fecha y hora de ingreso</th><th>Acciones</th></tr></thead><tbody>'+
     subset.map(r=>'<tr><td class="strong">'+(r.type==='doc'?esc(r.doc.number||r.id):'—'+ '<small class="ct-more">Venta '+esc(r.id)+'</small>')+'</td>'+
       '<td>'+esc(r.client?.name||r.doc?.structured?.name||'Cliente por completar')+'</td>'+
       '<td>'+where(r)+'</td><td>'+(r.date&&/^\d{4}-\d{2}-\d{2}/.test(String(r.date))?fmtDate(String(r.date).slice(0,10)):'—')+'</td>'+
       '<td class="tabular">'+(r.amount==null||r.amount===''||!Number.isFinite(Number(r.amount))?'—':money(Number(r.amount)))+'</td>'+
-      '<td><span class="ct-state ct-'+r.status+'">'+esc(statuses[r.status])+'</span></td><td class="ct-actions">'+actions(r)+'</td></tr>').join('')+
+      '<td><span class="ct-state ct-'+r.status+'">'+esc(statuses[r.status])+'</span></td><td class="ct-entry-stamp"><strong>'+esc(ctEntryStamp(r.doc).day)+'</strong><small>'+esc(ctEntryStamp(r.doc).time)+'</small></td><td class="ct-actions">'+actions(r)+'</td></tr>').join('')+
     '</tbody></table>'+(subset.length?'':'<p class="empty">No hay contratos con los filtros seleccionados.</p>')+'</div>'+
     '<footer class="ct-pagination"><span>Mostrando '+(list.length?start+1:0)+' a '+(start+subset.length)+' de '+list.length+'</span>'+
     '<div><button class="btn btn-outline btn-sm" data-ct-page="'+(state.page-1)+'" '+(state.page<=1?'disabled':'')+'>Anterior</button>'+
@@ -440,10 +456,10 @@
   if(btn.hasAttribute('data-ct-page')){const n=Number(btn.dataset.ctPage);if(Number.isSafeInteger(n)&&n>=1){state.page=n;render();}return;}
   if(btn.hasAttribute('data-ct-print')){window.print();return;}
   if(btn.hasAttribute('data-ct-export')){
-   const headers=['Ficha / contrato','Venta','Cliente','Identidad','Etapa','Bloque','Solar(es)','Fecha / registro','Monto (L)','Estado'];
+   const headers=['Ficha / contrato','Venta','Cliente','Identidad','Etapa','Bloque','Solar(es)','Fecha / registro','Monto (L)','Estado','Fecha de ingreso','Hora de ingreso (Honduras)'];
    const lines=filtered(makeRows()).map(r=>[r.type==='doc'?r.id:'',r.sale?.id||'',r.client?.name||r.doc?.structured?.name||'',r.client?.identity||'',
     distinct(r.lots.map(l=>l.stage)).join(', '),distinct(r.lots.map(l=>l.block)).join(', '),r.lots.map(num).join(', '),
-    String(r.date||'').slice(0,10),r.amount??'',statuses[r.status]]);
+    String(r.date||'').slice(0,10),r.amount??'',statuses[r.status],ctEntryStamp(r.doc).day,ctEntryStamp(r.doc).time]);
    downloadExcel('LOTIGEST_Contratos_'+new Date().toISOString().slice(0,10)+'.xlsx',headers,lines);
   }
  });

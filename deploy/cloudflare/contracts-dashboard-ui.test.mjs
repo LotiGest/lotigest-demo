@@ -296,3 +296,24 @@ test('El historial contractual exige administrador y no falla antes de cargar la
   assert.ok(w.document.querySelector('[data-action="ledger-review"]'));
  }finally{close();}
 });
+
+test('Fecha y hora de ingreso después de Estado, zona Honduras, sin inventar horas antiguas',()=>{
+ const {w,reports,close}=boot();
+ try{
+  w.db.contractTexts[0].createdAt='2026-11-30T04:16:25.905Z';
+  w.db.contractTexts[0].updatedAt='2026-12-01T12:00:00Z';
+  w.db.contractTexts[0].structured.date='2023-12-09';
+  w.render();
+  const headers=[...w.document.querySelectorAll('.ct-table th')].map(x=>x.textContent);
+  const idx=headers.indexOf('Estado')+1;
+  assert.equal(headers[idx],'Fecha y hora de ingreso');
+  const rows=[...w.document.querySelectorAll('.ct-table tbody tr')];
+  const a=rows.find(r=>r.textContent.includes('D1'));
+  assert.match(a.cells[idx].textContent,/29\/11\/202610:16:25 p\. m\./);
+  assert.match(rows.find(r=>r.textContent.includes('D2')).cells[idx].textContent,/Hora no registrada/);
+  assert.match(rows.find(r=>r.textContent.includes('S1')).cells[idx].textContent,/Sin registro/);
+  w.document.querySelector('[data-ct-export]').click();
+  assert.deepEqual(reports[0][1].slice(-2),['Fecha de ingreso','Hora de ingreso (Honduras)']);
+  assert.deepEqual(reports[0][2].find(r=>r[0]==='D1').slice(-2),['29/11/2026','10:16:25 p. m.']);
+ }finally{close();}
+});

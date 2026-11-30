@@ -1,4 +1,4 @@
 {
-  "version": "1.0.92",
-  "notes": "Editar contrato: permite seleccionar solares disponibles con ficha preliminar sin movimientos del mismo cliente, conserva historial y protege contratos, reservas y pagos ajenos."
+  "version": "1.0.93",
+  "notes": "Registro de contratos: fecha y hora original de ingreso después de Estado, en hora de Honduras, incluida en exportación Excel; conserva fecha contractual y no inventa horas faltantes."
 }

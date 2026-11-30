@@ -189,3 +189,8 @@ html body #app .lotigest-shell .lg-top-tools .ct-activation-pin strong{font-size
 @media(max-width:400px){html body #app .lotigest-shell .lg-top-tools{gap:3px!important}html body #app .lotigest-shell .lg-top-tools .ct-activation-pin{min-width:69px;padding:4px 5px}html body #app .lotigest-shell .lg-top-tools .ct-activation-pin .ct-pin-symbol{display:none}html body #app .lotigest-shell .lg-top-tools :is(.lg-iconbtn,.lg-user-button){min-width:34px!important;width:34px!important}html body #app .lotigest-shell .lg-top-title strong{font-size:13px!important}}
 @media(prefers-reduced-motion:reduce){.ct-activation-pin::after{animation:none!important;display:none}}
 @media print{.ct-activation-pin{display:none!important}}
+
+/* Fecha de ingreso separada de la contractual. */
+.ct-table .ct-entry-stamp{white-space:nowrap;font-variant-numeric:tabular-nums}
+.ct-entry-stamp strong,.ct-entry-stamp small{display:block}
+.ct-entry-stamp small{font-size:11px;color:var(--muted);margin-top:3px}
