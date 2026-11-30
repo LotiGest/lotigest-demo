@@ -4,9 +4,9 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const source=readFileSync(new URL('./app-bridge.js',import.meta.url),'utf8');
 test('HTTP errors prove connectivity; transport failure remains reconnecting',async()=>{
- const code=source.slice(source.indexOf('async function cloudApi('),source.indexOf('// Conciliación'));
+ const code=source.slice(source.indexOf('const CLOUD_D1_PAUSE='),source.indexOf('// Conciliación'));
  for(const status of [401,403,409,500]){
-  const ctx={cloudOffline:true,AbortController,setTimeout,clearTimeout,fetch:async()=>({status,ok:false,json:async()=>({error:'prueba'})})};vm.createContext(ctx);vm.runInContext(code,ctx);
+  const ctx={localStorage:{getItem:()=>null},cloudOffline:true,AbortController,setTimeout,clearTimeout,fetch:async()=>({status,ok:false,json:async()=>({error:'prueba'})})};vm.createContext(ctx);vm.runInContext(code,ctx);
   await assert.rejects(ctx.cloudApi('state'),e=>e.status===status);assert.equal(ctx.cloudOffline,false);
  }
 });

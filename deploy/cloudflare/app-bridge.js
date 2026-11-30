@@ -32,13 +32,24 @@ function cloudStatus(message,error=false){
  if(routine){if(open)el.hidden=true;clearTimeout(cloudNoticeTimer);return;}
  if(open)el.hidden=false;clearTimeout(cloudNoticeTimer);
 }
+const CLOUD_D1_PAUSE='lotigest_d1_pause_v1';
+let cloudD1Pause=null;
+try{const pause=JSON.parse(localStorage.getItem(CLOUD_D1_PAUSE)||'null');if(pause?.until>Date.now()&&pause.until<=Date.now()+86400000)cloudD1Pause=pause;}catch{}
+function cloudD1Paused(){return cloudD1Pause?.until>Date.now();}
 async function cloudApi(path,options={}){
+ if(cloudD1Paused())throw Object.assign(Error(cloudD1Pause.message),{status:503,code:'D1_DAILY_LIMIT',retryAt:cloudD1Pause.until});
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
  try{
   const r=await fetch('/api/app/'+path,{cache:'no-store',credentials:'same-origin',...options,signal:controller.signal,headers:{...(options.body?{'Content-Type':'application/json'}:{}),...options.headers}});
   cloudOffline=false;
   let result;try{result=await r.json();}catch{throw Object.assign(Error('Respuesta del servidor no válida. Tus cambios pendientes se conservan.'),{status:r.status||502});}
-  if(!r.ok)throw Object.assign(Error(result.error||'No se pudo conectar.'),{status:r.status});return result;
+  if(!r.ok){
+   if(result.code==='D1_DAILY_LIMIT'&&Number.isFinite(result.retryAt)&&result.retryAt>Date.now()){
+    cloudD1Pause={until:Math.min(result.retryAt,Date.now()+86400000),message:result.error};
+    try{localStorage.setItem(CLOUD_D1_PAUSE,JSON.stringify(cloudD1Pause));}catch{}
+   }
+   throw Object.assign(Error(result.error||'No se pudo conectar.'),{status:r.status,code:result.code,retryAt:result.retryAt});
+  }return result;
  }catch(e){if(e.name==='AbortError')throw Error('La conexión tardó demasiado. Tus cambios siguen pendientes; puedes reintentar.');throw e;}
  finally{clearTimeout(timer);}
 }
@@ -257,13 +268,13 @@ async function cloudBoot(){
  if(cloudAuthBusy)return;
  if(sessionStorage.getItem('lotigest_signed_out')==='yes'){try{await cloudApi('session',{method:'DELETE'});sessionStorage.removeItem('lotigest_signed_out');}catch{}return;}
  cloudStatus('Comprobando conexión con Cloudflare…');
- try{if(navigator.onLine===false)throw Error('Sin conexión');await cloudApi('session');if(!cloudAuthBusy)await cloudLoad();}catch(e){cloudStatus(e.status===401?'Inicia sesión.':e.status&&e.status<500?e.message:'Sin conexión. Puedes entrar con tu contraseña si preparaste una copia local.',Boolean(e.status!==401&&navigator.onLine!==false));}
+ try{if(navigator.onLine===false)throw Error('Sin conexión');await cloudApi('session');if(!cloudAuthBusy)await cloudLoad();}catch(e){cloudStatus(e.code==='D1_DAILY_LIMIT'?e.message:e.status===401?'Inicia sesión.':e.status&&e.status<500?e.message:'Sin conexión. Puedes entrar con tu contraseña si preparaste una copia local.',Boolean(e.status!==401&&navigator.onLine!==false));}
 }
 window.addEventListener('online',()=>{void cloudRefresh();});
 window.addEventListener('offline',()=>{cloudOffline=true;cloudStatus('Sin conexión. Se conservan los cambios de este equipo.');});
 window.addEventListener('focus',()=>{cloudRefresh();});
 window.addEventListener('beforeunload',e=>{if(cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed)){e.preventDefault();e.returnValue='Hay cambios pendientes de guardar.';}});
-setInterval(()=>{if(cloudReady&&!cloudBlocked&&cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed))cloudFlush();},3000);
+setInterval(()=>{if(cloudReady&&!cloudD1Paused()&&!cloudBlocked&&cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed))cloudFlush();},3000);
 setInterval(()=>{cloudRefresh();},10000);
 function cloudUsersPage(){return `${header('Cuenta del servidor','Acceso privado conectado a D1.')}<div class="card card-padding"><p>Sesión: <strong>${esc(cloudUser?.name||'')}</strong> · ${cloudUser?.role==='sales'?'Vendedor · catálogo de consulta':'Administrador'}</p>${cloudUser?.role==='admin'?accountCreationForm():''}<form id="cloud-password-form"><label>Contraseña actual<input name="current" type="password" autocomplete="current-password" required></label><label>Nueva contraseña (mínimo 14 caracteres)<input name="password" type="password" minlength="14" maxlength="128" autocomplete="new-password" required></label><label>Confirmar nueva contraseña<input name="confirm" type="password" minlength="14" maxlength="128" autocomplete="new-password" required></label><button class="btn btn-primary">Cambiar contraseña</button><p id="cloud-password-result" role="status"></p></form></div>`;}
 document.addEventListener('submit',async e=>{
@@ -330,7 +341,7 @@ async function cloudOfflineUnlock(username,password){
  cloudQueue=saved;cloudUser={name:username,role:profile.role};cloudCredential=credential;cloudOffline=true;cloudReady=true;cloudBlocked=false;db=readStoredLotigest(saved.latest);sessionStorage.setItem(SESSION,'yes');cloudRestorePage(username);render();cloudStatus('Sin conexión. Puedes trabajar; los cambios se enviarán automáticamente al volver internet.');
 }
 async function cloudRefresh(){
- if(document.visibilityState==='hidden')return;
+ if(document.visibilityState==='hidden'||cloudD1Paused())return;
  if(cloudAuthBusy||cloudRefreshBusy||cloudBusy||cloudBlocked||navigator.onLine===false)return;
  if(!cloudReady){if(cloudCredential)await cloudBoot();return;}
  cloudRefreshBusy=true;
@@ -340,7 +351,7 @@ async function cloudRefresh(){
   let check;try{check=await cloudApi('state?revision=1');}catch(e){if(e.status!==401||!cloudCredential)throw e;await cloudApi('session',{method:'POST',body:JSON.stringify({credential:cloudCredential})});check=await cloudApi('state?revision=1');}
   if(check.revision!==cloudQueue.revision&&!activeModal)await cloudLoad({preservePage:true});
   cloudOffline=false;cloudStatus('Datos sincronizados automáticamente.');
- }catch(e){cloudOffline=!e.status;cloudStatus(e.status===401?'Sesión vencida. Los datos de este equipo se conservan; vuelve a iniciar sesión.':e.status===403?'No se pudo verificar el acceso a Cloudflare. Los datos locales se conservan.':'No se pudo actualizar con Cloudflare. Se conservaron los datos de este equipo; se reintentará automáticamente.');}
+ }catch(e){cloudOffline=!e.status;cloudStatus(e.code==='D1_DAILY_LIMIT'?e.message:e.status===401?'Sesión vencida. Los datos de este equipo se conservan; vuelve a iniciar sesión.':e.status===403?'No se pudo verificar el acceso a Cloudflare. Los datos locales se conservan.':'No se pudo actualizar con Cloudflare. Se conservaron los datos de este equipo; se reintentará automáticamente.');}
  finally{cloudRefreshBusy=false;}
 }
 function cloudActivateUpdate(){if(!cloudUserRequestedUpdate||cloudAuthBusy||document.querySelector('#login-form [name=password]')?.value)return;const dirty=cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed);if(cloudRegistration?.waiting&&!dirty&&!activeModal)cloudRegistration.waiting.postMessage({type:'ACTIVATE_UPDATE'});}

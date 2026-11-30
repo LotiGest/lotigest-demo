@@ -1,4 +1,4 @@
 {
-  "version": "1.0.97",
-  "notes": "Actualizar LOTIGEST intenta sincronizar cambios pendientes antes de bloquear la instalación. Conserva el bloqueo ante conflictos o pagos sin confirmación y explica cómo proteger la copia local."
+  "version": "1.0.98",
+  "notes": "Identifica el límite diario de Cloudflare D1, conserva pendientes y pausa las consultas automáticas hasta el restablecimiento del servicio."
 }
