@@ -6,7 +6,8 @@ export async function onRequest({request,env}){
  if(!sameOrigin(request))return json({error:'Origen no permitido.'},403);
  try{
   const user=await actor(request,db);
-  if(!user||user.role!=='admin')return json({error:'Se requiere administrador.'},403);
+  if(!user)return json({error:'Inicia sesión.'},401);
+  if(user.role!=='admin')return json({error:'Se requiere administrador.'},403);
   if(!['GET','POST'].includes(request.method))return json({error:'Método no permitido.'},405);
   await db.prepare('CREATE TABLE IF NOT EXISTS app_admin_shared_pin (id INTEGER PRIMARY KEY CHECK(id=1), pin TEXT NOT NULL, expires INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0)').run();
   const now=Date.now();
@@ -19,7 +20,7 @@ export async function onRequest({request,env}){
     expires=CASE WHEN expires<=? THEN excluded.expires ELSE expires END
     RETURNING pin,expires,attempts`).bind(code,now+120000,now,now,now).first();
    if(row.attempts>=5)return json({error:'Demasiados intentos. Espera a que venza el PIN.'},429);
-   return json({pin:row.pin,expires:row.expires});
+   return json({pin:row.pin,expires:row.expires,...(new URL(request.url).searchParams.has('clock')?{serverNow:Date.now()}: {})});
   }
   const {pin}=await body(request,256);
   if(typeof pin!=='string'||!/^\d{4}$/.test(pin))return json({error:'Introduce los cuatro dígitos del PIN.'},400);

@@ -148,7 +148,7 @@ async function cloudFlushRun(){
  if(!cloudReady||cloudBusy||cloudBlocked)return;if(cloudUser?.role==='sales')return;if(navigator.onLine===false){cloudOffline=true;cloudStatus('Sin conexión. Los cambios se conservan en este equipo y se enviarán automáticamente.');return;}cloudBusy=true;
  try{
   await cloudFlushFiles();
-  let rebases=0,mergedRemote=false;
+  let rebases=0,mergedRemote=false,confirmedWrite=false;
   while(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed){
    if(!cloudQueue.pending){cloudQueue.pending={raw:cloudQueue.latest,mutation:crypto.randomUUID(),revision:cloudQueue.revision};cloudPersist();}
    const p=cloudQueue.pending;cloudStatus('Guardando en Cloudflare D1…');
@@ -169,10 +169,10 @@ async function cloudFlushRun(){
     db=merged;mergedRemote=true;
     continue; // Nueva mutación, misma validación y transacción de D1.
    }
-   cloudQueue.revision=result.revision;cloudQueue.confirmed=p.raw;cloudQueue.pending=null;cloudPersist();
+   cloudQueue.revision=result.revision;cloudQueue.confirmed=p.raw;cloudQueue.pending=null;cloudPersist();confirmedWrite=true;
   }
   if(mergedRemote&&!activeModal)render();
-  cloudOffline=false;cloudStatus('Guardado en Cloudflare D1 · revisión '+cloudQueue.revision);
+  if(confirmedWrite){cloudOffline=false;cloudStatus('Guardado en Cloudflare D1 · revisión '+cloudQueue.revision);}
  }catch(e){if(!e.status||e.status>=500)cloudOffline=true;if(e.status===401){cloudReady=false;sessionStorage.removeItem(SESSION);render();}if([409,413,400,403].includes(e.status))cloudBlocked=true;cloudStatus(e.message||'Sin conexión. Cambios pendientes conservados en este equipo.',cloudBlocked||e.status===401);}
  finally{cloudBusy=false;}
 }
@@ -258,7 +258,8 @@ async function cloudBoot(){
  cloudStatus('Comprobando conexión con Cloudflare…');
  try{if(navigator.onLine===false)throw Error('Sin conexión');await cloudApi('session');if(!cloudAuthBusy)await cloudLoad();}catch(e){cloudStatus(e.status===401?'Inicia sesión.':e.status&&e.status<500?e.message:'Sin conexión. Puedes entrar con tu contraseña si preparaste una copia local.',Boolean(e.status!==401&&navigator.onLine!==false));}
 }
-window.addEventListener('online',()=>{cloudRefresh();cloudFlush();});
+window.addEventListener('online',()=>{void cloudRefresh();});
+window.addEventListener('offline',()=>{cloudOffline=true;cloudStatus('Sin conexión. Se conservan los cambios de este equipo.');});
 window.addEventListener('focus',()=>{cloudRefresh();});
 window.addEventListener('beforeunload',e=>{if(cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed)){e.preventDefault();e.returnValue='Hay cambios pendientes de guardar.';}});
 setInterval(()=>{if(cloudReady&&!cloudBlocked&&cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed))cloudFlush();},3000);
@@ -338,7 +339,7 @@ async function cloudRefresh(){
   let check;try{check=await cloudApi('state?revision=1');}catch(e){if(e.status!==401||!cloudCredential)throw e;await cloudApi('session',{method:'POST',body:JSON.stringify({credential:cloudCredential})});check=await cloudApi('state?revision=1');}
   if(check.revision!==cloudQueue.revision&&!activeModal)await cloudLoad({preservePage:true});
   cloudOffline=false;cloudStatus('Datos sincronizados automáticamente.');
- }catch(e){cloudOffline=true;cloudStatus('No se pudo actualizar. Se conservaron los datos de este equipo; se reintentará automáticamente.');}
+ }catch(e){cloudOffline=true;cloudStatus(e.status===401?'Sesión vencida. Los datos de este equipo se conservan; vuelve a iniciar sesión.':e.status===403?'No se pudo verificar el acceso a Cloudflare. Los datos locales se conservan.':'No se pudo actualizar con Cloudflare. Se conservaron los datos de este equipo; se reintentará automáticamente.');}
  finally{cloudRefreshBusy=false;}
 }
 function cloudActivateUpdate(){if(!cloudUserRequestedUpdate||cloudAuthBusy||document.querySelector('#login-form [name=password]')?.value)return;const dirty=cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed);if(cloudRegistration?.waiting&&!dirty&&!activeModal)cloudRegistration.waiting.postMessage({type:'ACTIVATE_UPDATE'});}

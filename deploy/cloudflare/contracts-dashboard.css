@@ -194,3 +194,5 @@ html body #app .lotigest-shell .lg-top-tools .ct-activation-pin strong{font-size
 .ct-table .ct-entry-stamp{white-space:nowrap;font-variant-numeric:tabular-nums}
 .ct-entry-stamp strong,.ct-entry-stamp small{display:block}
 .ct-entry-stamp small{font-size:11px;color:var(--muted);margin-top:3px}
+
+button.ct-activation-pin{cursor:pointer;font:inherit}button.ct-activation-pin:focus-visible{outline:2px solid currentColor;outline-offset:2px}

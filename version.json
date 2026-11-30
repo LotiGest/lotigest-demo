@@ -1,4 +1,4 @@
 {
-  "version": "1.0.93",
-  "notes": "Registro de contratos: fecha y hora original de ingreso después de Estado, en hora de Honduras, incluida en exportación Excel; conserva fecha contractual y no inventa horas faltantes."
+  "version": "1.0.94",
+  "notes": "Reconexión móvil: diferencia PIN no verificado de desconexión real, reintento al tocar PIN, reloj del servidor para vigencia y confirmación de guardado solo tras respuesta D1."
 }

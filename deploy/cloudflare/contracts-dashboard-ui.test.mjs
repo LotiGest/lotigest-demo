@@ -280,7 +280,7 @@ test('Reactivación bloquea ubicación diferente y otro propietario',()=>{
 });
 
 test('PIN global, estados sin conexión y pendientes sin exponer un PIN vencido',async()=>{
- const {w,close}=boot();try{w.cloudUser={role:'admin',name:'Admin'};w.cloudOffline=false;w.cloudBlocked=false;w.cloudQueue={latest:1,confirmed:1};w.cloudApi=async()=>({pin:'1234',expires:Date.now()+120000});w.page='clients';w.render();await new Promise(r=>setTimeout(r,0));assert.equal(w.document.querySelector('.lg-top-tools .ct-activation-pin').dataset.state,'online');assert.equal(w.document.querySelector('.workspace-inner .ct-activation-pin'),null);w.cloudOffline=true;w.cloudQueue.latest=2;w.render();const pin=w.document.querySelector('.ct-activation-pin');assert.equal(pin.dataset.state,'offline');assert.doesNotMatch(pin.textContent,/1234/);assert.equal(pin.querySelector('.ct-pin-pending').hidden,false);w.cloudUser.role='reader';w.render();assert.equal(w.document.querySelector('.ct-activation-pin'),null);}finally{close();}
+ const {w,close}=boot();try{w.cloudUser={role:'admin',name:'Admin'};w.cloudOffline=false;w.cloudBlocked=false;w.cloudQueue={latest:1,confirmed:1};w.cloudApi=async()=>({pin:'1234',expires:Date.now()+120000});w.page='clients';w.render();await new Promise(r=>setTimeout(r,0));assert.equal(w.document.querySelector('.lg-top-tools .ct-activation-pin').dataset.state,'online');assert.equal(w.document.querySelector('.workspace-inner .ct-activation-pin'),null);w.cloudOffline=true;w.cloudQueue.latest=2;w.render();const pin=w.document.querySelector('.ct-activation-pin');assert.equal(pin.dataset.state,'pending');assert.doesNotMatch(pin.textContent,/1234/);assert.equal(pin.querySelector('.ct-pin-pending').hidden,false);w.cloudUser.role='reader';w.render();assert.equal(w.document.querySelector('.ct-activation-pin'),null);}finally{close();}
 });
 
 test('El historial contractual exige administrador y no falla antes de cargar la sesión',()=>{
@@ -315,5 +315,15 @@ test('Fecha y hora de ingreso después de Estado, zona Honduras, sin inventar ho
   w.document.querySelector('[data-ct-export]').click();
   assert.deepEqual(reports[0][1].slice(-2),['Fecha de ingreso','Hora de ingreso (Honduras)']);
   assert.deepEqual(reports[0][2].find(r=>r[0]==='D1').slice(-2),['29/11/2026','10:16:25 p. m.']);
+ }finally{close();}
+});
+
+test('PIN temporalmente no verificable no significa sin internet; reintento manual',async()=>{
+ const {w,close}=boot();try{
+  w.cloudUser={role:'admin',name:'Admin'};w.cloudOffline=false;w.cloudBlocked=false;w.cloudQueue={latest:1,confirmed:1};
+  w.cloudApi=async()=>{throw Error('timeout')};w.render();await new Promise(r=>setTimeout(r,0));
+  const el=w.document.querySelector('.ct-activation-pin');assert.equal(el.dataset.state,'waiting');
+  w.cloudApi=async()=>({pin:'1234',expires:120000,serverNow:0});el.click();await new Promise(r=>setTimeout(r,0));
+  assert.equal(el.dataset.state,'online');assert.match(el.textContent,/1234/);
  }finally{close();}
 });
