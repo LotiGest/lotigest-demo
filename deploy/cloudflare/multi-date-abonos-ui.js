@@ -89,6 +89,20 @@ function mdApplyFirstInstallmentChanges(state,changes,actor,at=new Date().toISOS
   const doc=(state.contractTexts||[]).find(d=>d.id===change.documentId);if(doc){doc.structured??={};doc.structured.firstDueDate=change.to;doc.updatedAt=at;doc.firstDueEditHistory??=[];doc.firstDueEditHistory.push({...change,by:actor,at});}
  }
 }
+// Conciliación en centavos: distinguir saldo antes del recibo de su excedente real.
+function mdBatchBalanceDiagnostic(state,saleIds,rows){
+ const sales=saleIds.map(id=>(state.sales||[]).find(s=>s.id===id));
+ if(sales.some(s=>!s))return null;
+ const infos=sales.map(s=>monthlyPaymentInfo(state,[s.lotId]));
+ if(infos.some(x=>!x.known||!Number.isSafeInteger(x.remainingCents)))return null;
+ const price=sales.reduce((n,s)=>n+Math.round(Number(s.price)*100),0);
+ const remaining=infos.reduce((n,x)=>n+x.remainingCents,0);
+ const total=rows.reduce((n,r)=>n+r.cents,0);
+ let prior=0,offending=null;
+ for(const r of rows){if(!offending&&prior+r.cents>remaining)offending={rowId:r.id,position:r.position,raw:r.raw,receiptCents:r.cents,beforeCents:Math.max(0,remaining-prior),excessCents:prior+r.cents-remaining};prior+=r.cents;}
+ return {price,remaining,previous:price-remaining,total,excess:Math.max(0,total-remaining),offending};
+}
+
 (function installLotigestMultiDateAbonos(){
  'use strict';
  let mdState=null,mdSaving=false,mdSaved=null,mdLastPaymentTarget=null,mdStage='data',mdReviewedKey=null;
@@ -322,7 +336,28 @@ function mdApplyFirstInstallmentChanges(state,changes,actor,at=new Date().toISOS
  }
  function mdReview(){
   try{
-   const rows=mdValidate();const plans=mdPreviewAllocations(rows);mdReviewedKey=mdReviewSignature(rows);mdStage='review';
+   const rows=mdValidate();
+   if(mdState.kind==='sale'){
+    const diagnostic=mdBatchBalanceDiagnostic(db,mdState.saleIds||[mdState.saleId],rows);
+    if(diagnostic?.offending){
+     const o=diagnostic.offending;
+     mdExpandRow(o.rowId);mdWizardPaint();
+     const error=document.querySelector('[data-md-error]');
+     const cash=c=>mdFmt(c/100);
+     const message='Recibo '+o.raw+' (abono '+(o.position+1)+'): saldo anterior '+cash(o.beforeCents)+'; monto del recibo '+cash(o.receiptCents)+'; excedente del recibo '+cash(o.excessCents)+'.';
+     if(error){
+      error.replaceChildren();
+      const title=document.createElement('strong');title.textContent=message;error.append(title);
+      for(const [label,value] of [['Precio contractual de los solares',diagnostic.price],['Pagos ya registrados',diagnostic.previous],['Saldo disponible antes de importar',diagnostic.remaining],['Total de recibos ingresados',diagnostic.total],['Diferencia total por conciliar',diagnostic.excess]]){
+       const line=document.createElement('div');line.textContent=label+': '+cash(value);error.append(line);
+      }
+      const note=document.createElement('p');note.textContent='No se guardó ningún recibo. Verifica el precio de cada solar y los recibos originales. No reduzcas ni dupliques un recibo para cuadrar el saldo.';error.append(note);
+      error.scrollIntoView?.({block:'center',behavior:'smooth'});
+     }
+     toast(message,'error');return;
+    }
+   }
+   const plans=mdPreviewAllocations(rows);mdReviewedKey=mdReviewSignature(rows);mdStage='review';
    const host=document.getElementById('md-review');if(!host)return;
    const cents=rows.reduce((n,r)=>n+r.cents,0);
    const calendar=(plans.dateChanges||[]).map(c=>'<p><strong>Primera cuota:</strong> '+mdSafe(c.from||'Sin fecha')+' → <strong>'+mdSafe(c.to)+'</strong> · '+mdSafe(getLot(c.lotId)?.block||'')+' / '+mdSafe(getLot(c.lotId)?.sourceNumber||c.lotId)+'. Se actualizarán contrato, calendario y amortización al guardar.</p>').join('');

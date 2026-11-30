@@ -1,4 +1,4 @@
 {
-  "version": "1.0.90",
-  "notes": "Liquidar crédito completo desde Abonos con un único recibo, saldo exacto, prima pendiente incluida y distribución por solares de la compra. Validación de liquidación en servidor."
+  "version": "1.0.91",
+  "notes": "Abonos varios: conciliación del total antes de guardar, importe real del recibo excedente, saldo previo, diferencia exacta y selección automática del recibo conflictivo sin alterar datos."
 }
