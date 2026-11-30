@@ -34,8 +34,8 @@
  }
  if(typeof pmLatestClientPayments==='function'){
   const prior=pmLatestClientPayments;
-  pmLatestClientPayments=function(clientId,rid){
-   return withContractPaymentView(rid,()=>prior(clientId,rid));
+  pmLatestClientPayments=function(clientId,rid,saleIds=null){
+   return withContractPaymentView(rid,()=>prior(clientId,rid,saleIds));
   };
  }
  if(typeof lotigestPrimaStatus==='function'){

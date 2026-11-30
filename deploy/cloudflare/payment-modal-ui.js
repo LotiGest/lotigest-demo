@@ -299,11 +299,25 @@ function pmEnsureOcrFooter(form){
 }
 // La lista de asignados muestra todas las ventas elegibles del cliente,
 // sin agregar importes ni seleccionar cobros implícitamente.
+function pmPurchaseAnchor(){
+ if(!paymentDraft)return null;
+ const anchor=getSale(paymentDraft.purchaseAnchorId)||pmSales()[0]||null;
+ if(anchor&&anchor.clientId===paymentDraft.clientId){paymentDraft.purchaseAnchorId=anchor.id;return anchor;}
+ return null;
+}
+function pmCurrentPurchaseSales(){
+ const anchor=pmPurchaseAnchor();return anchor?purchasePaymentSales(db,anchor):pmSales();
+}
+function pmPurchaseLabel(sales){
+ return sales.map(s=>{const l=getLot(s.lotId);return 'E'+(l?.stage||'—')+' · '+(l?.block||'—')+'-'+(l?.sourceNumber||l?.number||l?.id||'—');}).join(' / ');
+}
 function pmAssignedSales(clientId){
  if(!clientId||!paymentDraft)return [];
- const rows=paymentCandidates('').filter(s=>s.clientId===clientId&&getLot(s.lotId)?.residenceId===paymentDraft.residenceId);
+ const anchor=pmPurchaseAnchor();if(!anchor)return [];
+ const key=purchasePaymentKey(db,anchor);
+ const rows=paymentCandidates('').filter(s=>s.clientId===clientId&&getLot(s.lotId)?.residenceId===paymentDraft.residenceId&&purchasePaymentKey(db,s)===key);
  const seen=new Set(rows.map(s=>s.id));
- for(const selected of pmSales())if(selected.clientId===clientId&&!seen.has(selected.id)){
+ for(const selected of pmSales())if(selected.clientId===clientId&&purchasePaymentKey(db,selected)===key&&!seen.has(selected.id)){
   rows.push(selected);seen.add(selected.id);
  }
  return rows.sort((a,b)=>String(getLot(a.lotId)?.stage||'').localeCompare(String(getLot(b.lotId)?.stage||''),'es',{numeric:true})||
@@ -322,7 +336,7 @@ function pmIncludeClientSales(){
  if(!paymentDraft?.clientId)return;
  const assigned=pmAssignedSales(paymentDraft.clientId),chosen=assigned.find(s=>s.id===paymentDraft.referenceSaleId);
  if(chosen){for(const id of Object.keys(paymentDraft.amounts))if(id!==chosen.id)delete paymentDraft.amounts[id];paymentDraft.amounts[chosen.id]??='';}
- else{paymentDraft.referenceSaleId=null;for(const sale of assigned)paymentDraft.amounts[sale.id]??='';}
+ else{paymentDraft.referenceSaleId=null;const allowed=new Set(assigned.map(s=>s.id));for(const id of Object.keys(paymentDraft.amounts))if(!allowed.has(id))delete paymentDraft.amounts[id];for(const sale of assigned)if(balance(sale)>.009)paymentDraft.amounts[sale.id]??='';}
 }
 function pmApplyClientTotal(raw){
  const total=String(raw??'').replace(/,/g,'').trim(),sales=pmSales();
@@ -348,7 +362,7 @@ function pmRepaintSales(){
  if(name)name.textContent=client?.name||'Selecciona un cliente';
  pmHeaderClient(form.closest('.lg-payment-modern'),client);
  if(identity)identity.textContent=client?.identity?'Identidad: '+client.identity:'Residencial: '+residence().name;
- if(tags)pmRenderAssignedLots(tags,client?.id||paymentDraft?.clientId);
+ if(tags){pmRenderAssignedLots(tags,client?.id||paymentDraft?.clientId);const anchor=pmPurchaseAnchor();if(anchor)tags.prepend(pmBadge('Compra: '+anchor.date));}
  const summary=document.getElementById('pm-summary');
  if(summary){
   summary.replaceChildren();
@@ -382,7 +396,7 @@ function pmRepaintSales(){
     summary.append(pmNode('p','pm-help','Hay movimientos históricos o saldos iniciales sin mes comprobado: se conservan en el saldo financiero, pero NO suman cuotas pagadas.'));
   }
  }
- pmUpdateLastPayment(client?.id||'',residence().id);
+ pmUpdateLastPayment(client?.id||'',residence().id,pmCurrentPurchaseSales().map(s=>s.id));
  if(client&&typeof suggestReceiptField==='function')suggestReceiptField(form.elements.receiptRef);
  const historyBtn=document.querySelector('#multi-payment-form .pm-history-launch');if(historyBtn)historyBtn.disabled=!sales.length;
  const selected=document.getElementById('multi-payment-selected'),slot=document.getElementById('pm-amount-slot'),search=document.getElementById('pm-searchbox');
@@ -488,7 +502,7 @@ function pmReferenceRefresh(sales){
  const clientId=sales[0]?.clientId||paymentDraft?.clientId,assigned=pmAssignedSales(clientId);
  for(const id of ['pm-mobile-solar','pm-mobile-contract']){
   const select=document.getElementById(id);if(!select)continue;
-  select.replaceChildren();const all=pmNode('option','','Todos los solares / contratos');all.value='';select.append(all);
+  select.replaceChildren();const all=pmNode('option','','Todos los solares de esta compra');all.value='';select.append(all);
   for(const sale of assigned){
    const lot=getLot(sale.lotId),doc=(db.contractTexts||[]).find(d=>d.saleId===sale.id&&d.status!=='voided');
    const label=id==='pm-mobile-solar'?'Etapa '+(lot?.stage||'—')+' · Bloque '+(lot?.block||'—')+' · Solar '+(lot?.sourceNumber||lot?.id||'—'):String(doc?.number||doc?.id||sale.id);
@@ -685,8 +699,8 @@ renderPaymentResults=function(){
  if(!root||!input||!paymentDraft)return pmPreviousPaymentResults();
  const seen=new Set(),rows=[];
  for(const sale of paymentCandidates(input.value)){
-  if(seen.has(sale.clientId))continue;
-  seen.add(sale.clientId);rows.push({sale,client:getClient(sale.clientId)});
+  const key=purchasePaymentKey(db,sale);if(seen.has(key))continue;
+  seen.add(key);rows.push({sale,client:getClient(sale.clientId)});
  }
  rows.sort((a,b)=>String(a.client?.name||'').localeCompare(String(b.client?.name||''),'es',{sensitivity:'base'}));
  root.replaceChildren();
@@ -694,6 +708,7 @@ renderPaymentResults=function(){
   const button=pmNode('button','btn btn-outline pm-client-result',client?.name||'Cliente');
   button.type='button';button.dataset.action='multi-payment-add';button.dataset.id=sale.id;
   if(client?.identity)button.append(pmNode('small','pm-client-result-id',client.identity));
+  button.append(pmNode('small','pm-client-result-id','Compra: '+sale.date+' · '+pmPurchaseLabel(purchasePaymentSales(db,sale))));
   root.append(button);
  }
  if(!rows.length)root.append(pmNode('p','pm-help','No se encontraron clientes con saldo en esta residencial.'));
@@ -703,7 +718,9 @@ const pmPreviousAddPaymentSale=addPaymentSale;
 addPaymentSale=function(id){
  const sale=getSale(id);
  if(!sale||!paymentDraft)return pmPreviousAddPaymentSale(id);
- if(paymentDraft.clientId&&paymentDraft.clientId!==sale.clientId)return pmSwitchPaymentClient(id);
+ const anchor=pmPurchaseAnchor();
+ if(paymentDraft.clientId&&(paymentDraft.clientId!==sale.clientId||anchor&&purchasePaymentKey(db,anchor)!==purchasePaymentKey(db,sale)))return pmSwitchPaymentClient(id);
+ paymentDraft.purchaseAnchorId=sale.id;
  const result=pmPreviousAddPaymentSale(id);
  if(paymentDraft?.clientId===sale.clientId){
   const input=document.getElementById('multi-payment-search');if(input)input.value='';

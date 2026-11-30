@@ -5,7 +5,7 @@ const pmBatchReceipts=[];
 function pmBatchCurrent(){
  const sale=Boolean(document.getElementById('multi-payment-form'));
  const owner=Boolean(document.getElementById('owner-abono-form'));
- return sale?{kind:'sale',clientId:paymentDraft?.clientId,residenceId:paymentDraft?.residenceId}:
+ return sale?{kind:'sale',clientId:paymentDraft?.clientId,residenceId:paymentDraft?.residenceId,purchaseKey:purchasePaymentKey(db,pmPurchaseAnchor())}:
   owner?{kind:'owner',clientId:ownerPaymentDraft?.clientId,residenceId:ownerPaymentDraft?.residenceId}:null;
 }
 function pmBatchRender(){
@@ -28,7 +28,7 @@ function pmBatchRender(){
   const toolbar=shell.querySelector('.pm-history-toolbar');
   if(toolbar)toolbar.after(panel);else shell.prepend(panel);
  }
- const records=pmBatchReceipts.filter(p=>p.kind===active.kind&&p.clientId===active.clientId&&p.residenceId===active.residenceId);
+ const records=pmBatchReceipts.filter(p=>p.kind===active.kind&&p.clientId===active.clientId&&p.residenceId===active.residenceId&&(p.kind!=='sale'||p.purchaseKey===active.purchaseKey));
  panel.replaceChildren();
  if(!records.length){panel.hidden=true;return;}
  panel.hidden=false;
@@ -51,7 +51,7 @@ function pmBatchRender(){
  }
 }
 function pmBatchRemember(kind,clientId,residenceId,id,reference,date,amount){
- pmBatchReceipts.unshift({kind,clientId,residenceId,id,reference,date,amount});
+ pmBatchReceipts.unshift({kind,clientId,residenceId,id,reference,date,amount,purchaseKey:kind==='sale'?purchasePaymentKey(db,pmPurchaseAnchor()):null});
  if(pmBatchReceipts.length>30)pmBatchReceipts.length=30;
 }
 const pmBatchPreviousShowModal=showModal;

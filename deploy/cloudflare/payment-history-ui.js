@@ -9,14 +9,14 @@ function pmHistoryMatches(p,q){
   (/^K?\d+$/i.test(q)&&String(p.reference||'').toUpperCase().replace(/^(K?)0+(?=\d)/,'$1')===q.toUpperCase().replace(/^(K?)0+(?=\d)/,'$1'));
 }
 // Consulta de créditos sin saldo: nunca crea un borrador de pago.
-function pmConsultationSales(clientId,rid){
- return (db.sales||[]).filter(s=>s.clientId===clientId&&getLot(s.lotId)?.residenceId===rid&&!s.voidedAt&&!s.deletedAt&&!s.cancelledAt&&!['voided','cancelled','annulled'].includes(s.status));
+function pmConsultationSales(clientId,rid,saleIds=null){
+ return (db.sales||[]).filter(s=>(!saleIds||saleIds.includes(s.id))&&s.clientId===clientId&&getLot(s.lotId)?.residenceId===rid&&!s.voidedAt&&!s.deletedAt&&!s.cancelledAt&&!['voided','cancelled','annulled'].includes(s.status));
 }
-function pmOpenClosedCredit(clientId,rid){
+function pmOpenClosedCredit(clientId,rid,saleIds=null){
  const client=getClient(clientId);if(!client)return toast('No se encontró el cliente.','error');
- const sales=pmConsultationSales(clientId,rid);
+ const sales=pmConsultationSales(clientId,rid,saleIds);
  const scope=contractCollectionsScope(db,rid),verified=scope.sales.filter(s=>s.clientId===clientId);
- const context={clientId,rid};
+ const context={clientId,rid,saleIds};
  const total=sales.reduce((n,s)=>n+Number(s.price||0),0),remaining=sales.reduce((n,s)=>n+balance(s),0);
  const lots=sales.map(s=>{const l=getLot(s.lotId);return 'Etapa '+(l?.stage||'—')+' · Bloque '+(l?.block||'—')+' · Solar '+(l?.sourceNumber||l?.id||'—');});
  const label=sales.length&&remaining<=.009?'Crédito liquidado · Solo consulta':'Consulta de historial · Sin crédito disponible para abonar';
@@ -26,7 +26,7 @@ function pmOpenClosedCredit(clientId,rid){
  else body.append(pmNode('p','','No se encontró una venta vinculada con saldo. Puedes consultar los recibos documentados.'));
  const actions=pmNode('div','pm-report-buttons');
  const history=pmNode('button','btn btn-primary','Historial de pagos');history.type='button';history.dataset.pmClosedHistory='true';history.onclick=()=>pmOpenPaymentHistory(false,context);
- const report=pmNode('button','btn btn-outline','Estado actual (PDF)');report.type='button';report.disabled=!verified.length;report.onclick=()=>pmDownloadCreditTotal(clientId,rid);
+ const report=pmNode('button','btn btn-outline','Estado actual (PDF)');report.type='button';report.disabled=!verified.length;report.onclick=()=>pmDownloadCreditTotal(clientId,rid,saleIds);
  const back=pmNode('button','btn btn-outline','← Buscar otro cliente');back.type='button';back.onclick=()=>openOwnerCustomerPicker();
  actions.append(history,report,back);body.append(actions);
  showModal('Abonos · Consulta de cliente','<div id="pm-closed-credit"></div>','<button type="button" class="btn btn-soft" data-action="close-modal">Cerrar</button>',true);
@@ -39,11 +39,11 @@ function pmHistoryRows(context=null){
  const ownerForm=document.getElementById('owner-abono-form');
  const statementId=ownerForm?.querySelector('[data-owner-statement]')?.dataset.ownerStatement;
  const statement=(db.ownershipStatements||[]).find(row=>row.id===statementId);
- const explicitSales=context?pmConsultationSales(context.clientId,context.rid):null;
+ const explicitSales=context?pmConsultationSales(context.clientId,context.rid,context.saleIds):null;
  const ownerContext=context?(explicitSales.length?null:{clientId:context.clientId,residenceId:context.rid}):ownerForm&&statement?{clientId:statement.clientId,residenceId:statement.residenceId}:
   pmActive==='owner'?ownerPaymentDraft:null;
  if((context&&explicitSales.length||!context&&pmActive==='sale')&&!ownerContext){
-  const sales=explicitSales||pmSales(),byId=new Map(sales.map(s=>[s.id,s]));
+  const sales=explicitSales||(typeof pmCurrentPurchaseSales==='function'?pmCurrentPurchaseSales():pmSales()),byId=new Map(sales.map(s=>[s.id,s]));
   const groups=new Map();
   for(const p of db.payments||[]){
    if(!byId.has(p.saleId)||p.voidedAt||p.deletedAt||p.cancelledAt||['voided','cancelled','annulled'].includes(p.status))continue;
@@ -366,7 +366,7 @@ function pmOpenPaymentHistory(fromReports=false,context=null){
  const render=()=>{
   list.replaceChildren();metrics.replaceChildren();pagination.replaceChildren();
   const all=pmHistoryRows(context),today=businessToday();schedule=[];let known=false;
-  if(context||pmActive==='sale'&&!document.getElementById('owner-abono-form'))try{const sales=(context?pmConsultationSales(context.clientId,context.rid):pmSales()).filter(s=>s.type==='credit');if(sales.length){const ledger=pmReconciled(sales);schedule=ledger.rows;known=!ledger.unmatched.length&&schedule.length>0;}}catch{}
+  if(context||pmActive==='sale'&&!document.getElementById('owner-abono-form'))try{const sales=(context?pmConsultationSales(context.clientId,context.rid,context.saleIds):pmSales()).filter(s=>s.type==='credit');if(sales.length){const ledger=pmReconciled(sales);schedule=ledger.rows;known=!ledger.unmatched.length&&schedule.length>0;}}catch{}
   const q=String(text.value||'').trim().toLowerCase();
   visible=all.filter(p=>(!from.value||p.date>=from.value)&&(!to.value||p.date<=to.value)&&pmHistoryMatches(p,q)&&(type.value==='Todos'||kind(p)===type.value)&&(status.value==='Todos'||state(p)===status.value));
   const confirmed=visible.filter(p=>p.action),sum=confirmed.reduce((n,p)=>n+(Number.isFinite(p.amountCents)?p.amountCents:0),0);
@@ -426,7 +426,7 @@ function pmOpenPaymentHistory(fromReports=false,context=null){
  for(const input of [from,to,type,status,pageSize])input.addEventListener('change',reset);text.addEventListener('input',reset);
  clear.onclick=()=>{from.value=to.value=text.value='';type.value=status.value='Todos';reset();};
  excel.onclick=()=>{try{downloadExcel('LOTIGEST_Historial_'+businessToday()+'.xlsx',['Fecha','Correlativo','Tipo','Monto (L)','Aplicación','Estado'],visible.map(p=>[p.date,p.reference,kind(p),p.amountCents===null?'Por verificar':p.amountCents/100,application(p),state(p)]),[],'Historial');}catch(e){toast(e.message,'error');}};
- pdf.onclick=()=>{if(context)return pmDownloadCreditTotal(context.clientId,context.rid);const clients=new Set(pmSales().map(s=>s.clientId));if(clients.size===1)pmDeliverAmortization(false,null,[...clients][0],false);else toast('Selecciona un cliente con contrato.','error');};pdf.title='Amortización completa con todas las cuotas, primas y recibos registrados';
+ pdf.onclick=()=>{if(context)return pmDownloadCreditTotal(context.clientId,context.rid,context.saleIds);const clients=new Set(pmSales().map(s=>s.clientId));if(clients.size===1)pmDeliverAmortization(false,null,[...clients][0],false);else toast('Selecciona un cliente con contrato.','error');};pdf.title='Amortización completa con todas las cuotas, primas y recibos registrados';
  print.onclick=()=>{const frame=document.createElement('iframe');frame.style.cssText='position:fixed;width:0;height:0;border:0';document.body.append(frame);const doc=frame.contentDocument;if(!doc){frame.remove();return;}doc.title='LOTIGEST · Historial de pagos';const style=doc.createElement('style');style.textContent='body{font:11pt Arial;color:#172d21}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:5px;text-align:left;vertical-align:top}th{background:#e2f2e8}tr{break-inside:avoid}';doc.head.append(style);const title=doc.createElement('h2');title.textContent='LOTIGEST · Historial de pagos';doc.body.append(title);const table=doc.createElement('table'),head=table.createTHead().insertRow();for(const label of ['Fecha','Correlativo','Tipo','Monto','Aplicación','Estado']){const th=doc.createElement('th');th.textContent=label;head.append(th);}const body=table.createTBody();for(const p of visible){const row=body.insertRow();for(const value of [p.date,p.reference,kind(p),cash(p),application(p),state(p)])row.insertCell().textContent=value;}doc.body.append(table);const win=frame.contentWindow;win.addEventListener('afterprint',()=>frame.remove(),{once:true});win.focus();win.print();};
  layer.append(shade,dialog);dialog.append(header,filters,metrics,count,list,pagination);
  layer.addEventListener('click',e=>{if(e.target===shade||e.target.closest('[data-pm-history-close]')){pmClosePaymentHistory();return;}});
@@ -688,7 +688,8 @@ async function pmDeliverAmortization(share,lotId=null,expectedClient=null,compac
   if(!cloudReady||cloudBlocked||cloudOffline||!cloudQueue||cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed)throw Error('Sincroniza los cambios con Cloudflare antes de emitir el reporte.');
   const clients=new Set(pmSales().map(s=>s.clientId));if(clients.size!==1)throw Error('Selecciona un solo cliente.');
   const clientId=[...clients][0];if(expectedClient!==null&&clientId!==expectedClient)throw Error('El cliente cambió. Vuelve a elegir el reporte.');
-  const report=pmAmortizationModel(db,clientId,residence().id,businessToday(),reconcileInstallments,installmentDueCents,(date,i)=>dateKey(addMonths(date,i)),lotId);
+  const scope=contractCollectionsScope(db,residence().id),allowed=new Set(pmCurrentPurchaseSales().map(s=>s.id));scope.sales=scope.sales.filter(s=>allowed.has(s.id));
+  const report=pmAmortizationModel(db,clientId,residence().id,businessToday(),reconcileInstallments,installmentDueCents,(date,i)=>dateKey(addMonths(date,i)),lotId,{scope});
   const slug=s=>String(s??'').replace(/[^a-zA-Z0-9_-]+/g,'_').slice(0,60);
   const lot=report.details[0].lot;
   const tag=report.individual?'Etapa_'+slug(lot.stage)+'_Bloque_'+slug(lot.block)+'_Solar_'+slug(lot.sourceNumber||lot.number||lot.id):'Consolidada';
@@ -731,9 +732,9 @@ function pmOpenReports(trigger=null){
  if(pmActive==='sale'){
   const clients=new Set(pmSales().map(s=>s.clientId));
   const client=clients.size===1?[...clients][0]:null;
-  const choices=client?pmAmortizationChoices(db,client,residence().id):[];
+  const allowedLots=new Set(pmCurrentPurchaseSales().map(s=>s.lotId));const choices=client?pmAmortizationChoices(db,client,residence().id).filter(x=>allowedLots.has(x.id)):[];
   const report=pmNode('section','pm-report-option');
-  report.append(pmNode('h3','','Amortización PDF'),pmNode('p','','Reporte individual por solar o consolidado de todos los terrenos.'));
+  report.append(pmNode('h3','','Amortización PDF'),pmNode('p','','Reporte individual por solar o consolidado de los solares de esta compra.'));
   const label=pmNode('label','','Seleccionar solares'),select=pmNode('select');select.setAttribute('aria-label','Solares del reporte');label.append(select);report.append(label);
   const all=pmNode('option','','Todos los solares ('+choices.length+') · Consolidado');all.value='';select.append(all);
   for(const choice of choices){const option=pmNode('option','',choice.label);option.value=choice.id;select.append(option);}
@@ -983,10 +984,10 @@ function pmCreditTotalPdf(m){
  let pdf='%PDF-1.4\n',offsets=[0];objects.forEach((o,i)=>{offsets.push(pdf.length);pdf+=(i+1)+' 0 obj\n'+o+'\nendobj\n';});const xref=pdf.length;pdf+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF';
  return new Blob([Uint8Array.from(pdf,x=>x.charCodeAt(0)&255)],{type:'application/pdf'});
 }
-function pmDownloadCreditTotal(clientId,rid){
+function pmDownloadCreditTotal(clientId,rid,saleIds=null){
  try{
   if(!cloudReady||cloudBlocked||cloudOffline||!cloudQueue||cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed)throw Error('Sincroniza los cambios antes de emitir el estado actual.');
-  const scope=contractCollectionsScope(db,rid),model=pmCreditTotalModel(db,clientId,rid,businessToday(),scope);
+  const scope=contractCollectionsScope(db,rid);if(saleIds)scope.sales=scope.sales.filter(s=>saleIds.includes(s.id));const model=pmCreditTotalModel(db,clientId,rid,businessToday(),scope);
   const tag=String(model.client).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'_').slice(0,60);
   download('LOTIGEST_Estado_actual_'+tag+'_'+model.asOf+'.pdf',pmCreditTotalPdf(model),'application/pdf');
   toast('Estado actual del crédito descargado.');
@@ -998,7 +999,7 @@ function pmCreditTotalButtons(sales){
  if(!actions){
   actions=pmNode('span','pm-credit-shortcuts');
   const history=pmNode('button','btn btn-outline pm-credit-shortcut');history.type='button';history.dataset.pdHistory='true';history.title='Ver historial de abonos';history.setAttribute('aria-label','Historial de pagos');history.innerHTML=pmIcon('fileCheck')+'<span>Historial</span>';history.onclick=()=>pmOpenPaymentHistory();
-  const report=pmNode('button','btn btn-outline pm-credit-shortcut');report.type='button';report.dataset.pmCreditTotal='true';report.title='Descargar estado actual del crédito total (PDF)';report.setAttribute('aria-label','Estado actual del crédito en PDF');report.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 16h8M8 12h5"/><path d="M8 19h8"/></svg><span>Estado actual</span>';report.onclick=()=>{const ids=new Set(pmSales().map(s=>s.clientId));if(ids.size!==1)return toast('Selecciona un cliente con contrato.','error');pmDownloadCreditTotal([...ids][0],residence().id);};
+  const report=pmNode('button','btn btn-outline pm-credit-shortcut');report.type='button';report.dataset.pmCreditTotal='true';report.title='Descargar estado actual del crédito total (PDF)';report.setAttribute('aria-label','Estado actual del crédito en PDF');report.innerHTML='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 16h8M8 12h5"/><path d="M8 19h8"/></svg><span>Estado actual</span>';report.onclick=()=>{const ids=new Set(pmSales().map(s=>s.clientId));if(ids.size!==1)return toast('Selecciona un cliente con contrato.','error');pmDownloadCreditTotal([...ids][0],residence().id,pmCurrentPurchaseSales().map(s=>s.id));};
   actions.append(history,report);heading.append(actions);
  }
  const valid=new Set(sales.map(s=>s.clientId)).size===1;actions.querySelectorAll('button').forEach(b=>b.disabled=!valid);

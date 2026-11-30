@@ -1,6 +1,23 @@
 import {contractOwnerPaymentRows} from './contract-owner-payments.mjs';
 const monthlyActive=p=>!p.voidedAt&&!p.deletedAt&&!p.cancelledAt&&!['voided','cancelled','annulled'].includes(p.status);
 const monthlyCents=v=>v!=null&&v!==''&&Number.isFinite(Number(v))?Math.round(Number(v)*100):null;
+// Una compra se agrupa por cliente, residencial y fecha contractual, no por fecha del recibo.
+export function purchasePaymentKey(state,sale){
+ if(!sale)return '';
+ const lot=(state.lots||[]).find(l=>l.id===sale.lotId);
+ const date=String(sale.date||'');
+ // No unir ventas de fecha desconocida por suposición.
+ return JSON.stringify([sale.clientId,lot?.residenceId||null,/^\d{4}-\d{2}-\d{2}$/.test(date)?date:'sin-fecha:'+sale.id]);
+}
+export function purchasePaymentSales(state,anchor){
+ const key=purchasePaymentKey(state,anchor);
+ return key?(state.sales||[]).filter(s=>monthlyActive(s)&&purchasePaymentKey(state,s)===key):[];
+}
+export function assertPurchasePaymentGroup(state,saleIds){
+ const ids=[...new Set(saleIds)],sales=ids.map(id=>(state.sales||[]).find(s=>s.id===id));
+ if(sales.some(s=>!s)||new Set(sales.map(s=>purchasePaymentKey(state,s))).size>1)throw Error('Los solares pertenecen a compras de fechas distintas. Registra un pago separado para cada compra.');
+}
+
 export function monthlyLotTerms(state,lotId){
  const sale=(state.sales||[]).find(s=>s.lotId===lotId&&s.type==='credit');
  const doc=(state.contractTexts||[]).find(d=>d.lotId===lotId&&['photo+ocr','manual'].includes(d.format)&&d.status!=='voided');
@@ -87,6 +104,8 @@ export function assertPrimaPayment(state,lotId,amountCents){
 export function validateNewMonthlyPayments(before,after,{partialActor=null}={}){
  if(!before)return; // Carga inicial/restauración: no invalidar recibos anteriores.
  const oldSales=new Map((before.payments||[]).map(p=>[p.id,p]));
+ const newReceiptGroups=new Map();for(const p of after.payments||[]){if(oldSales.has(p.id)||p.historicalImportId||!String(p.groupId||'').startsWith('RC-'))continue;if(!newReceiptGroups.has(p.groupId))newReceiptGroups.set(p.groupId,[]);newReceiptGroups.get(p.groupId).push(p.saleId);}
+ for(const ids of newReceiptGroups.values())assertPurchasePaymentGroup(after,ids);
  const working={...after,payments:[...(before.payments||[])],ownerPayments:[...(before.ownerPayments||[])]};
  // Los abonos por fechas se guardan con el más reciente al inicio. Validar
  // cronológicamente para que la prima anterior habilite el siguiente abono.
@@ -127,6 +146,7 @@ export function validateNewMonthlyPayments(before,after,{partialActor=null}={}){
 
 // Reparte un único recibo por el peso de las cuotas; todos los cálculos son en centavos.
 export function splitClientPayment(state,saleIds,totalCents,date=null,application='auto'){
+ assertPurchasePaymentGroup(state,saleIds);
  const ids=[...new Set(saleIds)];
  if(!ids.length||!Number.isSafeInteger(totalCents)||totalCents<=0)throw Error('Ingresa un total de abono válido.');
  const rows=ids.map(id=>{
@@ -162,6 +182,7 @@ export function splitClientPayment(state,saleIds,totalCents,date=null,applicatio
 
 /* Abonos por fechas: validar la cuota conjunta antes de dividir el recibo. */
 export function planMonthlyClientPayment(state,saleIds,totalCents,date=null){
+ assertPurchasePaymentGroup(state,saleIds);
  const ids=[...new Set(saleIds)],rows=[];
  if(!ids.length||!Number.isSafeInteger(totalCents)||totalCents<=0)throw Error('Ingresa un monto válido.');
  for(const id of ids){

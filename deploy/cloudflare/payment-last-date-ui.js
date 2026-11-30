@@ -1,6 +1,6 @@
 // LOTIGEST · último pago recibido por cliente y solar; componente informativo.
 // No incluye primas pactadas, cuotas futuras, recibos anulados ni historial importado sin confirmar.
-function pmLatestClientPayments(clientId,residenceId){
+function pmLatestClientPayments(clientId,residenceId,saleIds=null){
  const rows=[],salesById=new Map(),groups=new Map();
  const reference=p=>String(p.receiptReference||p.receiptRef||p.originalReceiptRef||p.receiptReferenceNormalized||'').trim();
  const inactive=p=>p.voidedAt||p.deletedAt||p.cancelledAt||['voided','cancelled','annulled'].includes(p.status);
@@ -12,7 +12,7 @@ function pmLatestClientPayments(clientId,residenceId){
  const lotText=lot=>lot?'Etapa '+(lot.stage||'—')+' · Bloque '+(lot.block||'—')+' · Solar '+(lot.sourceNumber||lot.number||lot.id):'';
  for(const s of db.sales||[]){
   const lot=getLot(s.lotId);
-  if(s.clientId===clientId&&lot?.residenceId===residenceId&&!inactive(s))
+  if((!saleIds||saleIds.includes(s.id))&&s.clientId===clientId&&lot?.residenceId===residenceId&&!inactive(s))
    salesById.set(s.id,lot);
  }
  for(const p of db.payments||[]){
@@ -28,7 +28,7 @@ function pmLatestClientPayments(clientId,residenceId){
   if(!row.labels.includes(label))row.labels.push(label);
   row.parts.set(label,(row.parts.get(label)||0)+cents);
  }
- for(const p of db.ownerPayments||[]){
+ for(const p of saleIds?[]:(db.ownerPayments||[])){
   const date=validDate(p.date);
   if(p.clientId!==clientId||p.residenceId!==residenceId||!date||
      inactive(p)||!Number.isSafeInteger(Number(p.amountCents))||Number(p.amountCents)<=0)continue;
@@ -66,11 +66,11 @@ function pmLastPaymentDetails(item){
  info.append(pmNode('strong','pm-last-payment-amount',pmLastPaymentMoney(item.amountCents)),pmNode('span','pm-last-payment-reference','Correlativo: '+(item.reference||'Sin registrar')));
  return info;
 }
-function pmUpdateLastPayment(clientId,residenceId){
+function pmUpdateLastPayment(clientId,residenceId,saleIds=null){
  const root=document.getElementById('pm-last-payment');
  if(!root)return;
  root.replaceChildren();
- const {latest,highest,bySolar}=pmLatestClientPayments(clientId,residenceId);
+ const {latest,highest,bySolar}=pmLatestClientPayments(clientId,residenceId,saleIds);
  const heading=pmNode('div','pm-last-payment-main');
  heading.append(pmNode('small','','Fecha del último pago registrado'),
   pmNode('strong','',latest?pmReadableDate(latest.date):clientId?'Sin pagos registrados':'Selecciona un cliente'));

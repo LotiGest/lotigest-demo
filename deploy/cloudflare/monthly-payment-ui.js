@@ -27,6 +27,7 @@ planMultiPayment=function(draft,data){
  const positive=entries.filter(([id,v])=>String(v??'').trim()!==''&&Number(v)!==0);
  const effective=entries.length>1?{...draft,amounts:Object.fromEntries(positive)}:draft;
  const rows=monthlyBasePlanPayment(effective,data);
+ assertPurchasePaymentGroup(db,rows.map(r=>r.saleId));
  for(const r of rows){
   const lotId=getSale(r.saleId).lotId,cents=Math.round(r.amount*100);
   Object.assign(r,classifyAutomaticPayment(db,lotId,cents,application));

@@ -192,7 +192,7 @@ function mdApplyFirstInstallmentChanges(state,changes,actor,at=new Date().toISOS
   const sale=getSale(saleId),lot=getLot(sale?.lotId),client=getClient(sale?.clientId);
   if(!sale||!lot||!client||sale.type!=='credit'||balance(sale)<.01)return toast('Selecciona un solar con crédito y saldo pendiente.','error');
   if(cloudBlocked||cloudBusy||cloudQueue?.pending||cloudQueue?.latest!==cloudQueue?.confirmed)return toast('Hay cambios pendientes. Pulsa el indicador de nube y Sincronizar ahora; no borres tu copia local.','error');
-  const clientSales=db.sales.filter(x=>x.clientId===client.id&&x.type==='credit'&&getLot(x.lotId)?.residenceId===lot.residenceId&&balance(x)>.009);
+  const clientSales=purchasePaymentSales(db,sale).filter(x=>x.type==='credit'&&balance(x)>.009);
   mdState={kind:'sale',alignFirstDue:true,saleId:sale.id,saleIds:clientSales.map(x=>x.id),clientId:client.id,residenceId:lot.residenceId,clientName:client.name,lotLabel:clientSales.map(x=>{const l=getLot(x.lotId);return 'Etapa '+(l.stage||'—')+' · Bloque '+l.block+' · Solar '+(l.sourceNumber||l.id);}).join(' / ')+' · Abono total repartido según las cuotas',snapshot:JSON.stringify(db),rows:[],docs:[]};
   mdState.rows.push(mdCreateEntry());
   mdState.rows[0].expanded=true;
@@ -207,7 +207,7 @@ function mdApplyFirstInstallmentChanges(state,changes,actor,at=new Date().toISOS
   const docs=(db.ownershipStatements||[]).filter(x=>x.clientId===clientId&&x.residenceId===rid&&!(x.contractIds||[]).some(id=>(db.historicalContracts||[]).find(c=>c.id===id)?.saleId));
   if(!docs.length){
    const sale=db.sales.find(x=>x.clientId===clientId&&getLot(x.lotId)?.residenceId===rid&&balance(x)>.009);
-   if(sale)return mdStartSale(sale.id);
+   if(sale){const groups=new Set(db.sales.filter(x=>x.clientId===clientId&&getLot(x.lotId)?.residenceId===rid&&balance(x)>.009).map(x=>purchasePaymentKey(db,x)));if(groups.size>1){closeModal();return mdOpenManyWithShortcut(true);}return mdStartSale(sale.id);}
    return toast('No existen fichas de solares con saldo para registrar varios abonos.','error');
   }
   if(cloudBlocked||cloudBusy||cloudQueue?.pending||cloudQueue?.latest!==cloudQueue?.confirmed)return toast('Hay cambios pendientes. Pulsa el indicador de nube y Sincronizar ahora; no borres tu copia local.','error');
@@ -768,7 +768,7 @@ function mdApplyFirstInstallmentChanges(state,changes,actor,at=new Date().toISOS
   const pool=activeResidence&&typeof contractCollectionsScope==='function'?contractCollectionsScope(db,activeResidence).sales:db.sales||[];
   const sales=pool.filter(s=>s.type==='credit'&&balance(s)>.009&&(!activeResidence||getLot(s.lotId)?.residenceId===activeResidence));
   if(!sales.length)return toast('No hay contratos con saldo disponibles para registrar abonos.','error');
-  showModal('Elegir cliente para varios abonos','<p>Elige al cliente e ingresa el total de cada abono. Se repartirá según la cuota de sus solares.</p><label>Cliente<input id="md-shortcut-search" placeholder="Nombre, bloque o solar" autocomplete="off"></label><div id="md-shortcut-results" style="max-height:50dvh;overflow-y:auto"></div>','<button type="button" class="btn btn-soft" data-action="close-modal">Cancelar</button>',true);
+  showModal('Elegir cliente para varios abonos','<p>Elige al cliente y la fecha de compra. Cada abono se repartirá únicamente entre los solares de esa compra.</p><label>Cliente<input id="md-shortcut-search" placeholder="Nombre, bloque o solar" autocomplete="off"></label><div id="md-shortcut-results" style="max-height:50dvh;overflow-y:auto"></div>','<button type="button" class="btn btn-soft" data-action="close-modal">Cancelar</button>',true);
   function matches(query){
    const normalized=String(query||'').trim().toLocaleLowerCase('es');
    const seen=new Set();
@@ -776,14 +776,14 @@ function mdApplyFirstInstallmentChanges(state,changes,actor,at=new Date().toISOS
     const lot=getLot(s.lotId),client=getClient(s.clientId);
     return (client?.name||'').toLocaleLowerCase('es').includes(normalized)||
       (String(lot?.block||'')+' '+String(lot?.sourceNumber||lot?.id||'')).toLocaleLowerCase('es').includes(normalized);
-   }).filter(s=>{const key=s.clientId+'|'+getLot(s.lotId)?.residenceId;if(seen.has(key))return false;seen.add(key);return true;}).slice(0,60);
+   }).filter(s=>{const key=purchasePaymentKey(db,s);if(seen.has(key))return false;seen.add(key);return true;}).slice(0,60);
   }
   const results=document.getElementById('md-shortcut-results');
   const repaint=query=>{
    if(!results)return;
    results.innerHTML=matches(query).map(s=>{
     const lot=getLot(s.lotId),client=getClient(s.clientId);
-    return '<button type="button" class="btn btn-outline" data-md-shortcut-sale="'+mdSafe(s.id)+'" style="display:block;width:100%;text-align:left;margin:5px 0;white-space:normal">'+mdSafe(client?.name||'Cliente')+(!activeResidence?' · '+mdSafe(db.residences.find(r=>r.id===lot?.residenceId)?.name||'Residencial'):'')+'</button>';
+    return '<button type="button" class="btn btn-outline" data-md-shortcut-sale="'+mdSafe(s.id)+'" style="display:block;width:100%;text-align:left;margin:5px 0;white-space:normal">' +mdSafe(client?.name||'Cliente')+' · Compra '+mdSafe(s.date)+' · '+mdSafe(pmPurchaseLabel(purchasePaymentSales(db,s)))+(!activeResidence?' · '+mdSafe(db.residences.find(r=>r.id===lot?.residenceId)?.name||'Residencial'):'')+'</button>';
    }).join('')||'<p>No se encontraron solares con saldo.</p>';
   };
   repaint('');
