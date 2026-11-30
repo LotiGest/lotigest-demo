@@ -1,4 +1,4 @@
 {
-  "version": "1.0.91",
-  "notes": "Abonos varios: conciliación del total antes de guardar, importe real del recibo excedente, saldo previo, diferencia exacta y selección automática del recibo conflictivo sin alterar datos."
+  "version": "1.0.92",
+  "notes": "Editar contrato: permite seleccionar solares disponibles con ficha preliminar sin movimientos del mismo cliente, conserva historial y protege contratos, reservas y pagos ajenos."
 }

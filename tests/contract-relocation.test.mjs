@@ -59,3 +59,17 @@ test('un pago ajeno o una ficha desalineada bloquea todo el traslado antes de mo
   const before=JSON.stringify(s);assert.throws(()=>move(s,s.contractTexts[0].id,'NEW','ADMIN','Corrección','2026-11-29'));assert.equal(JSON.stringify(s),before);
  }
 });
+
+test('ficha preliminar del mismo cliente sin cobros permite corregir solar disponible, sin eliminar la ficha',()=>{
+ const s=fixture();s.lots[1].historicalContractIds=['HC'];s.historicalContracts=[{id:'HC',clientId:'C',residenceId:'R',status:'needs-terms',paymentIds:[],references:[{lotId:'B'}]}];
+ const old=JSON.stringify(s.historicalContracts),payments=JSON.stringify(s.payments);
+ move(s,'D','B','ADMIN','Corrección de solar','2026-11-29');
+ assert.equal(s.sales[0].lotId,'B');assert.equal(JSON.stringify(s.historicalContracts),old);assert.equal(JSON.stringify(s.payments),payments);
+ assert.deepEqual(s.lots[1].historicalContractIds,['HC']);
+});
+test('ficha histórica ajena o con cobros continúa protegida',()=>{
+ for(const alter of [s=>s.historicalContracts[0].clientId='OTHER',s=>s.historicalContracts[0].paymentIds=['HP'],s=>s.historicalPayments=[{id:'HP',contractId:'HC'}],s=>s.historicalContracts[0].saleId='OTHER',s=>s.lots[1].status='sold']){
+  const s=fixture();s.historicalContracts=[{id:'HC',clientId:'C',residenceId:'R',status:'needs-terms',paymentIds:[],references:[{lotId:'B'}]}];alter(s);
+  const before=JSON.stringify(s);assert.throws(()=>move(s,'D','B','ADMIN','Corrección','2026-11-29'));assert.equal(JSON.stringify(s),before);
+ }
+});

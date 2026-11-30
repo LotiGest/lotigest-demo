@@ -1274,7 +1274,15 @@ function contractRelocationCandidates(state,doc){
  for(const key of ['historicalContracts','historicalPayments','ownershipStatements','ownerPayments','payments','cashEntries','receipts']){
   for(const p of state[key]||[]){
    const ids=[p.lotId,...(p.lotIds||[]),...(p.references||[]).map(r=>r.lotId),...(p.allocations||[]).flatMap(a=>[a.lotId,...(a.references||[]).map(r=>r.lotId)])].filter(Boolean);
-   for(const id of ids)protectedLots.add(id);
+   // Una ficha preliminar sin movimientos del propio cliente no impide
+   // corregir su contrato hacia el solar que ya identifica esa ficha.
+   const sameClientEmptyHistory=key==='historicalContracts'&&p.clientId===doc.clientId&&
+    p.residenceId===doc.residenceId&&p.status==='needs-terms'&&!p.saleId&&!p.contractId&&
+    Array.isArray(p.paymentIds)&&p.paymentIds.length===0&&new Set(ids).size===1&&
+    !(state.historicalPayments||[]).some(h=>h.contractId===p.id||h.historicalContractId===p.id)&&
+    !(state.sales||[]).some(s=>s.historicalContractId===p.id)&&
+    (state.lots||[]).some(l=>l.id===ids[0]&&l.status==='available'&&(!l.ownerClientId||l.ownerClientId===doc.clientId)&&(!l.clientId||l.clientId===doc.clientId));
+   if(!sameClientEmptyHistory)for(const id of ids)protectedLots.add(id);
    if(p.clientId&&!p.saleId&&!ids.length&&(!p.residenceId||p.residenceId===doc.residenceId))ambiguous.add(p.clientId);
   }
  }
