@@ -36,3 +36,17 @@ test('la comparación de los pagos nuevos rechaza duplicados de otras sesiones s
  const oldFromAnotherResidence=base();oldFromAnotherResidence.ownerPayments=[{id:'OP-OLD',receiptReference:'6159',residenceId:'OTRA'}];
  assert.throws(()=>validateNewReceiptCorrelativos(oldFromAnotherResidence,next),/correlativo/);
 });
+
+test('K es una excepción distinta del número normal y conserva unicidad entre mayúsculas y ceros',()=>{
+ assert.equal(requireReceiptCorrelativo('K3501'),'K3501');
+ assert.equal(requireReceiptCorrelativo('k0003501'),'K3501');
+ assert.equal(requireReceiptCorrelativo('0003501'),'3501');
+ for(const value of ['A3501','3501K','KK3501','K','K-3501','K 3501'])assert.throws(()=>requireReceiptCorrelativo(value));
+ const before={payments:[{id:'P',receiptReference:'3501'}],ownerPayments:[],historicalPayments:[]};
+ const p={id:'Q',groupId:'RC-K',receiptReference:'K3501',receiptReferenceNormalized:'K3501'};
+ const next={...before,payments:[...before.payments,p]};
+ assert.equal(findReceiptCorrelativo(before,'K3501'),null);
+ validateNewReceiptCorrelativos(before,next);
+ assert.equal(findReceiptCorrelativo(next,'k0003501').id,'Q');
+ assert.throws(()=>validateNewReceiptCorrelativos(next,{...next,payments:[...next.payments,{...p,id:'R',groupId:'RC-other',receiptReference:'k0003501'}]}),/ya está registrado/);
+});

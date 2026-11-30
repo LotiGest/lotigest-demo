@@ -10,12 +10,13 @@ export function ownerAllocationReferences(state,statement,index){const refs=inde
 // pero los duplicados se comparan sin ceros iniciales, sin convertir a Number.
 export function normalizeReceiptCorrelativo(raw){
  const value=String(raw??'').trim();
- return /^\d+$/.test(value)?value.replace(/^0+(?=\d)/,''):null;
+ const m=/^(K?)(\d+)$/i.exec(value);
+ return m&&value.length<=80?m[1].toUpperCase()+m[2].replace(/^0+(?=\d)/,''):null;
 }
 export function requireReceiptCorrelativo(raw){
  const value=String(raw??'').trim();
  if(!value)throw Error('Debes ingresar el correlativo del pago.');
- if(value.length>80||!/^[0-9]+$/.test(value))throw Error('El correlativo de pago debe contener solamente números (hasta 80 dígitos).');
+ if(value.length>80||!/^K?[0-9]+$/i.test(value))throw Error('El correlativo debe contener solamente números o K seguida de números (hasta 80 caracteres).');
  return normalizeReceiptCorrelativo(value);
 }
 export function findReceiptCorrelativo(state,raw){

@@ -236,7 +236,7 @@ function contractIntakeManualFields(){
   field('Fecha real del pago','primaDate','date')+
   '<label class="field-group"><span>Método</span><select name="primaMethod">'+
   ['Efectivo','Transferencia','Tarjeta'].map(m=>'<option '+((v.primaMethod||'Efectivo')===m?'selected':'')+'>'+m+'</option>').join('')+
-  '</select></label>'+'<label class="field-group"><span>Correlativo del recibo</span><input name="primaRef" inputmode="numeric" maxlength="80" autocomplete="off" placeholder="Ej. 00006159" value="'+val(v.primaRef||'')+'"><small>Escribe el correlativo del dinero recibido; se conservan los ceros iniciales.</small></label>'+'</div></details>';
+  '</select></label>'+'<label class="field-group"><span>Correlativo del recibo</span><input name="primaRef" inputmode="text" autocapitalize="characters" pattern="[Kk]?[0-9]+" maxlength="80" autocomplete="off" placeholder="Ej. 00006159" value="'+val(v.primaRef||'')+'"><small>Escribe el correlativo del dinero recibido; se conservan los ceros iniciales.</small></label>'+'</div></details>';
  return '<form id="contract-intake-form" class="lg-contract-form"><p class="lg-contract-lead">Encuentra al cliente, asígnale su solar y revisa el precio. Solo cambia los datos necesarios.</p>'+
   '<section class="lg-contract-step" aria-labelledby="lg-contract-step-client"><h3 id="lg-contract-step-client" class="lg-contract-step-heading"><span>1</span> Buscar cliente</h3>'+
   '<div class="lg-contract-client-layout"><div class="lg-contract-client-search field-group"><label for="contract-intake-client-search">Identidad o nombre del cliente</label>'+
@@ -543,7 +543,7 @@ function contractIntakeFields(){
   '<label><input type="checkbox" name="primaPaid" value="on" '+(c.primaPaid==='on'?'checked':'')+'> Ya recibí la prima pactada y deseo guardar este cobro</label></div>'+
   '<label class="field-group"><span>Fecha real del pago de prima</span><input type="date" name="primaDate" value="'+esc(c.primaDate||'')+'"></label>'+
   '<label class="field-group"><span>Método de pago</span><select name="primaMethod">'+['Efectivo','Transferencia','Tarjeta'].map(m=>'<option value="'+m+'" '+((c.primaMethod||'Efectivo')===m?'selected':'')+'>'+m+'</option>').join('')+'</select></label>'+
-  '<label class="field-group full"><span>Correlativo del recibo</span><input name="primaRef" inputmode="numeric" placeholder="Ej. 00006159" maxlength="80" value="'+esc(c.primaRef||'')+'"></label>':'';
+  '<label class="field-group full"><span>Correlativo del recibo</span><input name="primaRef" inputmode="text" autocapitalize="characters" pattern="[Kk]?[0-9]+" placeholder="Ej. 00006159" maxlength="80" value="'+esc(c.primaRef||'')+'"></label>':'';
  const areaWarnings=matched.length===1&&Number(matched[0].area)>0&&Number(c.areaM2)>0&&Math.abs(Number(matched[0].area)-Number(c.areaM2))>.02?
  '<p style="color:#965a18"><strong>Medidas distintas:</strong> inventario '+esc(matched[0].area)+' m², documento '+esc(c.areaM2)+' m². Se conservará la medida original; revisa la discrepancia.</p>':'';
  const warning=(!stageChosen?'':matched.length>1?
@@ -790,7 +790,7 @@ async function contractIntakeSave(form){
   if(!['Efectivo','Transferencia','Tarjeta'].includes(data.primaMethod))throw Error('Selecciona un método de pago.');
   if(!(Number(data.down)>0))throw Error('La prima pactada debe ser mayor que cero para registrar el cobro.');
   contractIntakeValidatePrimaReceived(data.primaReceivedTotal,data.down);
-  if(!/^\d{1,80}$/.test(String(data.primaRef||'').trim()))throw Error('Ingresa el correlativo numérico del recibo de prima (hasta 80 dígitos).');
+  if(String(data.primaRef||'').trim().length>80||!/^K?\d+$/i.test(String(data.primaRef||'').trim()))throw Error('Ingresa el correlativo del recibo de prima: números o K seguida de números (hasta 80 caracteres).');
 
  }
  if(original.mode!=='manual'&&!original.file)throw Error('Debes subir primero la foto del documento original.');
@@ -817,9 +817,9 @@ async function contractIntakeSave(form){
   const groupId=planned.length>1?'CG-'+crypto.randomUUID():null;
   let receiptGroup=received&&planned.length>1?'PG-'+crypto.randomUUID():null;
   const receiptRaw=String(data.primaRef||'').trim();
-  if(received&&/^\d+$/.test(receiptRaw)){
-   const normalize=value=>String(value??'').trim().replace(/^0+(?=\d)/,'');
-   const code=normalize(receiptRaw),matches=p=>[p.receiptReference,p.receiptRef,p.originalReceiptRef,p.receiptReferenceNormalized].some(value=>/^\d+$/.test(String(value??'').trim())&&normalize(value)===code);
+  if(received&&/^K?\d+$/i.test(receiptRaw)){
+   const normalize=value=>String(value??'').trim().toUpperCase().replace(/^(K?)0+(?=\d)/,'$1');
+   const code=normalize(receiptRaw),matches=p=>[p.receiptReference,p.receiptRef,p.originalReceiptRef,p.receiptReferenceNormalized].some(value=>/^K?\d+$/i.test(String(value??'').trim())&&normalize(value)===code);
    const existing=next.payments.filter(matches);
    if((next.ownerPayments||[]).some(matches))throw Error('El correlativo ya pertenece a otro pago; revisa su distribución.');
    if((next.historicalPayments||[]).some(p=>matches(p)||matches({receiptReference:p.sourceRaw?.receiptRef||p.sourceRaw?.folio})))throw Error('El correlativo ya está registrado en el historial de pagos.');
@@ -867,7 +867,7 @@ async function contractIntakeSave(form){
     if(received){
     const payment={id:'P-'+crypto.randomUUID(),saleId:sale.id,date:data.primaDate,amount:fields.down,
      concept:'Prima',method:data.primaMethod,recordedAt:now,
-     ...(data.primaRef?{receiptReference:String(data.primaRef).trim(),...(/^\d+$/.test(String(data.primaRef).trim())?{receiptReferenceNormalized:String(data.primaRef).trim().replace(/^0+(?=\d)/,'')}:{} )}:{}),
+     ...(data.primaRef?{receiptReference:String(data.primaRef).trim(),...(/^K?\d+$/i.test(String(data.primaRef).trim())?{receiptReferenceNormalized:String(data.primaRef).trim().toUpperCase().replace(/^(K?)0+(?=\d)/,'$1')}:{} )}:{}),
      ...(receiptGroup?{groupId:receiptGroup}:{})};
     next.payments.unshift(payment);
     }

@@ -57,7 +57,7 @@ function receiptMethodField(){
  return `<label>Método de pago<select name="method" required><option value="Efectivo" selected>Efectivo</option><option value="Transferencia">Transferencia</option><option value="Tarjeta">Tarjeta</option></select></label>`;
 }
 function receiptReferenceField(){
- return `<label class="pm-correlativo-field pm-span-2"><span class="pm-correlativo-label">Correlativo de pago *</span><span class="pm-correlativo-control"><span class="pm-correlativo-hash" aria-hidden="true">#</span><input name="receiptRef" inputmode="numeric" pattern="[0-9]+" maxlength="80" autocomplete="off" placeholder="Ej. 00006159" required aria-describedby="pm-correlativo-help"><span class="pm-correlativo-check" aria-hidden="true">✓</span></span><small id="pm-correlativo-help" class="pm-correlativo-help">Correlativo único del recibo de caja. Los ceros a la izquierda no se toman en cuenta.</small><small data-correlativo-message class="pm-correlativo-message" role="alert" aria-live="polite"></small></label>`;
+ return `<label class="pm-correlativo-field pm-span-2"><span class="pm-correlativo-label">Correlativo de pago *</span><span class="pm-correlativo-control"><span class="pm-correlativo-hash" aria-hidden="true">#</span><input name="receiptRef" inputmode="text" autocapitalize="characters" pattern="[Kk]?[0-9]+" maxlength="80" autocomplete="off" placeholder="Ej. 00006159" required aria-describedby="pm-correlativo-help"><span class="pm-correlativo-check" aria-hidden="true">✓</span></span><small id="pm-correlativo-help" class="pm-correlativo-help">Correlativo único del recibo de caja. Los ceros iniciales no se toman en cuenta. Si otro recibo real tiene el mismo número, puedes identificarlo con K (ej. K3501).</small><small data-correlativo-message class="pm-correlativo-message" role="alert" aria-live="polite"></small></label>`;
 }
 const legacyBaseNewPayment=baseNewPayment;
 baseNewPayment=function(saleId,useOcr=false){
@@ -93,7 +93,7 @@ function receiptCorrelativoFeedback(input){
  const api=window.lotigestOwnerPayments;
  let error='',normalized=api?.normalizeReceiptCorrelativo(raw);
  if(!raw)error='Debes ingresar el correlativo del pago.';
- else if(raw.length>80||normalized===null)error='El correlativo debe contener solamente números.';
+ else if(raw.length>80||normalized===null)error='Usa números o K seguida de números, por ejemplo K3501.';
  else if(typeof db!=='undefined'&&api?.findReceiptCorrelativo(db,raw))
   error=api.receiptCorrelativoMessage(db,raw);
  if(input.setCustomValidity)input.setCustomValidity(error);

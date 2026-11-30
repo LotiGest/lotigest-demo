@@ -39,3 +39,9 @@ test('importa centavos de Excel sin perder precisión y conserva los correlativo
  assert.equal(rows[0].receiptRef,'00001152');assert.equal(rows[0].date,'2023-12-28');
  for(const value of ['8653.031','8653.035','1.001','12,34,56','0','-1','NaN','Infinity','1e-10'])assert.throws(()=>parse(sheet([['2023-12-28',value,'00001152']]),context()),/monto inválido/);
 });
+
+test('Excel acepta K3501 como texto, distinto de 3501 y rechaza k0003501 duplicado',()=>{
+ const rows=parse(sheet([['2024-01-01',1000,'3501'],['2024-01-02',1000,'K3501']]),context());
+ assert.deepEqual(rows.map(x=>x.receiptRef),['3501','K3501']);
+ assert.throws(()=>parse(sheet([['2024-01-01',1000,'K3501'],['2024-01-02',1000,'k0003501']]),context()),/repetido/);
+});

@@ -6,7 +6,7 @@ function pmHistoryReference(p){
 }
 function pmHistoryMatches(p,q){
  return !q||[p.id,p.reference,p.concept,p.kind,...(p.parts||[]),...(p.lots||[])].join(' ').toLowerCase().includes(q)||
-  (/^\d+$/.test(q)&&String(p.reference||'').replace(/^0+(?=\d)/,'')===q.replace(/^0+(?=\d)/,''));
+  (/^K?\d+$/i.test(q)&&String(p.reference||'').toUpperCase().replace(/^(K?)0+(?=\d)/,'$1')===q.toUpperCase().replace(/^(K?)0+(?=\d)/,'$1'));
 }
 // Consulta de créditos sin saldo: nunca crea un borrador de pago.
 function pmConsultationSales(clientId,rid){
@@ -241,7 +241,7 @@ function pmHistoryEditForm(row,item,refresh){
  };
  form.append(pmNode('strong','','Editar recibo completo'),pmNode('p','','Conserva los solares y el mismo recibo. Confirma los montos de cada solar, el motivo y el PIN vigente de Contratos en este equipo o en tu celular con la misma cuenta.'));
  const date=field('Fecha de pago',selected.date,'date');date.max=businessToday();
- const reference=field('Correlativo',pmHistoryReference(selected));reference.inputMode='numeric';reference.maxLength=80;reference.style.color='#b42332';
+ const reference=field('Correlativo',pmHistoryReference(selected));reference.inputMode='text';reference.autocapitalize='characters';reference.maxLength=80;reference.style.color='#b42332';
  const method=field('Método de pago',selected.method);method.maxLength=80;
  const typeLabel=pmNode('label','','Tipo de pago'),paymentType=pmNode('select');
  for(const [value,label] of [['keep','Conservar tipo actual'],['prima','Prima atrasada (no es cuota)'],['abono','Abono mensual']]){

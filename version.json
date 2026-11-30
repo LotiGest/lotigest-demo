@@ -1,4 +1,4 @@
 {
-  "version": "1.0.87",
-  "notes": "Consulta de Abonos para clientes sin saldo: historial, recibos y estado actual PDF sin habilitar cobros adicionales."
+  "version": "1.0.88",
+  "notes": "Permite K antes de un correlativo de pago, con unicidad separada de la serie numérica, compatible con abonos, primas, Excel, historial y sincronización."
 }
