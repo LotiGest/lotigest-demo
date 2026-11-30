@@ -85,8 +85,29 @@ export function assertPartialPaymentConfirmation(details,confirmation,date,actor
   throw Error('Confirma expresamente el abono inferior a la cuota contractual antes de guardarlo. El monto, contrato y usuario deben coincidir.');
 }
 // La clasificación se decide por solar, antes de validar la mensualidad.
+export function assertFullSettlement(state,lotId,amountCents){
+ const sale=(state.sales||[]).find(s=>s.lotId===lotId&&s.type==='credit'&&monthlyActive(s));
+ const info=monthlyPaymentInfo(state,[lotId]);
+ if(!sale||!info.known||!Number.isSafeInteger(info.remainingCents)||!Number.isSafeInteger(info.primaRemainingCents)||!Number.isSafeInteger(amountCents)||amountCents<=0||amountCents!==info.remainingCents)throw Error('La liquidación debe coincidir exactamente con el saldo pendiente del solar.');
+ return info;
+}
+export function fullSettlementRows(state,saleIds){
+ assertPurchasePaymentGroup(state,saleIds);
+ const rows=[];
+ for(const id of [...new Set(saleIds)]){
+  const s=(state.sales||[]).find(x=>x.id===id);
+  if(!s||s.type!=='credit'||!monthlyActive(s))throw Error('Selecciona un crédito vigente.');
+  const info=monthlyPaymentInfo(state,[s.lotId]);
+  if(!info.known||!Number.isSafeInteger(info.remainingCents)||!Number.isSafeInteger(info.primaRemainingCents))throw Error('Verifica la prima y saldo de cada solar antes de liquidar.');
+  if(info.remainingCents>0)rows.push({saleId:id,amount:info.remainingCents/100,cents:info.remainingCents,paymentApplication:'settlement',concept:'Liquidación total'});
+ }
+ if(!rows.length)throw Error('El crédito ya está liquidado.');
+ return rows;
+}
+
 export function classifyAutomaticPayment(state,lotId,amountCents,application='auto'){
  const info=monthlyPaymentInfo(state,[lotId]);
+ if(application==='settlement'){assertFullSettlement(state,lotId,amountCents);return {paymentApplication:'settlement',concept:'Liquidación total'};}
  if(application==='prima'||(application==='auto'&&info.primaRemainingCents>0)){
   assertPrimaPayment(state,lotId,amountCents);
   return {paymentApplication:'prima',concept:'Prima'};
@@ -119,7 +140,7 @@ export function validateNewMonthlyPayments(before,after,{partialActor=null}={}){
   const importedContract=posted&&(after.historicalContracts||[]).find(c=>c.id===posted.contractId&&c.saleId===p.saleId);
   if(recorded&&posted&&importedContract){working.payments=working.payments.filter(x=>x.id!==p.id).concat(p);continue;}
   const sale=(after.sales||[]).find(s=>s.id===p.saleId);
-  if(sale){const test={...working,payments:working.payments.filter(x=>x.id!==p.id)};const prima=p.paymentApplication==='prima'||/^PRIMA\b/i.test(p.concept||'');if(!prior&&sale.type==='credit'&&(p.paymentApplication==='prima'||(partialActor!==null&&prima)))assertPrimaPayment(test,sale.lotId,monthlyCents(p.amount));else assertMonthlyPayment(test,[sale.lotId],monthlyCents(p.amount),{prima});if(!prior&&partialActor!==null)assertPartialPaymentConfirmation(partialPaymentDetails(test,[sale.lotId],monthlyCents(p.amount),{prima}),p.partialPaymentConfirmation,p.date,partialActor);}
+  if(sale){const test={...working,payments:working.payments.filter(x=>x.id!==p.id)};const prima=p.paymentApplication==='prima'||/^PRIMA\b/i.test(p.concept||'');if(p.paymentApplication==='settlement'){assertFullSettlement(test,sale.lotId,monthlyCents(p.amount));}else if(!prior&&sale.type==='credit'&&(p.paymentApplication==='prima'||(partialActor!==null&&prima)))assertPrimaPayment(test,sale.lotId,monthlyCents(p.amount));else assertMonthlyPayment(test,[sale.lotId],monthlyCents(p.amount),{prima});if(!prior&&partialActor!==null&&p.paymentApplication!=='settlement')assertPartialPaymentConfirmation(partialPaymentDetails(test,[sale.lotId],monthlyCents(p.amount),{prima}),p.partialPaymentConfirmation,p.date,partialActor);}
   working.payments=working.payments.filter(x=>x.id!==p.id).concat(p);
  }
  const oldOwners=new Map((before.ownerPayments||[]).map(p=>[p.id,p]));

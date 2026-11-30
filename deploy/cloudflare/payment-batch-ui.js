@@ -104,6 +104,7 @@ submitMultiPayment=function(form){
   paymentDraft=draft;
   form.elements.date.value=businessToday();
   if(form.elements.receiptRef){form.elements.receiptRef.value='';if(typeof suggestReceiptField==='function')suggestReceiptField(form.elements.receiptRef);form.elements.receiptRef.dispatchEvent(new Event('input',{bubbles:true}));}
+  if(form.elements.paymentApplication)form.elements.paymentApplication.value='auto';
   if(form.elements.concept)form.elements.concept.value='Abono a crédito';
   if(error)error.textContent='';
   pmBatchRemember('sale',draft.clientId,draft.residenceId,payments[0].id,originalRef,d.date,

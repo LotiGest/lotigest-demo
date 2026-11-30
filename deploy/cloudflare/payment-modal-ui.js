@@ -250,7 +250,7 @@ function pmFields(grid,form){
  }
  const slot=pmNode('div','pm-slot');slot.id='pm-amount-slot';fields.append(slot);
  if(ref){ref.classList.add('pm-span-2');fields.append(ref);}
- const apply=pmNode('div','pm-field pm-span-2');apply.innerHTML='<label for="pm-apply">Aplicar a:</label><select id="pm-apply" name="paymentApplication" aria-label="Aplicación del pago"><option value="auto">Según deuda pendiente (automático)</option><option value="prima">Abono a prima pendiente (sin cuota mínima)</option></select><p class="pm-help" id="pm-apply-help">Primero prima pendiente; después, cuotas más antiguas.</p>';
+ const apply=pmNode('div','pm-field pm-span-2');apply.innerHTML='<label for="pm-apply">Aplicar a:</label><select id="pm-apply" name="paymentApplication" aria-label="Aplicación del pago"><option value="auto">Según deuda pendiente (automático)</option><option value="prima">Abono a prima pendiente (sin cuota mínima)</option><option value="settlement">Liquidar crédito completo · un recibo</option></select><p class="pm-help" id="pm-apply-help">Primero prima pendiente; después, cuotas más antiguas.</p>';
  fields.append(apply);
  if(concept){concept.classList.add('pm-span-2');const input=concept.querySelector('input,textarea');if(input)input.placeholder='Ej. Abono correspondiente a noviembre de 2026';fields.append(concept);}
  if(period){period.classList.add('pm-span-2');fields.append(period);}
@@ -341,7 +341,9 @@ function pmIncludeClientSales(){
 function pmApplyClientTotal(raw){
  const total=String(raw??'').replace(/,/g,'').trim(),sales=pmSales();
  try{
-  const rows=total?splitClientPayment(db,sales.map(s=>s.id),Math.round(Number(total)*100),null,document.getElementById('pm-apply')?.value||'auto'):[];
+  const application=document.getElementById('pm-apply')?.value||'auto';
+  const rows=total?(application==='settlement'?fullSettlementRows(db,sales.map(s=>s.id)):splitClientPayment(db,sales.map(s=>s.id),Math.round(Number(total)*100),null,application)):[];
+  if(application==='settlement'&&rows.reduce((n,r)=>n+r.cents,0)!==Math.round(Number(total)*100))throw Error('Selecciona Liquidar crédito para completar el saldo exacto.');
   const amounts=new Map(rows.map(r=>[r.saleId,String(r.amount)]));
   for(const sale of sales)paymentDraft.amounts[sale.id]=amounts.get(sale.id)||'';
   for(const input of document.querySelectorAll('[data-payment-amount]'))input.value=paymentDraft.amounts[input.dataset.paymentAmount]||'';
@@ -352,6 +354,23 @@ function pmApplyClientTotal(raw){
   for(const input of document.querySelectorAll('[data-payment-amount]'))input.value='';
   const error=document.getElementById('multi-payment-error');if(error)error.textContent=e.message;
  }
+}
+function pmFillSettlement(form){
+ const application=document.getElementById('pm-apply');if(!application||!pmSales().length)return;
+ try{
+  // Liquidar toda la compra, no una selección parcial de sus solares.
+  paymentDraft.referenceSaleId=null;pmIncludeClientSales();
+  const rows=fullSettlementRows(db,pmCurrentPurchaseSales().map(s=>s.id));
+  const total=rows.reduce((n,r)=>n+r.cents,0);
+  application.value='settlement';
+  paymentDraft.amounts=Object.fromEntries(rows.map(r=>[r.saleId,String(r.amount)]));
+  renderPaymentSelected();
+  const field=document.getElementById('pm-client-total');
+  if(field){field.value=(total/100).toFixed(2);field.dispatchEvent(new Event('input',{bubbles:true}));}
+  for(const r of rows){const input=[...form.querySelectorAll('[data-payment-amount]')].find(x=>x.dataset.paymentAmount===r.saleId);if(input){input.value=String(r.amount);input.dispatchEvent(new Event('input',{bubbles:true}));}}
+  if(form.elements.concept)form.elements.concept.value='Liquidación total';
+  const ref=form.elements.receiptRef;ref?.focus();
+ }catch(e){application.value='auto';toast(e.message,'error');}
 }
 function pmRepaintSales(){
  const form=document.querySelector('#multi-payment-form');
@@ -427,12 +446,20 @@ function pmRepaintSales(){
  if(application){
   const primaFaltante=sales.reduce((total,s)=>total+Math.max(0,Number(s.downPayment||0)-paidAmount(s.id)),0);
   application.options[0].textContent=primaFaltante>.009?'Prima pendiente y después mensual (automático)':'Abono mensual (automático)';
+  let settle=form.querySelector('[data-pm-settlement]');
+  if(!settle){settle=pmNode('button','btn btn-outline','Liquidar crédito completo');settle.type='button';settle.dataset.pmSettlement='true';settle.onclick=()=>pmFillSettlement(form);application.closest('.pm-field')?.append(settle);}
+  const remaining=pmCurrentPurchaseSales().reduce((n,s)=>n+Math.max(0,Math.round(balance(s)*100)),0);
+  settle.disabled=!sales.length||remaining<=0;settle.textContent='Liquidar crédito completo · '+money(remaining/100);
+  const settlementOption=application.querySelector('option[value="settlement"]');if(settlementOption)settlementOption.disabled=settle.disabled;
+  if(settle.disabled&&application.value==='settlement')application.value='auto';
   const primaOption=application.querySelector('option[value="prima"]');
   if(primaOption)primaOption.disabled=primaFaltante<=.009;
   if(primaFaltante<=.009&&application.value==='prima')application.value='auto';
   const help=document.getElementById('pm-apply-help');
-  if(help)help.textContent=application.value==='prima'?'Prima pendiente: '+money(primaFaltante)+'. Puedes abonar cualquier monto positivo hasta completarla, sin cuota mínima.':'Primero prima pendiente; después, cuotas más antiguas.';
+  if(help)help.textContent=application.value==='settlement'?'Un solo recibo por el saldo completo de esta compra, incluida la prima pendiente.':application.value==='prima'?'Prima pendiente: '+money(primaFaltante)+'. Puedes abonar cualquier monto positivo hasta completarla, sin cuota mínima.':'Primero prima pendiente; después, cuotas más antiguas.';
   application.onchange=()=>{
+   if(application.value==='settlement'){pmFillSettlement(form);return;}
+   if(form.elements.concept?.value==='Liquidación total')form.elements.concept.value='Abono a crédito';
    const total=document.getElementById('pm-client-total');if(total&&total.value)pmApplyClientTotal(total.value);
    const concept=form.elements.concept;
    if(concept&&application.value==='prima')concept.value='Abono a prima pendiente';

@@ -28,6 +28,10 @@ planMultiPayment=function(draft,data){
  const effective=entries.length>1?{...draft,amounts:Object.fromEntries(positive)}:draft;
  const rows=monthlyBasePlanPayment(effective,data);
  assertPurchasePaymentGroup(db,rows.map(r=>r.saleId));
+ if(application==='settlement'){
+  const anchor=getSale(rows[0]?.saleId),expected=fullSettlementRows(db,purchasePaymentSales(db,anchor).map(s=>s.id));
+  if(rows.length!==expected.length||expected.some(x=>!rows.some(r=>r.saleId===x.saleId&&Math.round(r.amount*100)===x.cents)))throw Error('Pulsa Liquidar crédito completo para incluir todo el saldo de esta compra.');
+ }
  for(const r of rows){
   const lotId=getSale(r.saleId).lotId,cents=Math.round(r.amount*100);
   Object.assign(r,classifyAutomaticPayment(db,lotId,cents,application));
@@ -110,7 +114,7 @@ function partialFormEntries(form){
  if(form.id==='multi-payment-form'){
   for(const row of planMultiPayment(paymentDraft,data)){
    const sale=getSale(row.saleId);
-   if(sale)add(partialEntry(db,[sale.lotId],Math.round(row.amount*100),data.date,'sale:'+row.saleId,{prima:row.paymentApplication==='prima',ref:data.receiptRef}));
+   if(sale&&row.paymentApplication!=='settlement')add(partialEntry(db,[sale.lotId],Math.round(row.amount*100),data.date,'sale:'+row.saleId,{prima:row.paymentApplication==='prima',ref:data.receiptRef}));
   }
  }else if(form.id==='owner-abono-form'){
   for(const el of form.querySelectorAll('[data-owner-statement]')){

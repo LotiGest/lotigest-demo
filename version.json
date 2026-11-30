@@ -1,4 +1,4 @@
 {
-  "version": "1.0.89",
-  "notes": "Pagos independientes por cliente, residencial y fecha de compra. Selector de créditos, abonos individuales y varios, historial y reportes por compra; conserva los recibos anteriores."
+  "version": "1.0.90",
+  "notes": "Liquidar crédito completo desde Abonos con un único recibo, saldo exacto, prima pendiente incluida y distribución por solares de la compra. Validación de liquidación en servidor."
 }
