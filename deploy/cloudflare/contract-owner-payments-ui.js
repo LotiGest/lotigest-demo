@@ -31,6 +31,8 @@
   const sales=scope.sales.filter(s=>s.clientId===clientId&&balance(s)>.009);
   const docs=(db.ownershipStatements||[]).filter(s=>s.clientId===clientId&&s.residenceId===rid);
   const ids=new Set(scope.sales.filter(s=>s.clientId===clientId).map(s=>s.lotId));
+  // A settled verified credit is always available for consultation.
+  if(!sales.length&&ids.size&&docs.every(d=>d.references?.length&&d.references.every(r=>ids.has(r.lotId))))return pmOpenClosedCredit(clientId,rid);
   // Only replace the legacy form when every referenced lot has a verified contract.
   if(sales.length&&docs.length&&docs.every(d=>d.references?.length&&d.references.every(r=>ids.has(r.lotId)))){
    if(requestedResidenceId&&db.residences.some(r=>r.id===rid))db.currentResidence=rid;

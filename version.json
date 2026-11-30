@@ -1,4 +1,4 @@
 {
-  "version": "1.0.86",
-  "notes": "Importación de abonos Excel: corrige ruido de precisión decimal sin redondear fracciones reales de centavo, conserva fechas y correlativos y muestra el importe inválido."
+  "version": "1.0.87",
+  "notes": "Consulta de Abonos para clientes sin saldo: historial, recibos y estado actual PDF sin habilitar cobros adicionales."
 }

@@ -8,16 +8,42 @@ function pmHistoryMatches(p,q){
  return !q||[p.id,p.reference,p.concept,p.kind,...(p.parts||[]),...(p.lots||[])].join(' ').toLowerCase().includes(q)||
   (/^\d+$/.test(q)&&String(p.reference||'').replace(/^0+(?=\d)/,'')===q.replace(/^0+(?=\d)/,''));
 }
-function pmHistoryRows(){
+// Consulta de créditos sin saldo: nunca crea un borrador de pago.
+function pmConsultationSales(clientId,rid){
+ return (db.sales||[]).filter(s=>s.clientId===clientId&&getLot(s.lotId)?.residenceId===rid&&!s.voidedAt&&!s.deletedAt&&!s.cancelledAt&&!['voided','cancelled','annulled'].includes(s.status));
+}
+function pmOpenClosedCredit(clientId,rid){
+ const client=getClient(clientId);if(!client)return toast('No se encontró el cliente.','error');
+ const sales=pmConsultationSales(clientId,rid);
+ const scope=contractCollectionsScope(db,rid),verified=scope.sales.filter(s=>s.clientId===clientId);
+ const context={clientId,rid};
+ const total=sales.reduce((n,s)=>n+Number(s.price||0),0),remaining=sales.reduce((n,s)=>n+balance(s),0);
+ const lots=sales.map(s=>{const l=getLot(s.lotId);return 'Etapa '+(l?.stage||'—')+' · Bloque '+(l?.block||'—')+' · Solar '+(l?.sourceNumber||l?.id||'—');});
+ const label=sales.length&&remaining<=.009?'Crédito liquidado · Solo consulta':'Consulta de historial · Sin crédito disponible para abonar';
+ const body=pmNode('section','card card-padding');
+ body.append(pmNode('h3','',client.name),pmNode('p','',label));
+ if(lots.length)body.append(pmNode('p','',lots.join(' / ')),pmSummaryRow('Precio total',money(total)),pmSummaryRow('Total pagado',money(Math.max(0,total-remaining))),pmSummaryRow('Saldo pendiente',money(remaining),'pm-good'));
+ else body.append(pmNode('p','','No se encontró una venta vinculada con saldo. Puedes consultar los recibos documentados.'));
+ const actions=pmNode('div','pm-report-buttons');
+ const history=pmNode('button','btn btn-primary','Historial de pagos');history.type='button';history.dataset.pmClosedHistory='true';history.onclick=()=>pmOpenPaymentHistory(false,context);
+ const report=pmNode('button','btn btn-outline','Estado actual (PDF)');report.type='button';report.disabled=!verified.length;report.onclick=()=>pmDownloadCreditTotal(clientId,rid);
+ const back=pmNode('button','btn btn-outline','← Buscar otro cliente');back.type='button';back.onclick=()=>openOwnerCustomerPicker();
+ actions.append(history,report,back);body.append(actions);
+ showModal('Abonos · Consulta de cliente','<div id="pm-closed-credit"></div>','<button type="button" class="btn btn-soft" data-action="close-modal">Cerrar</button>',true);
+ document.getElementById('pm-closed-credit')?.append(body);
+}
+
+function pmHistoryRows(context=null){
  const out=[];
  // Resolver la ficha visible; los reportes no deben depender sólo del modo temporal.
  const ownerForm=document.getElementById('owner-abono-form');
  const statementId=ownerForm?.querySelector('[data-owner-statement]')?.dataset.ownerStatement;
  const statement=(db.ownershipStatements||[]).find(row=>row.id===statementId);
- const ownerContext=ownerForm&&statement?{clientId:statement.clientId,residenceId:statement.residenceId}:
+ const explicitSales=context?pmConsultationSales(context.clientId,context.rid):null;
+ const ownerContext=context?(explicitSales.length?null:{clientId:context.clientId,residenceId:context.rid}):ownerForm&&statement?{clientId:statement.clientId,residenceId:statement.residenceId}:
   pmActive==='owner'?ownerPaymentDraft:null;
- if(pmActive==='sale'&&!ownerContext){
-  const sales=pmSales(),byId=new Map(sales.map(s=>[s.id,s]));
+ if((context&&explicitSales.length||!context&&pmActive==='sale')&&!ownerContext){
+  const sales=explicitSales||pmSales(),byId=new Map(sales.map(s=>[s.id,s]));
   const groups=new Map();
   for(const p of db.payments||[]){
    if(!byId.has(p.saleId)||p.voidedAt||p.deletedAt||p.cancelledAt||['voided','cancelled','annulled'].includes(p.status))continue;
@@ -306,14 +332,14 @@ function pmHistoryDownloadReceipt(row){
  if(!row?.receiptId||!['receipt-preview','owner-payment-receipt'].includes(row.action))return false;
  return lgDownloadOriginalReceipt(row.action==='owner-payment-receipt'?'owner':'sale',row.receiptId);
 }
-function pmOpenPaymentHistory(fromReports=false){
+function pmOpenPaymentHistory(fromReports=false,context=null){
  pmClosePaymentHistory(false);
  const trigger=document.activeElement;if(!fromReports&&trigger?.isConnected)pmReportsReturnFocus=trigger;
  const layer=pmNode('div','pm-history-layer pm-history-dashboard-layer'),shade=pmNode('div','pm-history-shade');
  const dialog=pmNode('section','pm-history-window pm-history-dashboard');
  dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-labelledby','pm-history-title');
  const header=pmNode('div','pm-history-head'),heading=pmNode('div'),title=pmNode('h2','','Historial de pagos por fecha');
- title.id='pm-history-title';heading.append(title,pmNode('p','','Consulta, filtra y exporta los recibos del contrato seleccionado.'));header.append(heading);
+ title.id='pm-history-title';heading.append(title,pmNode('p','',context?'Consulta de recibos · '+(getClient(context.clientId)?.name||'Cliente'):'Consulta, filtra y exporta los recibos del contrato seleccionado.'));header.append(heading);
  const tools=pmNode('nav','ph-tools');tools.setAttribute('aria-label','Acciones del historial');
  const button=(label,cls='btn btn-outline')=>{const b=pmNode('button',cls,label);b.type='button';return b;};
  const print=button('Imprimir'),excel=button('Exportar Excel'),pdf=button('Exportar PDF'),close=button('Cerrar ×','btn btn-soft pm-history-close');close.dataset.pmHistoryClose='true';
@@ -339,8 +365,8 @@ function pmOpenPaymentHistory(fromReports=false){
  };
  const render=()=>{
   list.replaceChildren();metrics.replaceChildren();pagination.replaceChildren();
-  const all=pmHistoryRows(),today=businessToday();schedule=[];let known=false;
-  if(pmActive==='sale'&&!document.getElementById('owner-abono-form'))try{const sales=pmSales().filter(s=>s.type==='credit');if(sales.length){const ledger=pmReconciled(sales);schedule=ledger.rows;known=!ledger.unmatched.length&&schedule.length>0;}}catch{}
+  const all=pmHistoryRows(context),today=businessToday();schedule=[];let known=false;
+  if(context||pmActive==='sale'&&!document.getElementById('owner-abono-form'))try{const sales=(context?pmConsultationSales(context.clientId,context.rid):pmSales()).filter(s=>s.type==='credit');if(sales.length){const ledger=pmReconciled(sales);schedule=ledger.rows;known=!ledger.unmatched.length&&schedule.length>0;}}catch{}
   const q=String(text.value||'').trim().toLowerCase();
   visible=all.filter(p=>(!from.value||p.date>=from.value)&&(!to.value||p.date<=to.value)&&pmHistoryMatches(p,q)&&(type.value==='Todos'||kind(p)===type.value)&&(status.value==='Todos'||state(p)===status.value));
   const confirmed=visible.filter(p=>p.action),sum=confirmed.reduce((n,p)=>n+(Number.isFinite(p.amountCents)?p.amountCents:0),0);
@@ -383,7 +409,7 @@ function pmOpenPaymentHistory(fromReports=false){
     receipt.onclick=()=>{toggle(true);share.scrollIntoView?.({block:'nearest',inline:'nearest'});share.focus({preventScroll:true});};actions.append(receipt);
     item.append(share,pdfDetail,feedback);
     const printReceipt=button('Imprimir original y copia');printReceipt.title='Preparar dos hojas del mismo recibo';printReceipt.onclick=()=>lgPrintReceiptPair(p.action==='owner-payment-receipt'?'owner':'sale',p.receiptId);item.append(printReceipt);
-    if(pmHistoryCanVoid(p)){
+    if(!context&&pmHistoryCanVoid(p)){
      const edit=button('Editar'),remove=button('Eliminar');remove.classList.add('ph-danger');edit.onclick=()=>{toggle(true);pmHistoryEditForm(p,item,()=>refreshAfterSave(p));};remove.onclick=()=>{toggle(true);pmHistoryVoidForm(p,item,()=>refreshAfterSave(p));};item.append(edit,remove);
     }
    }else item.append(pmNode('small','','Documento sin recibo PDF vinculado; revisar el movimiento.'));
@@ -393,14 +419,14 @@ function pmOpenPaymentHistory(fromReports=false){
   pagination.append(pmNode('span','','Mostrando '+first+'–'+last+' de '+visible.length+' registros'));
   const nav=pmNode('div','ph-page-buttons');for(const [label,target] of [['«',1],['‹',page-1],[String(page)+' / '+pages,page],['›',page+1],['»',pages]]){const b=button(label);b.disabled=target===page||target<1||target>pages;b.onclick=()=>{page=target;render();list.scrollTop=0;};nav.append(b);}pagination.append(nav);
   const per=pmNode('label','','Registros por página: ');per.append(pageSize);pagination.append(per);
-  excel.disabled=print.disabled=!visible.length;pdf.disabled=pmActive!=='sale'||!pmSales().length;
+  excel.disabled=print.disabled=!visible.length;pdf.disabled=context?!contractCollectionsScope(db,context.rid).sales.some(s=>s.clientId===context.clientId):pmActive!=='sale'||!pmSales().length;
  };
  const refreshAfterSave=p=>{if(!layer.isConnected||pmHistoryLayer!==layer)return;render();close.focus({preventScroll:true});};
  const reset=()=>{page=1;render();};
  for(const input of [from,to,type,status,pageSize])input.addEventListener('change',reset);text.addEventListener('input',reset);
  clear.onclick=()=>{from.value=to.value=text.value='';type.value=status.value='Todos';reset();};
  excel.onclick=()=>{try{downloadExcel('LOTIGEST_Historial_'+businessToday()+'.xlsx',['Fecha','Correlativo','Tipo','Monto (L)','Aplicación','Estado'],visible.map(p=>[p.date,p.reference,kind(p),p.amountCents===null?'Por verificar':p.amountCents/100,application(p),state(p)]),[],'Historial');}catch(e){toast(e.message,'error');}};
- pdf.onclick=()=>{const clients=new Set(pmSales().map(s=>s.clientId));if(clients.size===1)pmDeliverAmortization(false,null,[...clients][0],false);else toast('Selecciona un cliente con contrato.','error');};pdf.title='Amortización completa con todas las cuotas, primas y recibos registrados';
+ pdf.onclick=()=>{if(context)return pmDownloadCreditTotal(context.clientId,context.rid);const clients=new Set(pmSales().map(s=>s.clientId));if(clients.size===1)pmDeliverAmortization(false,null,[...clients][0],false);else toast('Selecciona un cliente con contrato.','error');};pdf.title='Amortización completa con todas las cuotas, primas y recibos registrados';
  print.onclick=()=>{const frame=document.createElement('iframe');frame.style.cssText='position:fixed;width:0;height:0;border:0';document.body.append(frame);const doc=frame.contentDocument;if(!doc){frame.remove();return;}doc.title='LOTIGEST · Historial de pagos';const style=doc.createElement('style');style.textContent='body{font:11pt Arial;color:#172d21}table{width:100%;border-collapse:collapse}th,td{border:1px solid #ccc;padding:5px;text-align:left;vertical-align:top}th{background:#e2f2e8}tr{break-inside:avoid}';doc.head.append(style);const title=doc.createElement('h2');title.textContent='LOTIGEST · Historial de pagos';doc.body.append(title);const table=doc.createElement('table'),head=table.createTHead().insertRow();for(const label of ['Fecha','Correlativo','Tipo','Monto','Aplicación','Estado']){const th=doc.createElement('th');th.textContent=label;head.append(th);}const body=table.createTBody();for(const p of visible){const row=body.insertRow();for(const value of [p.date,p.reference,kind(p),cash(p),application(p),state(p)])row.insertCell().textContent=value;}doc.body.append(table);const win=frame.contentWindow;win.addEventListener('afterprint',()=>frame.remove(),{once:true});win.focus();win.print();};
  layer.append(shade,dialog);dialog.append(header,filters,metrics,count,list,pagination);
  layer.addEventListener('click',e=>{if(e.target===shade||e.target.closest('[data-pm-history-close]')){pmClosePaymentHistory();return;}});
