@@ -28,7 +28,7 @@ function cloudStatus(message,error=false){
  if(error&&!cloudReady&&localStorage.getItem(CLOUD_CACHE)){const b=document.createElement('button');b.textContent='Descargar copia local';b.onclick=()=>download('LOTIGEST_copia_local_original.json',localStorage.getItem(CLOUD_CACHE),'application/json');el.append(b);const restore=document.createElement('button');restore.textContent='Recuperar del servidor';restore.onclick=async()=>{if(!confirm('¿Recuperar los datos del servidor? Se descargará primero la copia local original para conservarla.'))return;b.click();try{await cloudLoad({discardPending:true});}catch(e){cloudStatus(e.message,true);}};el.append(restore);}
  // Guardado y sincronización correctos son silenciosos. Los fallos graves se informan.
  const routine=!cloudBlocked&&(!error||/^(Sin conexión|No se pudo actualizar)/i.test(message));
- indicator.hidden=!dirty&&!cloudBusy&&!cloudOffline&&!cloudBlocked&&!error;
+ indicator.hidden=!dirty&&(!cloudBusy||kind==='saved')&&!cloudOffline&&!cloudBlocked&&!error;
  if(routine){if(open)el.hidden=true;clearTimeout(cloudNoticeTimer);return;}
  if(open)el.hidden=false;clearTimeout(cloudNoticeTimer);
 }
