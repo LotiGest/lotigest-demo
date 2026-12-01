@@ -1,4 +1,5 @@
-import {decode} from '../app/state.js';
+import {readCollections} from '../app/state-records.js';
+import {marker,missingReadCache} from '../app/state-cache.js';
 import {correctConfirmedBlocks} from '../app/block-corrections.js';
 import {json,actor,sameOrigin,body,failure,hash} from '../app/shared.js';
 
@@ -7,9 +8,20 @@ const clean=(v,max)=>String(v??'').trim().slice(0,max);
 const isMoney=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&Number.isSafeInteger(Math.round(v*100))&&Math.abs(v*100-Math.round(v*100))<.00001;
 const validDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(+new Date(v+'T12:00:00Z'))&&new Date(v+'T12:00:00Z').toISOString().slice(0,10)===v;
 export function publicMapSlug(){return Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,'0')).join('');}
-export async function currentState(db){
- const rows=await db.prepare('SELECT key,payload FROM app_records ORDER BY key').all();
- return rows.results.length?correctConfirmedBlocks(decode(rows.results)):null;
+const mapCollections=['lots','residences','reservations','sales','ownershipStatements'];
+export async function currentState(db,collections=mapCollections){
+ const {state}=await readCollections(db,collections);
+ return correctConfirmedBlocks(state);
+}
+async function inboxTag(db){
+ try{
+  const head=await db.prepare('SELECT m.revision,m.mutation,c.payload AS inbox, (SELECT payload FROM app_read_cache WHERE id=0) AS stamp FROM app_meta m JOIN app_read_cache c ON c.id=-2 WHERE m.id=1').first();
+  if(!head||head.stamp!==marker(head.revision,head.mutation))return null;
+  return '"inbox-1-'+await hash(JSON.stringify(head))+'"';
+ }catch(error){
+  if(missingReadCache(error))return null;
+  throw error;
+ }
 }
 export async function adminOnly(request,db){
  if(!sameOrigin(request))err('Origen no permitido.',403);
@@ -142,8 +154,12 @@ export async function listRequests({request,env}){
  try{
   if(request.method!=='GET')return json({error:'Método no permitido.'},405);
   await adminOnly(request,db);
+  const etag=await inboxTag(db);
+  const headers=etag?{ETag:etag,'Cache-Control':'private, no-store'}:{};
+  if(etag&&request.headers.get('If-None-Match')===etag)return new Response(null,{status:304,headers});
   const rows=await db.prepare('SELECT r.*,m.title FROM public_lot_requests r JOIN public_lot_maps m ON m.slug=r.slug ORDER BY r.created_at DESC LIMIT 500').all();
-  const state=await currentState(db);
+  if(!rows.results.length)return json({requests:[]},200,headers);
+  const state=await currentState(db,['lots','residences','reservations','sales']);
   return json({requests:rows.results.map(row=>{
     const l=state?.lots?.find(l=>l.id===row.lot_id&&l.residenceId===row.residence_id);
     const quote=row.quote_json?JSON.parse(row.quote_json):null;
@@ -151,7 +167,7 @@ export async function listRequests({request,env}){
       lot:l?{block:l.block,number:l.sourceNumber,stage:l.stage,area:l.area,dimensions:l.dimensions}:null,
       client:{name:row.name,phone:row.phone,mode:row.mode,proposedDownPayment:row.proposed_down_payment,paymentDate:row.payment_date,note:row.note},
       status:((state?.reservations||[]).some(r=>r.requestId===row.id&&r.lotId===row.lot_id&&r.status==='active')||(state?.sales||[]).some(r=>r.sourceRequestId===row.id&&r.lotId===row.lot_id))?'approved':row.status,quote,createdAt:row.created_at};
-  })});
+  })},200,headers);
  }catch(e){return failure(e);}
 }
 export async function updateRequest({request,env,params}){
@@ -168,7 +184,7 @@ export async function updateRequest({request,env,params}){
   if(!prior)err('Solicitud no encontrada.',404);
   if(prior.status==='rejected'&&status!=='rejected')err('Esta solicitud fue descartada.',409);
   if(status==='approved'){
-   const state=await currentState(db);
+   const state=await currentState(db,['reservations','sales']);
    const isReserved=(state?.reservations||[]).some(r=>r.requestId===id&&r.lotId===prior.lot_id&&r.status==='active');
    const isSold=(state?.sales||[]).some(s=>s.sourceRequestId===id&&s.lotId===prior.lot_id);
    if(!isReserved&&!isSold)err('Primero confirma y guarda el apartado o la venta en LOTIGEST.',409);
