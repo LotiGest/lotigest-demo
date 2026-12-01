@@ -37,7 +37,7 @@ test('rechaza escrituras concurrentes sobre el mismo cliente o crédito y folio 
 test('reintenta conflicto de revisión con nueva mutación y conserva base pendiente en caché',async()=>{
  const base=blank(),a=change(base,1),b=change(base,2);
  const cache=new Map(),put=[];let server=a,revision=2,mutations=0;
- const ctx={cloudReady:true,cloudBusy:false,cloudBlocked:false,cloudOffline:false,cloudUser:{role:'admin'},
+ const ctx={cloudD1Paused:()=>false,cloudReady:true,cloudBusy:false,cloudBlocked:false,cloudOffline:false,cloudUser:{role:'admin'},
   cloudQueue:{owner:'admin',revision:1,confirmed:JSON.stringify(base),latest:JSON.stringify(b),pending:null},db:b,
   navigator:{onLine:true},CLOUD_CACHE:'cache',localStorage:{setItem:(k,v)=>cache.set(k,v),getItem:k=>cache.get(k)},
   cloudFlushFiles:async()=>{},cloudStatus:()=>{},activeModal:null,render:()=>{},crypto:{randomUUID:()=>String(++mutations)},
@@ -63,4 +63,19 @@ test('copia antigua sin base confirmada no se fusiona a ciegas',()=>{
  ctx.raw=JSON.stringify({cacheVersion:2,confirmed:false,latest:'datos',pending:{raw:null}});
  const saved=vm.runInContext('cloudUnpack(raw)',ctx);
  assert.equal(saved.confirmed,null);assert.equal(saved.pending.raw,'datos');
+});
+
+
+test('una caída temporal conserva el abono y evita repetir la escritura hasta un reintento manual',async()=>{
+ const base=blank(),local=change(base,1);let calls=0;
+ const ctx={cloudD1Paused:()=>false,cloudReady:true,cloudBusy:false,cloudBlocked:false,cloudOffline:false,
+  cloudUser:{role:'admin'},cloudQueue:{owner:'admin',revision:1,confirmed:JSON.stringify(base),latest:JSON.stringify(local),pending:null},
+  db:local,navigator:{onLine:true},CLOUD_CACHE:'cache',localStorage:{setItem(){}},cloudFlushFiles:async()=>{},cloudStatus(){},
+  activeModal:null,render(){},crypto:{randomUUID:()=> 'pending'},cloudCredential:null,
+  cloudApi:async()=>{if(++calls===1)throw Object.assign(Error('temporal'),{status:503});return {revision:2};}};
+ vm.createContext(ctx);vm.runInContext(code,ctx);
+ await vm.runInContext('cloudFlush()',ctx);await vm.runInContext('cloudFlush()',ctx);
+ assert.equal(calls,1);assert.equal(ctx.cloudQueue.pending.mutation,'pending');
+ await vm.runInContext('cloudFlush(true)',ctx);
+ assert.equal(calls,2);assert.equal(ctx.cloudQueue.pending,null);assert.equal(ctx.cloudQueue.confirmed,ctx.cloudQueue.latest);
 });

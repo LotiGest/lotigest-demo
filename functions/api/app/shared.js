@@ -20,6 +20,11 @@ export async function body(request,limit) {
  try{return JSON.parse(text+decoder.decode());}catch{throw Object.assign(Error('JSON inválido.'),{status:400});}
 }
 export function failure(error) {
+ const detail=[error?.message,error?.cause?.message].filter(Boolean).join(' ');
+ if(/(?:daily.{0,80}(?:read|write|row)|(?:read|write|row).{0,80}daily)/i.test(detail)&&/(?:exceed|limit|quota)/i.test(detail)){
+  const now=Date.now(),retryAt=Math.floor(now/86400000)*86400000+86400000;
+  return json({error:'Cloudflare agotó el límite diario de la base de datos gratuita. Tus cambios se conservan en este equipo. La sincronización se reanudará al restablecerse el límite; no cargues datos del servidor para descartar pendientes.',code:'D1_DAILY_LIMIT',retryAt},503,{'Retry-After':String(Math.ceil((retryAt-now)/1000))});
+ }
  if(error.status)return json({error:error.message},error.status);
  console.error(JSON.stringify({event:'app_storage_error',type:error.name}));
  return json({error:'El servidor no pudo completar la operación. Tus cambios pendientes se conservan.'},503);

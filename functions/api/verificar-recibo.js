@@ -1,3 +1,4 @@
+import {recordRange} from './app/state-records.js';
 import {json} from './app/shared.js';
 
 const invalid=()=>json({estado:'no_encontrado',mensaje:'Este código no corresponde a un recibo registrado y sincronizado.'},404,{'X-Content-Type-Options':'nosniff'});
@@ -17,8 +18,8 @@ export async function onRequest({request,env}){
  if(!db)return json({estado:'no_disponible',mensaje:'La verificación en línea no está disponible.'},503);
  try{
   const hits=await db.prepare(`SELECT key FROM app_records
-     WHERE (CASE WHEN json_valid(key) THEN json_extract(key,'$[0]') ELSE '' END) IN ('payments','ownerPayments')
-       AND instr(payload,?)>0 LIMIT 30`).bind(token).all();
+     WHERE ((key >= ? AND key < ?) OR (key >= ? AND key < ?))
+       AND (instr(payload,?)>0 OR instr(payload,?)>0)`).bind(...recordRange('payments'),...recordRange('ownerPayments'),token.slice(0,16),token.slice(16)).all();
   const candidates=new Map();
   for(const hit of hits.results||[]){
    let kind,index;try{[kind,index]=JSON.parse(hit.key);}catch{continue;}
@@ -28,8 +29,8 @@ export async function onRequest({request,env}){
   const found=[];
   for(const {kind,index} of candidates.values()){
    const parts=await db.prepare(`SELECT payload FROM app_records
-     WHERE (CASE WHEN json_valid(key) THEN json_extract(key,'$[0]') ELSE '' END)=? AND (CASE WHEN json_valid(key) THEN json_extract(key,'$[1]') ELSE -1 END)=?
-     ORDER BY CAST(json_extract(key,'$[2]') AS INTEGER)`).bind(kind,index).all();
+     WHERE key >= ? AND key < ?
+     ORDER BY CAST(json_extract(key,'$[2]') AS INTEGER)`).bind(...recordRange(kind,index)).all();
    let row;
    try{row=JSON.parse((parts.results||[]).map(r=>r.payload).join(''));}catch{continue;}
    if(row?.verifyToken===token)found.push({kind,row});
