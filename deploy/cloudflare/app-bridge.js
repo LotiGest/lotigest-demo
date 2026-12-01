@@ -28,7 +28,7 @@ function cloudStatus(message,error=false){
  if(error&&!cloudReady&&localStorage.getItem(CLOUD_CACHE)){const b=document.createElement('button');b.textContent='Descargar copia local';b.onclick=()=>download('LOTIGEST_copia_local_original.json',localStorage.getItem(CLOUD_CACHE),'application/json');el.append(b);const restore=document.createElement('button');restore.textContent='Recuperar del servidor';restore.onclick=async()=>{if(!confirm('¿Recuperar los datos del servidor? Se descargará primero la copia local original para conservarla.'))return;b.click();try{await cloudLoad({discardPending:true});}catch(e){cloudStatus(e.message,true);}};el.append(restore);}
  // Guardado y sincronización correctos son silenciosos. Los fallos graves se informan.
  const routine=!cloudBlocked&&(!error||/^(Sin conexión|No se pudo actualizar)/i.test(message));
- indicator.hidden=!dirty&&!cloudBusy&&!cloudOffline&&!cloudBlocked&&!error;
+ indicator.hidden=!dirty&&(!cloudBusy||kind==='saved')&&!cloudOffline&&!cloudBlocked&&!error;
  if(routine){if(open)el.hidden=true;clearTimeout(cloudNoticeTimer);return;}
  if(open)el.hidden=false;clearTimeout(cloudNoticeTimer);
 }
@@ -36,6 +36,16 @@ const CLOUD_D1_PAUSE='lotigest_d1_pause_v1';
 let cloudD1Pause=null;
 try{const pause=JSON.parse(localStorage.getItem(CLOUD_D1_PAUSE)||'null');if(pause?.until>Date.now()&&pause.until<=Date.now()+86400000)cloudD1Pause=pause;}catch{}
 function cloudD1Paused(){return cloudD1Pause?.until>Date.now();}
+function cloudRememberQuota(result){
+ if(result?.code!=='D1_DAILY_LIMIT'||!Number.isFinite(result.retryAt)||result.retryAt<=Date.now())return;
+ cloudD1Pause={until:Math.min(result.retryAt,Date.now()+86400000),message:result.error};
+ try{localStorage.setItem(CLOUD_D1_PAUSE,JSON.stringify(cloudD1Pause));}catch{}
+}
+let cloudLastRefresh=0;
+function resetCloudSession(){
+ cloudNextWrite=0;cloudRetryDelay=0;cloudLastRefresh=0;
+ if(typeof resetClientRequests==='function')resetClientRequests();
+}
 async function cloudApi(path,options={}){
  if(cloudD1Paused())throw Object.assign(Error(cloudD1Pause.message),{status:503,code:'D1_DAILY_LIMIT',retryAt:cloudD1Pause.until});
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
@@ -44,10 +54,7 @@ async function cloudApi(path,options={}){
   cloudOffline=false;
   let result;try{result=await r.json();}catch{throw Object.assign(Error('Respuesta del servidor no válida. Tus cambios pendientes se conservan.'),{status:r.status||502});}
   if(!r.ok){
-   if(result.code==='D1_DAILY_LIMIT'&&Number.isFinite(result.retryAt)&&result.retryAt>Date.now()){
-    cloudD1Pause={until:Math.min(result.retryAt,Date.now()+86400000),message:result.error};
-    try{localStorage.setItem(CLOUD_D1_PAUSE,JSON.stringify(cloudD1Pause));}catch{}
-   }
+   cloudRememberQuota(result);
    throw Object.assign(Error(result.error||'No se pudo conectar.'),{status:r.status,code:result.code,retryAt:result.retryAt});
   }return result;
  }catch(e){if(e.name==='AbortError')throw Error('La conexión tardó demasiado. Tus cambios siguen pendientes; puedes reintentar.');throw e;}
@@ -150,8 +157,9 @@ function cloudWrite(raw){
  try{cloudPersist();}catch(e){cloudQueue.latest=old;cloudStatus('No hay espacio para conservar cambios. Descarga un respaldo.',true);throw e;}
  cloudStatus('Pendiente de guardar en D1…');clearTimeout(cloudTimer);cloudTimer=setTimeout(cloudFlush,80);
 }
-let cloudFlushFlight=null;
-function cloudFlush(){
+let cloudFlushFlight=null,cloudRetryDelay=0,cloudNextWrite=0;
+function cloudFlush(manual=false){
+ if(cloudD1Paused()||(!manual&&Date.now()<cloudNextWrite))return Promise.resolve();
  if(cloudFlushFlight)return cloudFlushFlight;
  const flight=cloudFlushRun();cloudFlushFlight=flight;
  return flight.finally(()=>{if(cloudFlushFlight===flight)cloudFlushFlight=null;});
@@ -184,8 +192,9 @@ async function cloudFlushRun(){
    cloudQueue.revision=result.revision;cloudQueue.confirmed=p.raw;cloudQueue.pending=null;cloudPersist();confirmedWrite=true;
   }
   if(mergedRemote&&!activeModal)render();
-  if(confirmedWrite){cloudOffline=false;cloudStatus('Guardado en Cloudflare D1 · revisión '+cloudQueue.revision);}
- }catch(e){cloudOffline=!e.status;if(e.status===401){cloudReady=false;sessionStorage.removeItem(SESSION);render();}if([409,413,400,403].includes(e.status))cloudBlocked=true;cloudStatus(e.message||'Sin conexión. Cambios pendientes conservados en este equipo.',cloudBlocked||e.status===401);}
+  if(confirmedWrite){cloudRetryDelay=0;cloudNextWrite=0;cloudOffline=false;cloudStatus('Guardado en Cloudflare D1 · revisión '+cloudQueue.revision);}
+ }catch(e){if(!e.status||e.status>=500||e.status===429){cloudRetryDelay=Math.min((cloudRetryDelay||2500)*2,120000);cloudNextWrite=Date.now()+cloudRetryDelay;}
+  cloudOffline=!e.status;if(e.status===401){cloudReady=false;sessionStorage.removeItem(SESSION);render();}if([409,413,400,403].includes(e.status))cloudBlocked=true;cloudStatus(e.message||'Sin conexión. Cambios pendientes conservados en este equipo.',cloudBlocked||e.status===401);}
  finally{cloudBusy=false;}
 }
 // Retry only through the existing revision guard and three-way merge. Never force a stale snapshot.
@@ -201,7 +210,7 @@ async function cloudRetryPending(){
   }catch(e){cloudStatus('No se pudo conservar las dos copias pendientes. Descarga tu copia antes de continuar.',true);return false;}
   cloudBlocked=false;
  }
- await cloudFlush();
+ await cloudFlush(true);
  if(cloudBlocked||cloudOffline||!cloudReady||cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed)return false;
  await cloudRefresh();return true;
 }
@@ -250,7 +259,7 @@ async function cloudLogin(form){
  cloudAuthBusy=true;const button=form.querySelector('button[type="submit"],.login-submit');if(button)button.disabled=true;
  const d=new FormData(form),username=String(d.get('user')||'').trim().toLowerCase(),password=String(d.get('password')||'');
  try{
-  const credential=await lotigestAccess.credential(username,password);const login=await cloudApi('session',{method:'POST',body:JSON.stringify({credential})});cloudUser=login.user;cloudCredential=credential;cloudBlocked=false;sessionStorage.removeItem('lotigest_signed_out');
+  const credential=await lotigestAccess.credential(username,password);const login=await cloudApi('session',{method:'POST',body:JSON.stringify({credential})});resetCloudSession();cloudUser=login.user;cloudCredential=credential;cloudBlocked=false;sessionStorage.removeItem('lotigest_signed_out');
   try{const r=await fetch('/api/d1/users?'+new URLSearchParams({username}),{cache:'no-store'});if(r.ok){const {salt}=await r.json();await cloudRememberLogin(username,salt,credential);}}catch{}
   form.reset();await cloudLoad();
  }catch(e){
@@ -260,7 +269,7 @@ async function cloudLogin(form){
 }
 async function cloudLogout(){
  await cloudFlush();if(cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed)){if(!confirm('Hay cambios pendientes. Se conservarán en este equipo para enviarlos cuando vuelvas a entrar. ¿Cerrar sesión?'))return;}
- sessionStorage.setItem('lotigest_signed_out','yes');
+ resetCloudSession();sessionStorage.setItem('lotigest_signed_out','yes');
  try{await cloudApi('session',{method:'DELETE'});sessionStorage.removeItem('lotigest_signed_out');}catch{}
  cloudReady=false;cloudQueue=null;cloudCredential=null;cloudOffline=false;sessionStorage.removeItem(SESSION);db=cloudEmpty();page='dashboard';render();cloudStatus('Sesión cerrada. Los datos del servidor y la copia pendiente se conservaron.');
 }
@@ -270,12 +279,16 @@ async function cloudBoot(){
  cloudStatus('Comprobando conexión con Cloudflare…');
  try{if(navigator.onLine===false)throw Error('Sin conexión');await cloudApi('session');if(!cloudAuthBusy)await cloudLoad();}catch(e){cloudStatus(e.code==='D1_DAILY_LIMIT'?e.message:e.status===401?'Inicia sesión.':e.status&&e.status<500?e.message:'Sin conexión. Puedes entrar con tu contraseña si preparaste una copia local.',Boolean(e.status!==401&&navigator.onLine!==false));}
 }
-window.addEventListener('online',()=>{void cloudRefresh();});
+window.addEventListener('online',()=>{cloudNextWrite=0;void cloudRefresh();});
 window.addEventListener('offline',()=>{cloudOffline=true;cloudStatus('Sin conexión. Se conservan los cambios de este equipo.');});
-window.addEventListener('focus',()=>{cloudRefresh();});
+function cloudBackgroundRefresh(){
+ if(document.visibilityState==='hidden'||Date.now()-cloudLastRefresh<15000)return;
+ void cloudRefresh();
+}
+window.addEventListener('focus',cloudBackgroundRefresh);
 window.addEventListener('beforeunload',e=>{if(cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed)){e.preventDefault();e.returnValue='Hay cambios pendientes de guardar.';}});
-setInterval(()=>{if(cloudReady&&!cloudD1Paused()&&!cloudBlocked&&cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed))cloudFlush();},3000);
-setInterval(()=>{cloudRefresh();},10000);
+setInterval(()=>{if(document.visibilityState!=='hidden'&&cloudReady&&!cloudD1Paused()&&!cloudBlocked&&cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed))cloudFlush();},5000);
+setInterval(cloudBackgroundRefresh,60000);
 function cloudUsersPage(){return `${header('Cuenta del servidor','Acceso privado conectado a D1.')}<div class="card card-padding"><p>Sesión: <strong>${esc(cloudUser?.name||'')}</strong> · ${cloudUser?.role==='sales'?'Vendedor · catálogo de consulta':'Administrador'}</p>${cloudUser?.role==='admin'?accountCreationForm():''}<form id="cloud-password-form"><label>Contraseña actual<input name="current" type="password" autocomplete="current-password" required></label><label>Nueva contraseña (mínimo 14 caracteres)<input name="password" type="password" minlength="14" maxlength="128" autocomplete="new-password" required></label><label>Confirmar nueva contraseña<input name="confirm" type="password" minlength="14" maxlength="128" autocomplete="new-password" required></label><button class="btn btn-primary">Cambiar contraseña</button><p id="cloud-password-result" role="status"></p></form></div>`;}
 document.addEventListener('submit',async e=>{
  if(e.target.id!=='cloud-password-form')return;e.preventDefault();const form=e.target,button=form.querySelector('button'),output=form.querySelector('#cloud-password-result');button.disabled=true;
@@ -338,13 +351,13 @@ async function cloudOfflineUnlock(username,password){
  const credential=await derive(password,profile.salt),actual=await cloudVerifier(credential,profile.nonce);let difference=actual.length^profile.verifier.length;for(let i=0;i<actual.length;i++)difference|=actual.charCodeAt(i)^profile.verifier.charCodeAt(i);
  if(difference)throw Error('Usuario o contraseña incorrectos para la copia sin conexión.');
  const saved=cloudUnpack(localStorage.getItem(CLOUD_CACHE));if(!saved||saved.owner!==username)throw Error('No hay datos guardados de esta cuenta en el equipo.');
- cloudQueue=saved;cloudUser={name:username,role:profile.role};cloudCredential=credential;cloudOffline=true;cloudReady=true;cloudBlocked=false;db=readStoredLotigest(saved.latest);sessionStorage.setItem(SESSION,'yes');cloudRestorePage(username);render();cloudStatus('Sin conexión. Puedes trabajar; los cambios se enviarán automáticamente al volver internet.');
+ resetCloudSession();cloudQueue=saved;cloudUser={name:username,role:profile.role};cloudCredential=credential;cloudOffline=true;cloudReady=true;cloudBlocked=false;db=readStoredLotigest(saved.latest);sessionStorage.setItem(SESSION,'yes');cloudRestorePage(username);render();cloudStatus('Sin conexión. Puedes trabajar; los cambios se enviarán automáticamente al volver internet.');
 }
 async function cloudRefresh(){
  if(document.visibilityState==='hidden'||cloudD1Paused())return;
  if(cloudAuthBusy||cloudRefreshBusy||cloudBusy||cloudBlocked||navigator.onLine===false)return;
  if(!cloudReady){if(cloudCredential)await cloudBoot();return;}
- cloudRefreshBusy=true;
+ cloudLastRefresh=Date.now();cloudRefreshBusy=true;
  try{
   await cloudFlush();
   if(cloudBlocked||!cloudReady||cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed)return;
@@ -466,6 +479,6 @@ async function cloudCheckAvailableVersion(){
 }
 window.addEventListener('focus',cloudCheckAvailableVersion);
 window.addEventListener('online',cloudCheckAvailableVersion);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){void cloudCheckAvailableVersion();void cloudRefresh();}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){void cloudCheckAvailableVersion();cloudBackgroundRefresh();}});
 setInterval(cloudCheckAvailableVersion,120000);
 setTimeout(cloudCheckAvailableVersion,3500);

@@ -257,11 +257,25 @@ let clientRequests = [];
 let clientRequestsError = '';
 let clientRequestsLoaded = false;
 let clientRequestsLoading = false;
+let clientRequestsTag = null;
+let clientRequestsSession = 0;
+function resetClientRequests(){
+  clientRequestsSession++;
+  clientRequestsTag=null; clientRequests=[]; clientRequestsLoaded=false; clientRequestsError='';
+}
 const clientMapOrigin = location.origin;
-async function clientSalesApi(path, method='GET', data) {
-  const response=await fetch('/api/client-sales/'+path,{method,headers:{'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined});
+async function clientSalesApi(path, method='GET', data, etag) {
+  if(typeof cloudD1Paused==='function'&&cloudD1Paused())throw Error(cloudD1Pause.message);
+  const headers={'Content-Type':'application/json'};
+  if(etag)headers['If-None-Match']=etag;
+  const response=await fetch('/api/client-sales/'+path,{method,headers,cache:'no-store',body:data?JSON.stringify(data):undefined});
+  if(response.status===304)return {unchanged:true};
   const result=await response.json();
-  if(!response.ok)throw Error(result.error||'No se pudo conectar con las solicitudes.');
+  if(!response.ok){
+    if(typeof cloudRememberQuota==='function')cloudRememberQuota(result);
+    throw Error(result.error||'No se pudo conectar con las solicitudes.');
+  }
+  if(path==='requests'&&method==='GET')result.etag=response.headers.get('ETag');
   return result;
 }
 function pendingClientCount(){return clientRequests.filter(r=>['pending','quoted'].includes(r.status)).length;}
@@ -269,14 +283,22 @@ function updatePendingBadge(){
   document.querySelectorAll('[data-pending-count]').forEach(el=>el.textContent=clientRequestsError?'!':clientRequestsLoaded?String(pendingClientCount()):'…');
 }
 async function refreshClientRequests() {
-  if(clientRequestsLoading||sessionStorage.getItem(SESSION)!=='yes')return;
+  if(clientRequestsLoading||sessionStorage.getItem(SESSION)!=='yes'||document.hidden||navigator.onLine===false)return;
+  if(typeof cloudD1Paused==='function'&&(cloudD1Paused()||!cloudReady||cloudUser?.role!=='admin'))return;
+  const session=clientRequestsSession;
   clientRequestsLoading=true;
   try{
-    const result=await clientSalesApi('requests');
+    const result=await clientSalesApi('requests','GET',undefined,clientRequestsTag);
+    if(session!==clientRequestsSession)return;
+    if(result.unchanged){
+      if(clientRequestsError){clientRequestsError='';updatePendingBadge();if(page==='pending'&&!activeModal)render();}
+      return;
+    }
+    clientRequestsTag=result.etag;
     const changed=JSON.stringify(result.requests)!==JSON.stringify(clientRequests)||!clientRequestsLoaded||clientRequestsError;
     clientRequests=result.requests;clientRequestsLoaded=true;clientRequestsError='';updatePendingBadge();
     if(changed&&page==='pending'&&!activeModal)render();
-  }catch(error){clientRequestsError=error.message;updatePendingBadge();if(page==='pending'&&!activeModal)render();}
+  }catch(error){if(session===clientRequestsSession){clientRequestsError=error.message;updatePendingBadge();if(page==='pending'&&!activeModal)render();}}
   finally{clientRequestsLoading=false;}
 }
 function clientPurchaseActions(r){const sale=db.sales.find(s=>s.sourceRequestId===r.id||s.lotId===r.lotId);if(sale)return `<button class="btn btn-outline" data-action="view-sale" data-id="${esc(sale.id)}">Ver compra registrada</button>`;if(r.status==='rejected')return '';const reservation=(db.reservations||[]).find(x=>x.requestId===r.id&&x.status==='active');return `<button class="btn btn-primary" data-action="client-purchase-credit" data-id="${esc(r.id)}">${reservation?'Continuar':'Pasar a'} compra al crédito</button><button class="btn btn-outline" data-action="client-purchase-cash" data-id="${esc(r.id)}">${reservation?'Continuar':'Pasar a'} compra al contado</button>${reservation?`<p class="sm">Trámite ${reservation.purchaseMode==='cash'?'al contado':'al crédito'} · Fecha: ${fmtDate(reservation.purchaseDate||reservation.reservedUntil)} · Solar apartado</p>`:''}`;}
@@ -432,7 +454,7 @@ document.addEventListener('click',event=>{
 document.addEventListener('input',event=>{if(event.target.closest('#client-quote-form'))updateClientQuoteSummary();});
 document.addEventListener('change',event=>{if(event.target.closest('#client-quote-form'))updateClientQuoteSummary();});
 document.addEventListener('submit',event=>{if(event.target.id==='client-quote-form'){event.preventDefault();deliverClientQuote(event.target,event.submitter?.value||'download');}});
-setInterval(refreshClientRequests,30000);
+setInterval(refreshClientRequests,120000);
 
 let lotImportPreview=null,lotImportReadVersion=0;
 const lotImportColumns=['Codigo','Bloque','Numero','Tipo','Area_m2','Precio','Frente','Fondo','Lateral_izquierdo','Lateral_derecho'];

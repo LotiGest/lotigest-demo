@@ -1,3 +1,6 @@
+import {encode,decode,readCollections} from './state-records.js';
+export {encode,decode} from './state-records.js';
+import {snapshot,cacheStatements} from './state-cache.js';
 import {contractOwnerPaymentRows} from '../../../contract-owner-payments.mjs';
 import {ensureContractNumbers} from '../../../contract-numbers.mjs';
 import {validateNewMonthlyPayments} from '../../../monthly-payment-rules.mjs';
@@ -105,19 +108,11 @@ export function validate(state){
  try{validateOwnerPayments(state);}catch(e){invalid(e.message);}
  for(const e of state.cashEntries||[]){if(!['income','expense'].includes(e.kind))invalid('Tipo de movimiento financiero inválido.');cents(e.amount,'Movimiento financiero',1);date(e.date,'Fecha del movimiento');}
 }
-export function encode(state){
- const entries=[],shape={};
- const add=(key,index,value)=>{const raw=JSON.stringify(value);for(let n=0;n<raw.length;n+=32768)entries.push({key:JSON.stringify([key,index,n/32768]),payload:raw.slice(n,n+32768)});};
- for(const [key,value] of Object.entries(state)){shape[key]=Array.isArray(value)?value.length:-1;if(Array.isArray(value))value.forEach((row,i)=>add(key,i,row));else add(key,-1,value);}
- entries.push({key:'$shape',payload:JSON.stringify(shape)});return entries;
-}
-export function decode(rows){
- if(!rows.length)return null;const shape=JSON.parse(rows.find(r=>r.key==='$shape').payload),parts=new Map(),result={};
- for(const r of rows){if(r.key==='$shape')continue;const [key,index,n]=JSON.parse(r.key),id=JSON.stringify([key,index]);if(!parts.has(id))parts.set(id,[]);parts.get(id)[n]=r.payload;}
- for(const [key,length] of Object.entries(shape)){const read=i=>JSON.parse(parts.get(JSON.stringify([key,i])).join(''));result[key]=length<0?read(-1):Array.from({length},(_,i)=>read(i));}return result;
-}
-async function snapshot(db){const [meta,records]=await db.batch([db.prepare('SELECT revision FROM app_meta WHERE id=1'),db.prepare('SELECT key,payload FROM app_records ORDER BY key')]);return {revision:meta.results[0].revision,rows:records.results};}
 function packs(rows){const out=[];let part=[],size=0;for(const row of rows){const n=JSON.stringify(row).length;if(size+n>200000&&part.length){out.push(JSON.stringify(part));part=[];size=0;}part.push(row);size+=n;}if(part.length)out.push(JSON.stringify(part));return out;}
+function mutationResult(prior,digest,mutation){
+ if(prior?.digest===digest)return json({revision:prior.revision,mutation});
+ return json({error:prior?'La solicitud ya existe con otros datos.':'Otra sesión guardó cambios. Conserva tu copia y actualiza la revisión.'},409);
+}
 export async function onRequest({request,env}){
  const db=env.LOTIGEST_DB;if(!db)return json({error:'Base de datos no disponible.'},503);
  if(!sameOrigin(request))return json({error:'Origen no permitido.'},403);
@@ -125,30 +120,48 @@ export async function onRequest({request,env}){
   const user=await actor(request,db);if(!user)return json({error:'La sesión terminó. Vuelve a iniciar sesión; tus cambios se conservan.'},401);
   if(user.role!=='admin'&&(user.role!=='sales'||request.method!=='GET'))return json({error:'Se requiere una cuenta administradora para modificar datos.'},403);
   if(request.method==='GET'&&new URL(request.url).searchParams.get('revision')==='1'){const meta=await db.prepare('SELECT revision FROM app_meta WHERE id=1').first();return json({revision:meta.revision,user});}
-  if(request.method==='GET'){const s=await snapshot(db);return json({revision:s.revision,state:user.role==='sales'?sellerCatalog(ensureContractNumbers(correctConfirmedBlocks(decode(s.rows)))):ensureContractNumbers(correctConfirmedBlocks(decode(s.rows))),user});}
+  if(request.method==='GET'&&user.role==='sales'){
+   const view=await readCollections(db,['version','created','company','currentResidence','residences','lots'],{revision:true});
+   return json({revision:view.revision,state:sellerCatalog(correctConfirmedBlocks(view.state)),user});
+  }
+  if(request.method==='GET'){const s=await snapshot(db);return json({revision:s.revision,state:ensureContractNumbers(correctConfirmedBlocks(decode(s.rows))),user});}
   if(request.method!=='PUT')return json({error:'Método no permitido.'},405);
   const {state,revision,mutation}=await body(request,limit);
   if(!Number.isSafeInteger(revision)||revision<0||typeof mutation!=='string'||!(/^[a-f0-9-]{36}$/).test(mutation))invalid('Revisión o solicitud inválida.');
   correctConfirmedBlocks(state);validate(state);const digest=await hash(JSON.stringify(state));
-  const prior=await db.prepare('SELECT revision,digest FROM app_mutations WHERE id=?').bind(mutation).first();
-  if(prior)return prior.digest===digest?json({revision:prior.revision,mutation}):json({error:'La solicitud ya existe con otros datos.'},409);
-  const old=await snapshot(db);if(old.revision!==revision)return json({error:'Otra sesión guardó cambios. Descarga tu respaldo pendiente y vuelve a cargar los datos del servidor antes de continuar.'},409);
+  const [priorResult,metaResult]=await db.batch([
+   db.prepare('SELECT revision,digest FROM app_mutations WHERE id=?').bind(mutation),
+   db.prepare('SELECT revision FROM app_meta WHERE id=1')
+  ]);
+  const prior=priorResult.results[0];
+  if(prior||metaResult.results[0].revision!==revision)return mutationResult(prior,digest,mutation);
+  const concurrentResult=async()=>mutationResult(await db.prepare('SELECT revision,digest FROM app_mutations WHERE id=?').bind(mutation).first(),digest,mutation);
+  const old=await snapshot(db);
+  if(old.revision!==revision)return concurrentResult();
   try{const previous=decode(old.rows);validateNewMonthlyPayments(previous,state,{partialActor:user.name});validateNewReceiptCorrelativos(previous,state);ensureContractNumbers(state,previous);}catch(e){invalid(e.message);}
   const priorShape=JSON.parse(old.rows.find(r=>r.key==='$shape')?.payload||'{}');
   for(const collection of ['historicalPayments','historicalContracts','ownershipStatements','ownerPayments'])if(priorShape[collection]>0&&!Array.isArray(state[collection]))return json({error:'Esta copia no contiene el historial guardado. Carga los datos del servidor antes de guardar.'},409);
-  const next=encode(state),previous=new Map(old.rows.map(r=>[r.key,r.payload])),keys=new Set(next.map(r=>r.key));
+  const retainSlots=old.chunks!==null||old.rows.some(row=>row.key.startsWith('["$order:'));
+  const next=encode(state,old.rows,retainSlots),previous=new Map(old.rows.map(r=>[r.key,r.payload])),keys=new Set(next.map(r=>r.key));
   const changes=next.filter(r=>previous.get(r.key)!==r.payload),removed=old.rows.filter(r=>!keys.has(r.key)).map(r=>({key:r.key}));
   const affected=[...changes,...removed].filter(r=>previous.has(r.key)).map(r=>({key:r.key,payload:previous.get(r.key)}));
   const up=packs(changes),del=packs(removed),history=packs(affected);
   if(up.length+del.length+history.length>38)return json({error:'La modificación es demasiado grande. Conserva tu respaldo y divide la importación.'},413);
-  const updated=new Date().toISOString(),guard='EXISTS(SELECT 1 FROM app_meta WHERE id=1 AND revision=? AND mutation=?)';
-  const queries=[db.prepare('UPDATE app_meta SET revision=revision+1,mutation=?,updated_at=? WHERE id=1 AND revision=?').bind(mutation,updated,revision)];
-  for(const pack of history)queries.push(db.prepare(`INSERT INTO app_history(revision,key,payload,actor,saved_at) SELECT ?,json_extract(value,'$.key'),json_extract(value,'$.payload'),?,? FROM json_each(?) WHERE ${guard}`).bind(revision+1,user.name,updated,pack,revision+1,mutation));
-  for(const pack of del)queries.push(db.prepare(`DELETE FROM app_records WHERE key IN (SELECT json_extract(value,'$.key') FROM json_each(?)) AND ${guard}`).bind(pack,revision+1,mutation));
-  for(const pack of up)queries.push(db.prepare(`INSERT INTO app_records(key,payload) SELECT json_extract(value,'$.key'),json_extract(value,'$.payload') FROM json_each(?) WHERE ${guard} ON CONFLICT(key) DO UPDATE SET payload=excluded.payload`).bind(pack,revision+1,mutation));
-  queries.push(db.prepare(`INSERT INTO app_mutations(id,revision,digest,actor,created_at) SELECT ?,?,?,?,? WHERE ${guard}`).bind(mutation,revision+1,digest,user.name,updated,revision+1,mutation));
+  const attempt=crypto.randomUUID(),updated=new Date().toISOString(),guard='EXISTS(SELECT 1 FROM app_meta WHERE id=1 AND revision=? AND mutation=?)';
+  // Compare the warmed copy as well as the revision so an out-of-band edit
+  // between validation and save cannot overwrite a previously verified copy.
+  const headSql='UPDATE app_meta SET revision=revision+1,mutation=?,updated_at=? WHERE id=1 AND revision=?';
+  const advance=old.stamp ? db.prepare(headSql+' AND EXISTS(SELECT 1 FROM app_read_cache WHERE id=0 AND payload=?)')
+    .bind(attempt,updated,revision,old.stamp) : db.prepare(headSql).bind(attempt,updated,revision);
+  const queries=[advance];
+  for(const pack of history)queries.push(db.prepare(`INSERT INTO app_history(revision,key,payload,actor,saved_at) SELECT ?,json_extract(value,'$.key'),json_extract(value,'$.payload'),?,? FROM json_each(?) WHERE ${guard}`).bind(revision+1,user.name,updated,pack,revision+1,attempt));
+  for(const pack of del)queries.push(db.prepare(`DELETE FROM app_records WHERE key IN (SELECT json_extract(value,'$.key') FROM json_each(?)) AND ${guard}`).bind(pack,revision+1,attempt));
+  for(const pack of up)queries.push(db.prepare(`INSERT INTO app_records(key,payload) SELECT json_extract(value,'$.key'),json_extract(value,'$.payload') FROM json_each(?) WHERE ${guard} ON CONFLICT(key) DO UPDATE SET payload=excluded.payload`).bind(pack,revision+1,attempt));
+  queries.push(db.prepare(`INSERT INTO app_mutations(id,revision,digest,actor,created_at) SELECT ?,?,?,?,? WHERE ${guard}`).bind(mutation,revision+1,digest,user.name,updated,revision+1,attempt));
+  const cacheWrites=cacheStatements(db,old.chunks,next,revision+1,attempt,guard,old.rebuild);
+  if(queries.length+cacheWrites.length<=40)queries.push(...cacheWrites);
   const result=await db.batch(queries);
-  if(!result[0].meta.changes)return json({error:'Otra sesión guardó cambios. Conserva tu respaldo y recarga.'},409);
+  if(!result[0].meta.changes)return concurrentResult();
   return json({revision:revision+1,mutation});
  }catch(e){return failure(e);}
 }

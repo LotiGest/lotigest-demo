@@ -1,5 +1,5 @@
 import {Buffer} from 'node:buffer';
-import {decode} from './state.js';
+import {readCollections} from './state-records.js';
 import {json,hash,sameOrigin,actor,failure} from './shared.js';
 export async function onRequest({request,env}){
  const db=env.LOTIGEST_DB;if(!db)return json({error:'Base no disponible.'},503);
@@ -8,7 +8,7 @@ export async function onRequest({request,env}){
   const user=await actor(request,db);if(!user)return json({error:'Inicia sesión.'},401);if(user.role!=='admin'&&(user.role!=='sales'||request.method!=='GET'))return json({error:'Acceso restringido.'},403);
   const key=new URL(request.url).searchParams.get('key');if(!key||!/^[A-Za-z0-9_-]{1,180}$/.test(key))return json({error:'Documento inválido.'},400);
   if(request.method==='GET'){
-   if(user.role==='sales'){const rows=await db.prepare('SELECT key,payload FROM app_records ORDER BY key').all();const state=decode(rows.results);if(!state?.residences?.some(r=>r.pdf?.key===key||r.officialPlan?.backgroundKey===key))return json({error:'Documento fuera del catálogo autorizado.'},403);}
+   if(user.role==='sales'){const {state}=await readCollections(db,['residences']);if(!state?.residences?.some(r=>r.pdf?.key===key||r.officialPlan?.backgroundKey===key))return json({error:'Documento fuera del catálogo autorizado.'},403);}
    const meta=await db.prepare('SELECT size,mime FROM app_files WHERE key=?').bind(key).first();if(!meta)return json({error:'Documento no encontrado en D1. La copia antigua puede estar en el equipo donde se cargó.'},404);
    const {results}=await db.prepare('SELECT data FROM app_file_chunks WHERE key=? ORDER BY n').bind(key).all();
    const parts=results.map(row=>Buffer.from(row.data,'base64'));const size=parts.reduce((n,b)=>n+b.length,0);if(size!==meta.size)throw Error('incomplete file');const bytes=Buffer.concat(parts,size);
