@@ -99,8 +99,8 @@
  const current=()=>Math.max(0,Math.min(3,Number(contractIntakeWorking?.mobileStep)||0));
  const style=document.createElement('style');
  style.textContent=`
- #modal-root .cq-mobile-wizard [data-cq-mobile-hidden]{display:none!important}
- #modal-root .cq-mobile-wizard .cqm-form{display:flex!important;flex-direction:column!important;gap:10px!important}
+ html body #modal-root .cq-mobile-wizard.cqm-modal [data-cq-mobile-hidden]{display:none!important}
+ html body #modal-root .cq-mobile-wizard.cqm-modal .cqm-form{display:flex!important;flex-direction:column!important;gap:10px!important}
  #modal-root .cq-mobile-wizard .cqm-form>[data-cq-area]{width:100%!important;box-sizing:border-box}
  #modal-root .cq-mobile-wizard .cqm-cards{grid-template-columns:minmax(0,1fr)!important}
  #modal-root .cq-mobile-wizard .cq-mobile-progress{margin:0 0 10px;padding:10px;border-radius:10px;background:var(--lgc-card);color:var(--lgc-ink);border:1px solid var(--lgc-line)}
