@@ -241,7 +241,7 @@ test('Reactivación: administrador confirma sin PIN y conserva pagos y auditorí
   w.db.payments=[{id:'P1',amount:100}];
   let code='1234';w.cloudApi=async(path,options)=>{if(options?.method==='POST'){assert.equal(JSON.parse(options.body).pin,code);code='5678';return {ok:true};}return {pin:code,expires:Date.now()+120000};};
   w.render();await new Promise(resolve=>setTimeout(resolve,0));
-  assert.equal(w.document.querySelector('[data-ct-pin-value]'),null);
+  assert.equal(w.document.querySelector('[data-ct-pin-value]').textContent,'1234');
   assert.ok(w.document.querySelector('[data-ct-activate="D1"]'));
   w.showModal=(title,body)=>{w.document.body.insertAdjacentHTML('beforeend',body);};
   w.document.querySelector('[data-ct-activate="D1"]').click();
@@ -276,17 +276,35 @@ test('Reactivación bloquea ubicación diferente y otro propietario',()=>{
  }finally{close();}
 });
 
-test('Administrador sin indicador PIN ni consultas periódicas en distintos paneles',async()=>{
+test('PIN visible en todos los paneles, cacheado, sin exigirlo al administrador',async()=>{
  const {w,close}=boot();try{
-  let requests=0;w.cloudUser={role:'admin',name:'Admin'};w.cloudApi=async()=>{requests++;throw Error('timeout');};
+  let requests=0;w.cloudUser={role:'admin',name:'Admin'};
+  w.cloudApi=async()=>{requests++;return {pin:'1234',serverNow:1000,expires:121000};};
+  w.render();await new Promise(r=>setTimeout(r,0));
+  assert.equal(w.document.querySelector('[data-ct-pin-value]').textContent,'1234');
   for(const page of ['contracts','clients']){
    w.page=page;w.render();await new Promise(r=>setTimeout(r,0));
-   assert.equal(w.document.querySelector('.ct-activation-pin'),null);
+   assert.equal(w.document.querySelector('.ct-activation-pin').dataset.state,'online');
   }
-  w.document.dispatchEvent(new w.Event('visibilitychange'));w.dispatchEvent(new w.Event('online'));
+  assert.equal(requests,1);
+  Object.defineProperty(w.navigator,'onLine',{configurable:true,value:false});
+  w.dispatchEvent(new w.Event('offline'));
+  assert.equal(w.document.querySelector('.ct-activation-pin').dataset.state,'offline');
+  w.contractIntakeAdmin=()=>true;await w.lotigestConfirmAdminPin();assert.equal(requests,1);
+  w.cloudUser.role='sales';w.render();
+  assert.equal(w.document.querySelector('.ct-activation-pin'),null);
+  await assert.rejects(w.lotigestConfirmAdminPin(),/administrador/);
+ }finally{close();}
+});
+test('PIN no consulta D1 durante pausa y limita reintentos al fallar',async()=>{
+ const {w,close}=boot();try{
+  let requests=0;w.cloudUser={role:'admin',name:'Admin'};w.cloudD1Paused=()=>true;
+  w.cloudApi=async()=>{requests++;throw Error('timeout');};w.render();
   await new Promise(r=>setTimeout(r,0));assert.equal(requests,0);
-  w.contractIntakeAdmin=()=>true;await w.lotigestConfirmAdminPin();assert.equal(requests,0);
-  w.cloudUser.role='sales';await assert.rejects(w.lotigestConfirmAdminPin(),/administrador/);
+  assert.equal(w.document.querySelector('.ct-activation-pin').dataset.state,'blocked');
+  w.cloudD1Paused=()=>false;w.render();await new Promise(r=>setTimeout(r,0));
+  w.render();w.document.querySelector('.ct-activation-pin').click();
+  await new Promise(r=>setTimeout(r,0));assert.equal(requests,1);
  }finally{close();}
 });
 

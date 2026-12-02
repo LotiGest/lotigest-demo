@@ -141,9 +141,56 @@
   showModal('Consultar contrato anulado',body,
    '<button type="button" class="btn btn-outline" data-action="close-modal">Cerrar</button>',true);
  }
- // La sesión administradora autoriza los cambios; no consultar ni mostrar un PIN.
+ // El indicador no cambia los permisos de la sesión administradora.
  let activationBusy=false;
  const activationAdmin=()=>typeof cloudUser!=='undefined'&&cloudUser?.role==='admin';
+ let pinCache=null,pinLoading=false,pinRetryAt=0,pinMessage='';
+ function paintActivationPin(){
+  const old=document.querySelector('.ct-activation-pin'),tools=document.querySelector('.lg-topbar .lg-top-tools');
+  if(!activationAdmin()||!tools){old?.remove();pinCache=null;return;}
+  if(pinCache?.owner!==cloudUser.name)pinCache=null;
+  let el=old;
+  if(!el){
+   el=document.createElement('button');el.type='button';el.className='ct-activation-pin';
+   el.innerHTML='<span class="ct-pin-symbol" aria-hidden="true">▂▄▆</span><span>PIN</span><strong data-ct-pin-value>— — — —</strong>';
+   el.onclick=()=>{void refreshActivationPin(true);};tools.prepend(el);
+  }
+  const offline=navigator.onLine===false;
+  const paused=typeof cloudD1Paused==='function'&&cloudD1Paused();
+  const pending=typeof cloudQueue!=='undefined'&&Boolean(cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed));
+  const valid=pinCache&&pinCache.deadline>performance.now();
+  const blocked=typeof cloudBlocked!=='undefined'&&cloudBlocked;
+  const reconnecting=typeof cloudOffline!=='undefined'&&cloudOffline;
+  el.dataset.state=offline?'offline':paused||blocked?'blocked':pending?'pending':valid&&!reconnecting?'online':'waiting';
+  el.querySelector('[data-ct-pin-value]').textContent=valid&&!offline?pinCache.pin:'— — — —';
+  const message=offline?'Sin conexión a internet':paused?'Sincronización pausada por límite diario':blocked?'Conflicto pendiente':reconnecting?'Reconectando':pinMessage|| (pending?'Cambios pendientes de sincronizar':valid?'Conectado · PIN vigente':'Verificando PIN');
+  el.title=message+'. Pulsa para verificar el PIN.';
+  el.setAttribute('aria-label','PIN del administrador. '+message);
+ }
+ async function refreshActivationPin(manual=false){
+  paintActivationPin();
+  if(!activationAdmin()||pinLoading||navigator.onLine===false||document.visibilityState==='hidden'||typeof cloudApi!=='function'||!document.querySelector('.ct-activation-pin'))return;
+  if(typeof cloudD1Paused==='function'&&cloudD1Paused())return;
+  if(Date.now()<pinRetryAt||(!manual&&pinCache?.owner===cloudUser.name&&pinCache.deadline>performance.now()))return;
+  const owner=cloudUser.name;pinLoading=true;
+  try{
+   const start=performance.now(),result=await cloudApi('admin-pin?clock=1');
+   if(!activationAdmin()||cloudUser.name!==owner)return;
+   const ttl=Math.min(120000,result.expires-(Number.isFinite(result.serverNow)?result.serverNow:Date.now()))-(performance.now()-start);
+   if(!/^\d{4}$/.test(String(result.pin))||!Number.isFinite(ttl)||ttl<=0)throw Error('PIN inválido');
+   pinCache={owner,pin:String(result.pin),deadline:performance.now()+ttl};pinMessage='';pinRetryAt=0;
+  }catch(e){
+   if(activationAdmin()&&cloudUser.name===owner){
+    pinCache=null;pinRetryAt=Date.now()+30000;
+    pinMessage=e.status===401?'Sesión vencida':e.status===403?'Permiso no verificado':'No se pudo verificar el PIN';
+   }
+  }finally{pinLoading=false;paintActivationPin();}
+ }
+ setInterval(()=>{paintActivationPin();void refreshActivationPin();},10000);
+ window.addEventListener('online',()=>{void refreshActivationPin();});
+ window.addEventListener('offline',paintActivationPin);
+ document.addEventListener('visibilitychange',()=>{void refreshActivationPin();});
+
  window.lotigestConfirmAdminPin=async function(){
   if(!activationAdmin()||!contractIntakeAdmin())throw Error('Se requiere administrador con la nube sincronizada.');
   return true;
@@ -369,7 +416,7 @@
  render=function(){
   const result=contractDashboardPreviousRender.apply(this,arguments);
   if(page==='contracts')contractToolbarInTopbar();
-  document.querySelectorAll('.ct-activation-pin').forEach(el=>el.remove());
+  paintActivationPin();void refreshActivationPin();
   return result;
  };
  function update(key,val){state[key]=val;state.page=1;if(key==='stage'){state.block='all';state.solar='all';}else if(key==='block')state.solar='all';render();}
