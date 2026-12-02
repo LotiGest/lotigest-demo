@@ -1,3 +1,4 @@
+import {contractMonthlyAgreement} from '../../../contract-intake-core.mjs';
 import {encode,decode,readCollections} from './state-records.js';
 export {encode,decode} from './state-records.js';
 import {snapshot,cacheStatements} from './state-cache.js';
@@ -37,6 +38,7 @@ export function validate(state){
   const price=cents(s.price,'Precio de venta',1),down=cents(s.downPayment??0,'Prima'),opening=cents(s.openingPaid??0,'Saldo inicial abonado');prices.set(s.id,price);totals.set(s.id,opening);
   if(!['cash','credit'].includes(s.type)||down>price||opening>price)invalid('Modalidad o prima de venta inválida.');
   if(s.type==='credit'&&(!Number.isInteger(Number(s.months))||Number(s.months)<1||Number(s.months)>360||down>=price))invalid('Revisa la prima y el plazo del crédito (1 a 360 meses).');
+  if(s.monthlyAgreed!=null){try{contractMonthlyAgreement(s.price,s.downPayment,s.months,s.monthlyAgreed);}catch(e){invalid(e.message);}}
   date(s.date,'Fecha de venta');if(s.firstDueDate&&date(s.firstDueDate,'Primer vencimiento')<s.date)invalid('El primer vencimiento no puede ser anterior a la venta.');
  }
  for(const p of state.payments){

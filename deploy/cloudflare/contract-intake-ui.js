@@ -115,6 +115,26 @@ function contractIntakeManualCash(number){
  const n=Number(number);
  return Number.isFinite(n)?n.toLocaleString('es-HN',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
 }
+function contractMonthlyAgreementFields(value){
+ const set=value!=null&&value!=='';
+ return '<div class="contract-agreement"><label class="field-group"><span>Cuota acordada mayor (L) · opcional</span><span class="contract-agreement-control"><input name="monthlyAgreed" type="number" min="0.01" step="0.01" '+(set?'':'readonly')+' value="'+esc(value??'')+'" placeholder="Usar cuota automática"><button type="button" class="btn btn-outline btn-sm" data-contract-monthly-edit aria-label="Editar cuota acordada" title="Acordar una cuota mayor">✎</button></span></label><button type="button" class="btn btn-outline btn-sm" data-contract-monthly-auto>Volver a cuota automática</button><small>La cuota automática se conserva como referencia. El importe mayor se aplica al saldo como pago adicional, sin aumentar el precio.</small></div>';
+}
+document.addEventListener('click',event=>{
+ const edit=event.target.closest?.('[data-contract-monthly-edit]'),auto=event.target.closest?.('[data-contract-monthly-auto]');
+ if(!edit&&!auto)return;
+ const form=event.target.closest('form'),input=form?.elements.namedItem('monthlyAgreed');if(!input)return;
+ if(edit){input.readOnly=false;input.focus();input.select();}
+ else{input.value='';input.readOnly=true;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));}
+});
+function contractMonthlyEditAuto(form){
+ if(!form||form.id!=='contract-manage-edit')return;
+ const get=k=>form.elements.namedItem(k)?.value;
+ const price=Number(get('price')),down=Number(get('down')),months=Number(get('months'));
+ const automatic=Number.isFinite(price)&&price>down&&down>=0&&months>0?Math.round((price-down)/months*100)/100:null;
+ const label=form.querySelector('[data-contract-edit-auto]');
+ if(label)label.textContent='Cuota mensual automática: '+(automatic==null?'Revisa precio, prima y plazo':'L '+contractIntakeManualCash(automatic));
+}
+document.addEventListener('input',event=>{const form=event.target.closest?.('#contract-manage-edit');if(form)contractMonthlyEditAuto(form);});
 function contractIntakeManualFields(){
  const draft=contractIntakeWorking, v=draft?.values||{},rid=residence().id;
  const customer=draft?.preferredClientId?getClient(draft.preferredClientId):null;
@@ -222,8 +242,8 @@ function contractIntakeManualFields(){
   '<aside class="lg-contract-calc"><h4>Cálculo automático · 0 % interés</h4>'+
   '<div class="lg-contract-calc-row"><span>Precio del contrato</span><strong id="contract-auto-price">'+priceLabel+'</strong></div>'+
   '<div class="lg-contract-calc-row"><span>Saldo a financiar</span><strong id="contract-auto-financed">'+finText+'</strong></div>'+
-  '<div class="lg-contract-calc-row lg-contract-payment-row"><span>Cuota mensual</span><strong id="contract-auto-monthly">'+monthlyText+'</strong></div>'+
-  '<small>El precio original de Predios ('+(inventoryTotal===null?'sin registrar':'L '+contractIntakeManualCash(inventoryTotal))+') no cambia si modificas las condiciones de este contrato.</small></aside></div>'+
+  '<div class="lg-contract-calc-row lg-contract-payment-row"><span>Cuota mensual automática</span><strong id="contract-auto-monthly">'+monthlyText+'</strong></div>'+
+  contractMonthlyAgreementFields(v.monthlyAgreed)+'<small>El precio original de Predios ('+(inventoryTotal===null?'sin registrar':'L '+contractIntakeManualCash(inventoryTotal))+') no cambia si modificas las condiciones de este contrato.</small></aside></div>'+
   '<input type="hidden" name="price" value="'+val(total??'')+'">'+
   '<input type="hidden" name="financed" value="'+val(financed??'')+'">'+
   '<input type="hidden" name="monthly" value="'+val(monthly??'')+'">';
@@ -683,7 +703,7 @@ async function contractIntakeRead(file){
 function contractIntakeData(form){
  const values=Object.fromEntries(new FormData(form));
  values.identity=contractIdentityFormat(values.identity);
- for(const key of ['areaVaras','areaM2','price','down','financed','monthly','months','pricePerVara']){
+ for(const key of ['areaVaras','areaM2','price','down','financed','monthly','monthlyAgreed','months','pricePerVara']){
   values[key]=values[key]===undefined||values[key]===''?null:Number(values[key]);
  }
  if(Object.keys(values).some(key=>/^extraLotId_/.test(key))){
@@ -863,7 +883,7 @@ async function contractIntakeSave(form){
     if(received&&!(fields.down>0))throw Error('Todos los solares deben tener una prima positiva si se marca como pagada.');
     const sale={id:'V-'+crypto.randomUUID(),clientId:client.id,lotId:lot.id,type:'credit',
      price:fields.price,downPayment:fields.down,months,date:data.date,firstDueDate:data.firstDueDate,
-     openingPaid:0,importedPaidInstallments:0,historical:false,source:'contract-manual',documentId:record.id};
+     monthlyAgreed:fields.monthlyAgreed??null,openingPaid:0,importedPaidInstallments:0,historical:false,source:'contract-manual',documentId:record.id};
     if(received){
     const payment={id:'P-'+crypto.randomUUID(),saleId:sale.id,date:data.primaDate,amount:fields.down,
      concept:'Prima',method:data.primaMethod,recordedAt:now,
@@ -949,7 +969,7 @@ async function contractIntakeConfirmActivation(form){
  if(!(price>down&&down>=0&&Number.isInteger(months)&&months>=1&&months<=360))throw Error('Importes del contrato inválidos.');
  const next=JSON.parse(JSON.stringify(db)),record=next.contractTexts.find(x=>x.id===d.id),target=next.lots.find(x=>x.id===lot.id);
  const sale={id:'V-'+crypto.randomUUID(),clientId:d.clientId,lotId:d.lotId,type:'credit',price,downPayment:down,months,date,firstDueDate,
-  openingPaid:0,importedPaidInstallments:0,historical:true,source:'contract-intake',documentId:record.id};
+  monthlyAgreed:d.structured?.monthlyAgreed??null,openingPaid:0,importedPaidInstallments:0,historical:true,source:'contract-intake',documentId:record.id};
  intakeConvertReservation(next,target,sale,new Date().toISOString());
  next.sales.unshift(sale);record.saleId=sale.id;record.status='active';record.structured={...record.structured,date,firstDueDate};record.updatedAt=new Date().toISOString();
  target.price=price;target.status='sold';target.mapDebtFlag=false;target.ownerClientId=d.clientId;delete target.pendingContractId;
@@ -1260,7 +1280,7 @@ function contractManageTerms(state,doc,data,today){
   if(changing&&owners.length)throw Error('Para cambiar montos o fechas con recibos históricos se requiere revisar las condiciones. Puedes corregir el solar conservando las condiciones y se trasladarán todos sus pagos.');
  }
  const monthly=Math.round((cents(price)-cents(down))/months)/100;
- return {sale,terms:{price,down,months,financed:(cents(price)-cents(down))/100,monthly,monthlyCalculated:monthly,date,firstDueDate}};
+ return {sale,terms:{price,down,months,financed:(cents(price)-cents(down))/100,monthly,monthlyCalculated:monthly,monthlyAgreed:contractMonthlyAgreement(price,down,months,data.monthlyAgreed),date,firstDueDate}};
 }
 // Correct the inventory reference without recreating the sale or its receipts.
 // Black is a map indicator, not a contractual lock. Only real links protect a lot.
@@ -1475,7 +1495,7 @@ function contractManageEditOpen(id){
  const d=contractManageRecord(id);
  if(!d){toast('El contrato no existe o está anulado.','error');return;}
  const lot=getLot(d.lotId),client=getClient(d.clientId),sale=db.sales.find(s=>s.id===d.saleId||s.lotId===d.lotId),v={...(d.structured||{})},financial=!sale||sale.type==='credit';
- if(sale){v.price=sale.price;v.down=sale.downPayment;v.months=sale.months;v.date=v.date||sale.date;v.firstDueDate=v.firstDueDate||sale.firstDueDate||contractSuggestedFirstDue(v.date);}
+ if(sale){v.monthlyAgreed=sale.monthlyAgreed??v.monthlyAgreed;v.price=sale.price;v.down=sale.downPayment;v.months=sale.months;v.date=v.date||sale.date;v.firstDueDate=v.firstDueDate||sale.firstDueDate||contractSuggestedFirstDue(v.date);}
  contractManageEditSnapshot={id,raw:JSON.stringify(db)};
  const field=(label,key,type='text')=>'<label class="field-group"><span>'+label+'</span><input name="'+key+'" type="'+type+'" '+(type==='number'?'min="0" step="0.01" ':'')+
   'value="'+esc(v[key]??'')+'" style="width:100%;min-width:0"></label>';
@@ -1483,7 +1503,7 @@ function contractManageEditOpen(id){
   ['Norte','north'],['Sur','south'],['Este','east'],['Oeste','west']].map(([label,key])=>field(label,key)).join('');
  const credit=financial?field('Precio pactado (L)','price','number')+field('Prima pactada (L)','down','number')+
   '<label class="field-group"><span>Plazo (meses)</span><input name="months" type="number" min="1" max="360" step="1" required value="'+esc(v.months??'')+'"></label>'+
-  field('Fecha del contrato','date','date')+field('Primera cuota','firstDueDate','date')+(sale&&!d.structured?.firstDueDate?'<p class="sm muted">La ficha no contiene la primera cuota pactada. Vencimiento sugerido sin período especial: '+esc(contractSuggestedFirstDue(v.date))+'. Verifica el documento original antes de guardar.</p>':''):'';
+  '<p class="sm muted" data-contract-edit-auto></p>'+contractMonthlyAgreementFields(v.monthlyAgreed)+field('Fecha del contrato','date','date')+field('Primera cuota','firstDueDate','date')+(sale&&!d.structured?.firstDueDate?'<p class="sm muted">La ficha no contiene la primera cuota pactada. Vencimiento sugerido sin período especial: '+esc(contractSuggestedFirstDue(v.date))+'. Verifica el documento original antes de guardar.</p>':''):'';
  showModal('Editar contrato',
   '<p style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong>'+esc(client?.name||v.name||'Cliente')+'</strong><button type="button" class="btn btn-outline btn-sm" data-contract-name-edit aria-label="Editar nombre del cliente" title="Editar nombre" aria-expanded="false" aria-controls="contract-name-field" style="padding:5px 9px;min-height:36px">✎</button><span> · DNI '+esc(client?.identity||v.identity||'')+'</span></p>'+
   '<div id="contract-name-field" hidden style="margin-bottom:16px"><label class="field-group" for="contract-client-name">Nombre completo del cliente</label><input id="contract-client-name" name="clientName" form="contract-manage-edit" autocomplete="name" maxlength="200" required disabled value="'+esc(client?.name||v.name||'')+'" style="width:100%;box-sizing:border-box"><small>Elige si es otra persona en este contrato o una corrección del mismo cliente.</small><label for="contract-name-scope" style="display:block;margin-top:8px">Aplicar cambio a</label><select id="contract-name-scope" name="clientNameScope" form="contract-manage-edit" disabled><option value="contract">Solo este contrato · otra persona</option><option value="client">Mismo cliente · todos sus contratos</option></select></div>'+
@@ -1494,7 +1514,7 @@ function contractManageEditOpen(id){
   '<label>Observaciones<textarea name="observations" maxlength="5000" rows="3">'+esc(v.observations||'')+'</textarea></label></form>',
   '<button class="btn btn-outline" data-action="close-modal" type="button">Cancelar</button>'+
   '<button class="btn btn-primary" type="submit" form="contract-manage-edit">Guardar cambios</button>',true);
- const form=document.getElementById('contract-manage-edit');if(form)contractRelocationFilter(form);
+ const form=document.getElementById('contract-manage-edit');contractMonthlyEditAuto(form);if(form)contractRelocationFilter(form);
 }
 async function contractManageEditSave(form){
  if(contractManageEditBusy)return;
@@ -1514,7 +1534,7 @@ async function contractManageEditSave(form){
  }
  if(financial){
   const {sale:target,terms}=contractManageTerms(next,record,data,businessToday());
-  const previous={price:target?.price??p.price,down:target?.downPayment??p.down,months:target?.months??p.months,date:target?.date??p.date,firstDueDate:target?.firstDueDate??p.firstDueDate};
+  const previous={price:target?.price??p.price,down:target?.downPayment??p.down,months:target?.months??p.months,monthlyAgreed:target?.monthlyAgreed??p.monthlyAgreed??null,date:target?.date??p.date,firstDueDate:target?.firstDueDate??p.firstDueDate};
   const changed=Object.keys(previous).some(key=>String(previous[key]??'')!==String(terms[key]??''));
   if((target&&changed)||moving){
    const reason=String(data.termsReason||'').trim(),pin=String(data.termsPin||'');
@@ -1524,9 +1544,9 @@ async function contractManageEditSave(form){
    try{await window.lotigestConfirmAdminPin(pin);
     if(!form.isConnected||!contractIntakeAdmin()||contractManageEditSnapshot?.id!==d.id||contractManageEditSnapshot.raw!==JSON.stringify(db))throw Error('La ventana o los datos cambiaron durante la confirmación. Abre nuevamente el contrato.');
     pinConfirmed=true;
-    if(target&&changed){const after={price:terms.price,down:terms.down,months:terms.months,date:terms.date,firstDueDate:terms.firstDueDate};
+    if(target&&changed){const after={price:terms.price,down:terms.down,months:terms.months,monthlyAgreed:terms.monthlyAgreed,date:terms.date,firstDueDate:terms.firstDueDate};
     record.termsEditHistory??=[];record.termsEditHistory.push({before:previous,after,reason,by:String(cloudUser.name),at:new Date().toISOString()});
-    Object.assign(target,{price:terms.price,downPayment:terms.down,months:terms.months,date:terms.date,firstDueDate:terms.firstDueDate});}
+    Object.assign(target,{price:terms.price,downPayment:terms.down,months:terms.months,monthlyAgreed:terms.monthlyAgreed,date:terms.date,firstDueDate:terms.firstDueDate});}
    }finally{contractManageEditBusy=false;}
   }
   Object.assign(p,terms);
@@ -1694,7 +1714,7 @@ function contractQuickPaint(form){
   const amount=v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))?money(Number(v)):'—';
   const row=(label,value)=>'<div class="cq-summary-line"><span>'+esc(label)+'</span><b>'+esc(value)+'</b></div>';
   summary.innerHTML=row('Cliente',customer?.name||data.name||'Pendiente')+lots.map(l=>row('Solar','Etapa '+l.stage+' · Bloque '+l.block+' · '+(l.sourceNumber||l.id))).join('')+
-   row('Precio total',amount(data.price))+row('Prima pactada',amount(data.down))+row('Saldo a financiar',amount(data.financed))+row('Plazo',data.months?data.months+' meses':'—')+row('Cuota mensual',amount(data.monthly));
+   row('Precio total',amount(data.price))+row('Prima pactada',amount(data.down))+row('Saldo a financiar',amount(data.financed))+row('Plazo',data.months?data.months+' meses':'—')+row('Cuota mensual automática',amount(data.monthly))+(data.monthlyAgreed?row('Cuota acordada',amount(data.monthlyAgreed)):'');
  }
  const cal=form.querySelector('[data-cq-calendar]');
  if(cal){

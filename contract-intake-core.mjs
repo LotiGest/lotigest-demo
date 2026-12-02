@@ -181,6 +181,7 @@ export function intakePlanLots(data,lots,residenceId){
   if(planned.reduce((s,r)=>s+cents(r.fields.price),0)!==cents(data.price))throw Error('La suma de precios de los solares debe coincidir con el precio total de la ficha.');
   if(planned.reduce((s,r)=>s+cents(r.fields.down),0)!==cents(data.down))throw Error('La suma de primas de los solares debe coincidir con la prima total de la ficha.');
  }
+ if(data.monthlyAgreed!=null&&data.monthlyAgreed!==''){const shares=contractMonthlyAgreementShares(planned,data.monthlyAgreed);planned.forEach((r,i)=>r.fields.monthlyAgreed=shares[i]);}
  return planned;
 }
 
@@ -195,4 +196,30 @@ export function intakeConvertReservation(state,lot,sale,at){
  const r=intakeReservationFor(state,lot.id,sale.clientId);
  if(r){r.status='converted';r.saleId=sale.id;r.convertedAt=at;lot.reservationId=null;}
  return r;
+}
+
+// La cuota acordada mayor es un compromiso de pago adicional, no un aumento del precio.
+export function contractMonthlyAgreement(price,down,months,value){
+ if(value==null||value==='')return null;
+ const financed=Math.round((Number(price)-Number(down))*100),term=Number(months);
+ const n=Number(value),cents=Math.round(n*100),automatic=Math.round(financed/term);
+ if(!Number.isSafeInteger(financed)||financed<=0||!Number.isInteger(term)||term<1||term>360||
+  !Number.isFinite(n)||!Number.isSafeInteger(cents)||Math.abs(n*100-cents)>.00001||cents<automatic||cents>financed)
+  throw Error('La cuota acordada debe ser igual o mayor que la automática, sin superar el saldo a financiar y con máximo dos decimales.');
+ return cents===automatic?null:cents/100;
+}
+export function contractMonthlyAgreementShares(planned,value){
+ const price=planned.reduce((n,r)=>n+Math.round(r.fields.price*100),0)/100;
+ const down=planned.reduce((n,r)=>n+Math.round(r.fields.down*100),0)/100;
+ const agreed=contractMonthlyAgreement(price,down,planned[0]?.fields.months,value);
+ if(agreed==null)return planned.map(()=>null);
+ const financed=planned.map(r=>Math.round((r.fields.price-r.fields.down)*100));
+ const base=planned.map((r,i)=>Math.round(financed[i]/Number(r.fields.months)));
+ const extra=Math.round(agreed*100)-base.reduce((a,b)=>a+b,0),total=financed.reduce((a,b)=>a+b,0);
+ if(extra<0)throw Error('La cuota acordada debe cubrir la suma de cuotas automáticas de los solares.');
+ let distributed=0;
+ return planned.map((r,i)=>{
+  const add=i===planned.length-1?extra-distributed:Math.floor(extra*financed[i]/total);distributed+=add;
+  return (base[i]+add)/100;
+ });
 }

@@ -420,3 +420,7 @@ html body #modal-root .cq-single-modal #contract-intake-clear{min-width:80px}
  html body #modal-root .cq-single-modal .modal-footer .btn{min-width:0!important;flex:1 1 120px!important}
 }
 @media(max-width:420px){html body #modal-root .cq-single-modal .lg-contract-solar-info{grid-template-columns:minmax(0,1fr)!important}}
+.contract-agreement{display:grid;gap:8px;padding:12px;margin:10px 0;border:1px solid var(--cp-border,#a0b998);border-radius:12px;background:var(--cp-surface,#f4faee)}
+.contract-agreement-control{display:flex;gap:8px;align-items:center}.contract-agreement-control input{width:100%;min-width:0}
+.contract-agreement-control input[readonly]{opacity:.75}.contract-agreement small{font-size:12px;line-height:1.5}
+.contract-agreement>[data-contract-monthly-auto]{justify-self:start}

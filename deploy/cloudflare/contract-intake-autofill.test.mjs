@@ -297,3 +297,23 @@ test('prima total distinta de lo pactado no registra contratos ni cobros',async(
  await assert.rejects(x.save({fields:x.fields}),/no coincide con la suma/);
  assert.equal(x.writes(),0);assert.equal(JSON.stringify(x.db()),before);
 });
+
+test('cuota automática permanece y cuota mayor se guarda en contrato y venta',async()=>{
+ const x=setup();x.fields.monthlyAgreed='4000';await x.save({fields:x.fields});
+ assert.equal(x.db().contractTexts[0].structured.monthly,2500);
+ assert.equal(x.db().contractTexts[0].structured.monthlyAgreed,4000);
+ assert.equal(x.db().sales[0].monthlyAgreed,4000);
+ assert.equal(x.db().sales[0].price,200000);assert.equal(x.db().sales[0].months,60);
+});
+test('rechaza cuota acordada menor sin registrar contrato ni venta',async()=>{
+ const x=setup();x.fields.monthlyAgreed='2000';const before=JSON.stringify(x.db());
+ await assert.rejects(x.save({fields:x.fields}),/cuota acordada/);assert.equal(JSON.stringify(x.db()),before);
+});
+test('cuota acordada en varios solares se distribuye sin repetir el total',async()=>{
+ const x=setup();x.fields.extraLotId_0='L2';x.fields.extraStage_0='2';
+ x.fields.solarPrice_0='200000';x.fields.solarPrice_1='250000';x.fields.solarDown_0='50000';x.fields.solarDown_1='50000';
+ x.fields.monthlyAgreed='7000';await x.save({fields:x.fields});
+ assert.equal(x.db().sales.length,2);
+ assert.equal(x.db().sales.reduce((n,s)=>n+s.monthlyAgreed,0),7000);
+ assert.ok(x.db().sales.every(s=>s.monthlyAgreed>0&&s.monthlyAgreed<7000));
+});

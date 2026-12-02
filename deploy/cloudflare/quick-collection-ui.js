@@ -32,6 +32,7 @@
    fields.querySelector('#pm-amount-slot')?.after(quick);
   }
   const quota=quick.querySelector('[data-qc-amount=quota]');
+  quota.textContent=sales.some(s=>Number(s.monthlyAgreed)>0)?'Cuota acordada':'Cuota completa';
   const prima=sales.reduce((n,s)=>n+Math.max(0,Number(s.downPayment||0)-paidAmount(s.id)),0);
   quota.disabled=!sales.length||prima>.009;
   quota.title=prima>.009?'Hay prima pendiente. Ingresa el monto que el cliente entrega para la prima.':'Completar una cuota pendiente por cada solar seleccionado';
@@ -49,7 +50,7 @@
    let cents=0;
    for(const sale of sales){
     const first=rows.filter(r=>r.saleId===sale.id&&r.remainingCents>0).sort((a,b)=>String(a.dueDate).localeCompare(String(b.dueDate)))[0];
-    if(first)cents+=first.remainingCents;
+    if(first)cents+=Math.min(Math.round(balance(sale)*100),sale.monthlyAgreed?Math.max(first.remainingCents,Math.round(Number(sale.monthlyAgreed)*100)):first.remainingCents);
    }
    if(!cents){toast('No hay cuotas pendientes para esta selección. Revisa el calendario.');return;}
    const apply=form.querySelector('#pm-apply');if(apply?.value==='settlement'){apply.value='auto';apply.dispatchEvent(new Event('change',{bubbles:true}));}

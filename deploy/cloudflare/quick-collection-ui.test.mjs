@@ -54,3 +54,12 @@ test('confirmación usa PDF real, estado sincero y solo continúa al preparar im
   assert.equal(JSON.stringify(w.paymentDraft),before);
  }finally{close();}
 });
+
+test('cobro ofrece cuota acordada mayor sin superar el saldo restante',()=>{
+ const {w,d,close}=boot();try{
+  w.sales[0].monthlyAgreed=4000;w.pmReferenceRefresh();
+  assert.equal(d.querySelector('[data-qc-amount=quota]').textContent,'Cuota acordada');
+  d.querySelector('[data-qc-amount=quota]').click();assert.equal(w.paymentDraft.amounts.S,'4000.00');
+  w.balance=()=>1500;d.querySelector('[data-qc-amount=quota]').click();assert.equal(w.paymentDraft.amounts.S,'1500.00');
+ }finally{close();}
+});
