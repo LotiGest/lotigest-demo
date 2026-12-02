@@ -106,12 +106,56 @@ function lgSingleReceiptPdf(m,printPair=false,paper='letter'){
  rule(65,104,197);rule(350,104,197);center('Recibí Conforme',65,89,197,13,false,ink);center('Entregó',350,89,197,13,false,ink);
  cmd.push(lime+' rg 0 61 m 170 105 390 28 612 65 c 612 0 l 0 0 l f','1 1 1 rg 0 49 m 170 95 390 18 612 55 c 612 0 l 0 0 l f',green+' rg 0 45 m 170 87 390 14 612 51 c 612 0 l 0 0 l f');
  center('LOTIGEST PRO',110,30,392,23,true,white);center('Sistema de Gestión de Lotificaciones',110,12,392,13,false,white);
- // Both printed pages reuse the exact same drawing and QR; only their label changes.
+
+ // Media carta horizontal: distribución propia, sin encoger la plantilla vertical.
+ const half=paper==='half';
+ if(half){
+  cmd.length=0;
+  if(brand.company)cmd.push(lgDocLogoCommand(brand.company,'Logo',18,331,78,51));else center('GRUPO H',18,353,78,14,true,green);
+  if(brand.residential)cmd.push(lgDocLogoCommand(brand.residential,'ResLogo',104,330,130,52));else center(m.residence||'Residencial',104,353,130,14,true,green);
+  rounded(242,344,253,32,8,green);center('RECIBO DE PAGO',248,354,241,19,true,white);
+  rounded(507,330,87,53,6,white,line);rect(507,366,87,17,green);
+  center('Recibo N.º',511,371,79,9,true,white);center(m.reference,512,346,77,17,true,red);
+  box(18,212,264,103,'DATOS DEL CLIENTE');
+  field('Cliente',m.client,28,278,244);
+  field('Identidad',m.identity||'No registrada',28,246,137);
+  field('Teléfono',m.phone||'No registrado',171,246,101);
+  box(18,105,264,98,'DATOS DEL TERRENO');
+  text('Contrato: '+(m.contracts.join(' / ')||'Por verificar'),28,166,10,true,ink,244);
+  const locations=m.lots.map(l=>'Etapa '+(l.stage||'?')+' · Bloque '+(l.block||'?')+' · Solar '+(l.solar||'?')).join(' / ');
+  const locationLines=wrap(locations||'Solar por verificar',47);
+  locationLines.slice(0,2).forEach((v,i)=>text(v+(i===1&&locationLines.length>2?' ... (ver historial)':''),28,148-i*13,10,false,ink,244));
+  text('Área: '+(area===null?'Por verificar':area.toFixed(2)+' m² / '+(area*1.4312).toFixed(2)+' v²'),28,113,9,false,ink,244);
+  rounded(294,255,300,60,6,white,line);rect(294,294,300,21,green);
+  text('CONCEPTO',304,301,10,true,white,183);center('MONTO',499,301,85,10,true,white);
+  rule(493,255,0);cmd.push(line+' RG .6 w 493 255 m 493 315 l S');
+  wrap(m.concept,35).slice(0,2).forEach((v,i)=>text(v,304,278-i*12,10,true,ink,180));
+  center(cash(m.amount),498,272,89,13,true,ink);
+  box(294,105,300,140,'RESUMEN FINANCIERO');
+  const balances=[['Total del contrato',m.total],['Saldo anterior',m.before],['Abono recibido',m.amount],['Total abonado',m.paid],['Saldo pendiente',m.after]];
+  balances.forEach(([label,value],i)=>{
+   const y=208-i*21;
+   if(i===4)rounded(301,y-6,286,19,4,'1 .86 .89');
+   else rule(304,y-7,280);
+   text(label,304,y,10,true,i===4?red:green,157);
+   text(cash(value),467,y,11,true,i===4?red:ink,117);
+  });
+  rounded(18,73,576,24,5,white,line);
+  text('Fecha del pago: '+date(m.date),26,82,9,true,green,182);
+  text('Próxima cuota: '+(m.next?date(m.next):m.after===0?'Crédito cancelado':'Por verificar'),214,82,9,true,green,215);
+  text('Método: '+m.method,439,82,9,true,green,147);
+  rule(40,38,192);center('Recibí conforme',40,26,192,9,false,ink);
+  rule(380,38,192);center('Entregó',380,26,192,9,false,ink);
+  if(m.qr){try{
+   const q=receiptQrModel(m.qr),n=q.getModuleCount(),u=45/(n+8);
+   for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x))rect((283+(x+4)*u).toFixed(3),(20+(n+3-y)*u).toFixed(3),u.toFixed(3),u.toFixed(3),'0 0 0');
+  }catch{text('QR no disponible',269,42,7,false,muted,75);}}
+  rect(0,0,612,17,green);center('LOTIGEST PRO · Sistema de Gestión de Lotificaciones',18,5,576,9,true,white);
+ }
+ // Original y copia usan los mismos datos, distribución y código QR.
  const stream=cmd.join('\n'),labels=printPair?['ORIGINAL','COPIA']:[''];
- const half=paper==='half',scale=half?396/612:1,offsetY=half?(612-792*scale)/2:0;
- const streams=labels.map(label=>stream+(label?'\n'+green+' rg BT /F2 10 Tf 1 0 0 1 450 580 Tm ('+label+') Tj ET':''));
- if(half)for(let i=0;i<streams.length;i++)streams[i]='q '+scale+' 0 0 '+scale+' 0 '+offsetY+' cm\n'+streams[i]+'\nQ';
- const media=half?'396 612':'612 792';
+ const streams=labels.map(label=>stream+(label?'\n'+green+' rg BT /F2 '+(half?'8':'10')+' Tf 1 0 0 1 '+(half?'518 334':'450 580')+' Tm ('+label+') Tj ET':''));
+ const media=half?'612 396':'612 792';
  const logoId=5+streams.length*2;
  const objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids ['+streams.map((_,i)=>(5+i*2)+' 0 R').join(' ')+'] /Count '+streams.length+' >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
  const resources='<< /Font << /F1 3 0 R /F2 4 0 R >> '+(logos.length?'/XObject << '+logos.map(([key],i)=>'/'+key+' '+(logoId+i)+' 0 R').join(' ')+' >>':'')+' >>';

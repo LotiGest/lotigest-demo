@@ -17,10 +17,20 @@ test('impresión genera original y copia idénticos con un solo correlativo y de
  const single=new TextDecoder('latin1').decode(await renderer(model).arrayBuffer());assert.match(single,/\/Count 1\b/);assert.doesNotMatch(single,/\(COPIA\)/);
 });
 
-test('media carta real, una página para PDF y dos para impresión',async()=>{
+test('media carta horizontal, una página para PDF y dos para impresión',async()=>{
  const model={reference:'5526',client:'Cliente ficticio',contracts:[],lots:[],applications:[],amount:3500,date:'2026-11-28',concept:'Abono',method:'Efectivo',branding:{}};
  for(const pair of [false,true]){
   const pdf=new TextDecoder('latin1').decode(await renderer(model,pair,'half').arrayBuffer());
-  assert.match(pdf,/\/MediaBox \[0 0 396 612\]/);assert.match(pdf,new RegExp('/Count '+(pair?2:1)+'\\b'));assert.match(pdf,/ cm\n/);
+  assert.match(pdf,/\/MediaBox \[0 0 612 396\]/);assert.match(pdf,new RegExp('/Count '+(pair?2:1)+'\\b'));assert.match(pdf,/DATOS DEL CLIENTE/);assert.match(pdf,/RESUMEN FINANCIERO/);
  }
+});
+
+test('media carta horizontal imprime original y copia con cifras guardadas',async()=>{
+ const model={reference:'005526',client:'CLIENTE DE EJEMPLO',contracts:['CM-0001'],lots:[{stage:1,block:'A',solar:'1',area:200}],applications:[],amount:3500,total:250000,paid:33500,after:216500,before:220000,date:'2026-12-01',next:'2027-01-01',concept:'Abono mensual',method:'Efectivo',branding:{}};
+ const pdf=new TextDecoder('latin1').decode(await renderer(model,true,'half').arrayBuffer());
+ const streams=[...pdf.matchAll(/stream\n([\s\S]*?)\nendstream/g)].map(x=>x[1]);
+ assert.equal(streams.length,2);assert.match(streams[0],/ORIGINAL/);assert.match(streams[1],/COPIA/);
+ assert.equal(streams[0].replace('(ORIGINAL)','(COPIA)'),streams[1]);
+ for(const value of ['250,000.00','220,000.00','3,500.00','33,500.00','216,500.00','005526'])assert.ok(streams[0].includes(value));
+ assert.match(pdf,/MediaBox \[0 0 612 396\]/);
 });

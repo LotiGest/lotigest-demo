@@ -184,7 +184,7 @@ document.addEventListener('click',e=>{const button=e.target.closest?.('[data-pap
 // Confirmación de guardado: imprimir 2, compartir 1 o continuar sin emitir.
 function lgReceiptPaperSize(){try{return localStorage.getItem('lotigest.receiptPaper')==='half'?'half':'letter';}catch{return 'letter';}}
 function lgSetReceiptPaperSize(size){try{localStorage.setItem('lotigest.receiptPaper',size==='half'?'half':'letter');}catch{}}
-function lgReceiptPaperOptions(){const size=lgReceiptPaperSize();return '<option value="letter" '+(size==='letter'?'selected':'')+'>Carta (8.5 × 11)</option><option value="half" '+(size==='half'?'selected':'')+'>Media carta (5.5 × 8.5)</option>';}
+function lgReceiptPaperOptions(){const size=lgReceiptPaperSize();return '<option value="letter" '+(size==='letter'?'selected':'')+'>Carta (8.5 × 11)</option><option value="half" '+(size==='half'?'selected':'')+'>Media carta horizontal (8.5 × 5.5)</option>';}
 function receiptSavedOptions(kind,id){
  const rows=kind==='owner'?(db.ownerPayments||[]).filter(p=>p.id===id):paymentReceiptRows(id);
  if(!rows.length)return;
