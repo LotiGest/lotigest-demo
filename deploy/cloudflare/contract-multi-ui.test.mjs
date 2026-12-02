@@ -15,9 +15,17 @@ test('fichas directas en Nuevo contrato: agrega solares, conserva importes y no 
   app.change('[name=lotId]','MULTI-L0');await until(()=>app.d.querySelector('.cq-form'));
   assert.equal(app.d.querySelectorAll('[data-cqm-card]').length,1);
   assert.equal(app.d.querySelector('[data-cqm-open]'),null);
+  const term=app.d.querySelector('[name=months]');
+  assert.equal(app.d.querySelectorAll('[name=months]').length,1);
+  assert.equal(term.closest('[data-cqm-card]').dataset.cqmCard,'0');
+  assert.equal(term.closest('.field-group').previousElementSibling.querySelector('[name=down]').name,'down');
+  assert.ok(term.closest('.field-group').nextElementSibling.matches('.cqm-calc'));
   app.input('[name=solarPrice_0]','245000');app.input('[name=down]','30000');app.input('[name=months]','60');
   app.click('[data-contract-intake-add]');await until(()=>app.d.querySelector('.cqm-form'));
   assert.equal(app.d.querySelectorAll('[data-cqm-card]').length,2);
+  assert.equal(app.d.querySelectorAll('[name=months]').length,1);
+  assert.equal(app.d.querySelector('[name=months]').value,'60');
+  assert.equal(app.d.querySelector('[name=months]').closest('.field-group').previousElementSibling.querySelector('[name=solarDown_0]').name,'solarDown_0');
   assert.equal(Number(app.d.querySelector('[name=solarPrice_0]').value),245000);
   assert.equal(Number(app.d.querySelector('[name=solarDown_0]').value),30000);
   assert.equal(app.d.querySelector('[name=name]').value,'CLIENTE MULTISOLAR FICTICIO');
