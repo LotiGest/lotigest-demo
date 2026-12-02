@@ -85,3 +85,84 @@
   paint(form);
  });
 })();
+
+
+/* Mobile-only wizard. All original controls remain in one form and are never disabled. */
+(()=>{
+ const media=window.matchMedia('(max-width: 1000px) and (pointer: coarse)');
+ const steps=[['client'],['lots'],['terms','dates'],['summary','extras']];
+ const titles=['Cliente','Solares y financiamiento','Fechas y condiciones','Revisión final'];
+ const initialized=new WeakSet();
+ const mobile=()=>media.matches;
+ const formNow=()=>document.querySelector('#contract-intake-form.cqm-form');
+ const stepOf=field=>steps.findIndex(areas=>areas.includes(field.closest('[data-cq-area]')?.dataset.cqArea));
+ const current=()=>Math.max(0,Math.min(3,Number(contractIntakeWorking?.mobileStep)||0));
+ const style=document.createElement('style');
+ style.textContent=`
+ html body #modal-root .cq-mobile-wizard.cqm-modal [data-cq-mobile-hidden]{display:none!important}
+ html body #modal-root .cq-mobile-wizard.cqm-modal .cqm-form{display:flex!important;flex-direction:column!important;gap:10px!important}
+ #modal-root .cq-mobile-wizard .cqm-form>[data-cq-area]{width:100%!important;box-sizing:border-box}
+ #modal-root .cq-mobile-wizard .cqm-cards{grid-template-columns:minmax(0,1fr)!important}
+ #modal-root .cq-mobile-wizard .cq-mobile-progress{margin:0 0 10px;padding:10px;border-radius:10px;background:var(--lgc-card);color:var(--lgc-ink);border:1px solid var(--lgc-line)}
+ #modal-root .cq-mobile-progress progress{display:block;width:100%;height:8px;margin-top:7px;accent-color:#168448}
+ #modal-root .cq-mobile-wizard .modal-footer [data-cq-mobile-nav]{flex:1 1 120px!important;min-height:44px}
+ #modal-root .modal:not(.cq-mobile-wizard) [data-cq-mobile-nav],#modal-root .modal:not(.cq-mobile-wizard) .cq-mobile-progress{display:none!important}
+ `;
+ document.head.append(style);
+ function sync(form,scroll=false){
+  const modal=form?.closest('.modal'),footer=modal?.querySelector('.modal-footer');if(!footer)return;
+  const isMobile=mobile(),step=current();
+  modal.classList.toggle('cq-mobile-wizard',isMobile);
+  for(const panel of form.querySelectorAll(':scope > [data-cq-area]'))panel.toggleAttribute('data-cq-mobile-hidden',isMobile&&!steps[step].includes(panel.dataset.cqArea));
+  let progress=modal.querySelector('.cq-mobile-progress');
+  if(!progress){progress=document.createElement('div');progress.className='cq-mobile-progress';progress.innerHTML='<strong aria-live="polite" data-cq-mobile-label></strong><progress max="4" aria-label="Progreso del contrato"></progress>';form.before(progress);}
+  const label=progress.querySelector('[data-cq-mobile-label]'),caption='Paso '+(step+1)+' de 4 · '+titles[step];
+  if(label.textContent!==caption)label.textContent=caption;
+  progress.querySelector('progress').value=step+1;
+  let back=footer.querySelector('[data-cq-mobile-nav="back"]'),next=footer.querySelector('[data-cq-mobile-nav="next"]');
+  if(!back){back=document.createElement('button');back.type='button';back.className='btn btn-outline';back.dataset.cqMobileNav='back';back.textContent='← Anterior';footer.prepend(back);}
+  if(!next){next=document.createElement('button');next.type='button';next.className='btn btn-primary';next.dataset.cqMobileNav='next';next.textContent='Siguiente →';footer.append(next);}
+  back.toggleAttribute('data-cq-mobile-hidden',!isMobile||step===0);
+  next.toggleAttribute('data-cq-mobile-hidden',!isMobile||step===3);
+  for(const b of footer.querySelectorAll('#contract-intake-save,[data-cq-again]'))b.toggleAttribute('data-cq-mobile-hidden',isMobile&&step!==3);
+  footer.querySelector('#contract-intake-clear')?.toggleAttribute('data-cq-mobile-hidden',isMobile&&step!==0);
+  if(scroll){const body=modal.querySelector('.modal-content');if(body)body.scrollTop=0;}
+ }
+ function go(form,step,scroll=true){if(!contractIntakeWorking)return;contractIntakeWorking.mobileStep=step;sync(form,scroll);}
+ function showInvalid(form,field){
+  const step=stepOf(field);if(step>=0&&step!==current())go(form,step,false);
+  for(let el=field.parentElement;el&&el!==form;el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;
+ }
+ const mount=contractQuickMount;
+ contractQuickMount=function(...args){
+  const result=mount(...args),form=formNow();
+  if(form&&!initialized.has(form)){initialized.add(form);sync(form);}
+  return result;
+ };
+ media.addEventListener?.('change',()=>{const form=formNow();if(form)sync(form);});
+ document.addEventListener('invalid',event=>{
+  const form=event.target.closest?.('.cqm-form');
+  if(form&&mobile())showInvalid(form,event.target);
+ },true);
+ document.addEventListener('click',event=>{
+  const nav=event.target.closest?.('[data-cq-mobile-nav]');
+  if(!nav||!mobile())return;
+  const form=formNow();if(!form||contractIntakeWorking?.busy)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  const step=current();
+  if(nav.dataset.cqMobileNav==='back'){go(form,Math.max(0,step-1));return;}
+  if(step>=3)return;
+  // Use native validation only for controls on the current visible step.
+  for(const field of form.querySelectorAll('input,select,textarea')){
+   if(stepOf(field)!==step||field.disabled||field.type==='hidden'||!field.willValidate||field.id==='cq-reviewed')continue;
+   if(!field.checkValidity()){showInvalid(form,field);field.reportValidity();field.focus();return;}
+  }
+  contractIntakeRememberExtras(form);contractQuickPaint(form);
+  go(form,step+1);
+ },true);
+ const ready=contractQuickReadyToSave;
+ contractQuickReadyToSave=function(form){
+  if(form?.classList.contains('cqm-form')&&mobile()&&current()!==3){toast('Avanza hasta la revisión final para guardar el contrato.','error');return false;}
+  return ready(form);
+ };
+})();

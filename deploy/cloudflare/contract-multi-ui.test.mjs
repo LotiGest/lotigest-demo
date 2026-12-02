@@ -15,6 +15,8 @@ test('fichas directas en Nuevo contrato: agrega solares, conserva importes y no 
   app.change('[name=lotId]','MULTI-L0');await until(()=>app.d.querySelector('.cq-form'));
   assert.equal(app.d.querySelectorAll('[data-cqm-card]').length,1);
   assert.equal(app.d.querySelector('[data-cqm-open]'),null);
+  assert.equal(app.d.querySelector('.cq-mobile-wizard'),null);
+  assert.equal(app.d.querySelectorAll('[data-cq-area][data-cq-mobile-hidden]').length,0);
   const term=app.d.querySelector('[name=months]');
   assert.equal(app.d.querySelectorAll('[name=months]').length,1);
   assert.equal(term.closest('[data-cqm-card]').dataset.cqmCard,'0');
@@ -55,6 +57,30 @@ test('fichas directas en Nuevo contrato: agrega solares, conserva importes y no 
   const docs=stored.contractTexts.filter(d=>d.clientId===client.id);assert.equal(docs.length,2);
   assert.equal(new Set(docs.map(d=>d.contractGroupId)).size,1);
   assert.equal(stored.lots.find(l=>l.id==='MULTI-L2').status,'available');
+  assert.deepEqual(server.errors,[]);
+ }finally{app.close();}
+});
+
+test('celular: navega por pasos sin recrear campos y mantiene el formulario completo en escritorio',async()=>{
+ const server=await setup(),app=boot(server,undefined,{},html=>html.replace("const media=window.matchMedia('(max-width: 1000px) and (pointer: coarse)');","const media={matches:true,addEventListener(){}};"));
+ try{
+  await login(app,server);
+  app.click('[data-page=contracts]');app.click('[data-contract-intake-open]');
+  await until(()=>app.d.querySelector('.cq-mobile-wizard'));
+  assert.match(app.d.querySelector('[data-cq-mobile-label]').textContent,/Paso 1 de 4/);
+  assert.equal(app.d.querySelector('[data-cq-area=client]').hasAttribute('data-cq-mobile-hidden'),false);
+  assert.equal(app.d.querySelector('[data-cq-area=lots]').hasAttribute('data-cq-mobile-hidden'),true);
+  assert.equal(app.d.querySelector('#contract-intake-save').hasAttribute('data-cq-mobile-hidden'),true);
+  app.input('[name=name]','CLIENTE FICTICIO');
+  app.input('[name=identity]','0801199012345');
+  app.change('[name=phone]','99999999');
+  app.click('[data-cq-mobile-nav=next]');
+  assert.match(app.d.querySelector('[data-cq-mobile-label]').textContent,/Paso 2 de 4/);
+  app.click('[data-contract-intake-add]');await until(()=>app.d.querySelectorAll('[data-cqm-card]').length===2);
+  await until(()=>/Paso 2 de 4/.test(app.d.querySelector('[data-cq-mobile-label]')?.textContent));
+  app.click('[data-cq-mobile-nav=back]');
+  assert.match(app.d.querySelector('[data-cq-mobile-label]').textContent,/Paso 1 de 4/);
+  assert.equal(app.d.querySelector('[name=name]').value,'CLIENTE FICTICIO');
   assert.deepEqual(server.errors,[]);
  }finally{app.close();}
 });
