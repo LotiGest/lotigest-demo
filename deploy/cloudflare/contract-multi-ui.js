@@ -43,6 +43,15 @@
   for(const name of ['solarPrice_0',count>1?'solarDown_0':'down']){
    const input=field(form,name),wrap=input?.closest('.field-group');if(wrap)primary.append(wrap);
   }
+  // Reuse the single validated purchase term immediately after the first down payment.
+  const months=field(form,'months')?.closest('.field-group');
+  if(months){
+   months.classList.add('cqm-term-inline');
+   months.style.gridTemplateColumns='minmax(0,1fr)';
+   const label=months.querySelector('span');if(label)label.textContent=count>1?'Plazo común (meses) · Todos los solares':'Plazo (meses)';
+   const input=months.querySelector('input');if(input){input.inputMode='numeric';input.style.width='100%';}
+   primary.append(months);
+  }
   const cards=[primary,...extras];cards.forEach((card,i)=>{
    card.classList.add('cqm-card');card.dataset.cqmCard=String(i);
    const legend=card.querySelector(':scope > legend');if(legend)legend.remove();
@@ -59,7 +68,6 @@
   lots.append(grid);
   const actions=lots.querySelector('.lg-contract-lot-actions');if(actions){lots.querySelector('h3')?.after(actions);const add=actions.querySelector('button');if(add)add.textContent='+ Agregar solar';}
   const totals=document.createElement('div');totals.className='cqm-totals';totals.innerHTML=[['Precio total','price'],['Prima total','down'],['Saldo total','financed'],['Cuota mensual total','monthly']].map(([label,key])=>'<div><span>'+label+'</span><strong data-cqm-total="'+key+'">—</strong></div>').join('')+'<small>Totales automáticos · La prima pactada no registra un pago.</small>';lots.append(totals);
-  const months=field(form,'months')?.closest('.field-group');if(months)terms.append(months);
   const note=document.createElement('p');note.className='sm muted';note.textContent='Una compra para el mismo cliente y fecha. Cada solar conserva su precio, prima y saldo.';lots.append(note);
   contractIntakeManualRecalculate(form);paint(form);
  }
