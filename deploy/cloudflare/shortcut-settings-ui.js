@@ -211,11 +211,11 @@
 
 (function installLotigestReleaseSettings(){
  'use strict';
- const original=settingsPage;
- settingsPage=function(){
+ const original=backupPage;
+ backupPage=function(){
   const base=original.apply(this,arguments);
   if(cloudUser?.role!=='admin'||location.hostname!=='lotigestpro.pages.dev')return base;
-  return '<section class="card card-padding" id="lg-system-releases" style="margin-bottom:16px"><h2>Actualizaciones del sistema</h2><p>Versión de este equipo: <strong>'+esc(CLOUD_BUILD_VERSION)+'</strong></p><button type="button" class="btn btn-outline" data-lg-releases-refresh>Consultar versiones y almacenamiento</button><div data-lg-releases-body aria-live="polite" style="margin-top:12px">Consulta el historial de Cloudflare y la capacidad de la base de datos.</div></section>'+base;
+  return base+'<section class="card card-padding" id="lg-system-releases" style="margin-top:18px;margin-bottom:16px"><h2>Actualizaciones del sistema</h2><p>Versión de este equipo: <strong>'+esc(CLOUD_BUILD_VERSION)+'</strong></p><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-primary" data-action="cloud-manual-update">Actualizar versión</button><button type="button" class="btn btn-outline" data-lg-releases-refresh>Consultar versiones y almacenamiento</button></div><div data-lg-releases-body aria-live="polite" style="margin-top:12px">Consulta el historial de Cloudflare y la capacidad de la base de datos.</div></section>';
  };
  let busy=false;
  const mb=n=>Number.isFinite(n)?(n/1000000).toLocaleString('es-HN',{maximumFractionDigits:2})+' MB':'No disponible';
