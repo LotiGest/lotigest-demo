@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setup,boot,login,saved,until} from './test-ui.mjs';
-for(const entry of ['[data-cqm-open]','[data-contract-intake-add]'])test('compra multisolar desde '+entry+': conserva importes, evita duplicados y no inventa pagos',async()=>{
+test('fichas directas en Nuevo contrato: agrega solares, conserva importes y no inventa pagos',async()=>{
  const server=await setup();let app=boot(server);
  try{
   await login(app,server);const snapshot=await server.read(),s=snapshot.state,rid=s.currentResidence||s.residences[0].id;
@@ -13,8 +13,10 @@ for(const entry of ['[data-cqm-open]','[data-contract-intake-add]'])test('compra
   app.change('[name=stage]','1');await until(()=>app.d.querySelector('.cq-form'));
   app.change('[name=block]','QA');await until(()=>app.d.querySelector('.cq-form'));
   app.change('[name=lotId]','MULTI-L0');await until(()=>app.d.querySelector('.cq-form'));
-  app.input('[name=contractTotalPrice]','245000');app.input('[name=down]','30000');app.input('[name=months]','60');
-  app.click(entry);await until(()=>app.d.querySelector('.cqm-form'));
+  assert.equal(app.d.querySelectorAll('[data-cqm-card]').length,1);
+  assert.equal(app.d.querySelector('[data-cqm-open]'),null);
+  app.input('[name=solarPrice_0]','245000');app.input('[name=down]','30000');app.input('[name=months]','60');
+  app.click('[data-contract-intake-add]');await until(()=>app.d.querySelector('.cqm-form'));
   assert.equal(app.d.querySelectorAll('[data-cqm-card]').length,2);
   assert.equal(Number(app.d.querySelector('[name=solarPrice_0]').value),245000);
   assert.equal(Number(app.d.querySelector('[name=solarDown_0]').value),30000);

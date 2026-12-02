@@ -447,3 +447,8 @@ html body #modal-root .cqm-modal .cqm-card .lg-contract-solar-info{grid-template
 }
 /* Los totales de esta vista se muestran una sola vez bajo las tarjetas. */
 .cqm-form .cq-total-box,.cqm-form [data-cq-area=terms]>.notice-card,.cqm-form .lg-contract-calc>small{display:none!important}
+/* Fichas dentro del registro original: agregar solares conserva la misma ventana. */
+.cqm-form [data-cq-area=lots]>.lg-contract-lot-actions{display:flex;justify-content:flex-end;margin:0 0 12px}
+.cqm-form .cqm-card .lg-contract-base-price{display:none!important}
+.cqm-card>h4{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.cqm-card h4 .cqm-remove{position:static!important;display:inline-flex!important;align-items:center;justify-content:center;background:transparent!important;color:inherit!important;border:0!important;text-decoration:underline;font-size:12px!important;padding:4px!important;width:auto!important;height:auto!important;min-height:30px!important}
