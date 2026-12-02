@@ -424,3 +424,26 @@ html body #modal-root .cq-single-modal #contract-intake-clear{min-width:80px}
 .contract-agreement-control{display:flex;gap:8px;align-items:center}.contract-agreement-control input{width:100%;min-width:0}
 .contract-agreement-control input[readonly]{opacity:.75}.contract-agreement small{font-size:12px;line-height:1.5}
 .contract-agreement>[data-contract-monthly-auto]{justify-self:start}
+.cqm-launch{margin-top:12px;width:100%;white-space:normal}
+html body #modal-root .cqm-modal .cqm-form{grid-template-areas:"client client" "lots lots" "terms dates" "summary extras" "alert alert"!important}
+.cqm-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+html body #modal-root .cqm-card{border:1px solid var(--lgc-line,#a0b998);border-radius:13px;min-width:0;padding:12px!important;margin:0!important;background:var(--lgc-card,#fff)}
+.cqm-card h4{margin:0 0 8px;padding:10px;border-radius:8px;background:var(--lgc-green,#e8f5dd);color:var(--lgc-ink,#174327);font-size:21px}
+.cqm-location{font-weight:750;margin:8px 0 12px}
+html body #modal-root .cqm-modal .cqm-card .lg-contract-lot-fields,html body #modal-root .cqm-card>.form-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+.cqm-card>.field-group,.cqm-card .field-group:has(.cqm-pencil){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;margin:10px 0}
+.cqm-card .field-group:has(.cqm-pencil)>span:first-child{grid-column:1/-1;font-weight:700}
+.cqm-card .field-group:has(.cqm-pencil) input{min-width:0;width:100%}
+.cqm-pencil{min-width:36px!important;min-height:38px!important}
+.cqm-calc p{display:flex;justify-content:space-between;gap:10px;padding:9px;background:var(--lgc-green,#ecf8dc);border-radius:9px;margin:8px 0}.cqm-calc strong{text-align:right;white-space:nowrap}
+.cqm-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;border:1px solid var(--lgc-line);border-radius:12px;padding:14px;margin-top:14px;text-align:center}
+.cqm-totals strong{display:block;font-size:22px;color:var(--lgc-ink);margin-top:6px}.cqm-totals small{grid-column:1/-1}
+.cqm-form .cq-total-box label:has([name=contractPriceMode]),.cqm-form .cq-total-box label:has([name=contractTotalPrice]),.cqm-form .cq-total-box label:has([name=contractTotalPrima]),.cqm-form .cq-total-box>p{display:none!important}
+.cqm-form .lg-contract-calc>h4,.cqm-form .lg-contract-calc>.lg-contract-calc-row,.cqm-form .lg-contract-term-fields>.notice-card{display:none!important}
+html body #modal-root .cqm-modal .cqm-card .lg-contract-solar-info{grid-template-columns:minmax(0,1fr)!important}
+@media(max-width:850px){
+ html body #modal-root .cqm-modal .cqm-form{grid-template-columns:minmax(0,1fr)!important;grid-template-areas:"client" "lots" "terms" "dates" "summary" "extras" "alert"!important}
+ .cqm-cards{grid-template-columns:minmax(0,1fr)}.cqm-totals{grid-template-columns:repeat(2,minmax(0,1fr))}.cqm-totals strong{font-size:19px}
+}
+/* Los totales de esta vista se muestran una sola vez bajo las tarjetas. */
+.cqm-form .cq-total-box,.cqm-form [data-cq-area=terms]>.notice-card,.cqm-form .lg-contract-calc>small{display:none!important}
