@@ -371,8 +371,7 @@ function cloudActivateUpdate(){if(!cloudUserRequestedUpdate||cloudAuthBusy||docu
 async function cloudPrepareOffline(){
  if(!('serviceWorker' in navigator))return;
  try{
-  const hadController=Boolean(navigator.serviceWorker.controller);let reloaded=false;
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(cloudUserRequestedUpdate&&hadController&&!reloaded&&!(cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed))&&!activeModal){reloaded=true;location.reload();}});
+  // La única navegación de actualización ocurre al terminar cloudManualUpdate.
   cloudRegistration=await navigator.serviceWorker.register('/service-worker.js',{updateViaCache:'none'});navigator.serviceWorker.ready.then(()=>{const label=document.getElementById('cloud-offline-readiness');if(label)label.textContent='Inicio sin conexión preparado en este equipo.';});
  }catch{cloudStatus('No se pudo preparar el arranque sin conexión. El guardado sigue disponible; vuelve a intentar con internet.',true);}
 }
@@ -398,7 +397,10 @@ async function cloudManualUpdate(){
   if(typeof info.version!=='string'||!/^[0-9]+\.[0-9]+\.[0-9]+$/.test(info.version))throw Error('Versión del servidor inválida.');
   const current=CLOUD_BUILD_VERSION.split('.').map(Number),latest=info.version.split('.').map(Number);
   const newer=latest.some((v,i)=>v>current[i]&&latest.slice(0,i).every((n,j)=>n===current[j]));
-  if(!confirm(newer?'¿Instalar LOTIGEST '+info.version+'? La pantalla se recargará sin eliminar pagos.':'Tienes la versión '+CLOUD_BUILD_VERSION+'. ¿Volver a cargarla desde internet para reparar la pantalla?'))return;
+  if(!newer){toast('LOTIGEST '+CLOUD_BUILD_VERSION+' ya está actualizado. Tus datos se sincronizan por separado.');return;}
+  if(!confirm('¿Instalar LOTIGEST '+info.version+'? La pantalla se recargará sin eliminar pagos.'))return;
+  const updateHasPendingChanges=()=>cloudBlocked||cloudBusy||(cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed));
+  if(updateHasPendingChanges()){cloudStatus('Guarda y sincroniza los cambios pendientes antes de actualizar.',true);return;}
   cloudUserRequestedUpdate=true;
   const registration='serviceWorker' in navigator?(cloudRegistration||await navigator.serviceWorker.getRegistration()):null;
   if(registration){
@@ -429,6 +431,7 @@ async function cloudManualUpdate(){
   }
   // La navegación lleva un parámetro nuevo; el Service Worker obtiene la página de la red.
   // Es una acción exclusivamente manual, nunca desde el guardado ni al entrar.
+  if(updateHasPendingChanges()){cloudUserRequestedUpdate=false;cloudStatus('Se detectaron cambios pendientes. Sincronízalos antes de actualizar.',true);return;}
   location.replace('/?lotigestVersion='+encodeURIComponent(info.version)+'&manual='+Date.now());
  }catch(error){
   cloudUserRequestedUpdate=false;
@@ -450,6 +453,8 @@ setTimeout(cloudPrepareOffline,0);
 // Aviso automático de versiones; instalar sigue siendo una acción del usuario.
 let cloudVersionChecking=false,cloudVersionCheckedAt=0,cloudAvailableVersion=null;
 const CLOUD_DISMISSED_RELEASE='lotigest_dismissed_release_v1';
+const CLOUD_SEEN_RELEASE='lotigest_seen_release_v1';
+function cloudSeenRelease(){try{return localStorage.getItem(CLOUD_SEEN_RELEASE);}catch{return null;}}
 function cloudDismissedRelease(){try{return localStorage.getItem(CLOUD_DISMISSED_RELEASE);}catch{return null;}}
 function cloudVersionIsNewer(value){
  if(typeof value!=='string'||!/^\d+\.\d+\.\d+$/.test(value))return false;
@@ -464,21 +469,26 @@ async function cloudCheckAvailableVersion(){
  try{
   const response=await fetch('/version.json?check='+Date.now(),{cache:'no-store',signal:controller.signal});
   if(!response.ok)return;
-  const info=await response.json();if(!cloudVersionIsNewer(info.version))return;
+  const info=await response.json();
+  if(!cloudVersionIsNewer(info.version)){
+   if(info.version===CLOUD_BUILD_VERSION){const notice=document.getElementById('lgUpdateNotice');if(notice)notice.hidden=true;}
+   return;
+  }
   cloudAvailableVersion=info.version;
-  if(cloudDismissedRelease()===info.version)return;
+  if(cloudDismissedRelease()===info.version||cloudSeenRelease()===info.version)return;
   const notice=document.getElementById('lgUpdateNotice'),version=document.getElementById('lgUpdateVersion'),now=document.getElementById('lgUpdateNow'),later=document.getElementById('lgUpdateLater');
   if(!notice||!now)return;
-  if(version)version.textContent='LOTIGEST '+info.version+' ya está disponible.';
+  if(version)version.textContent='LOTIGEST '+info.version+' disponible. Puedes seguir trabajando e instalarla desde el menú de tu usuario.';
   now.dataset.action='cloud-manual-update';
   if(later&&!later.dataset.cloudBound){later.dataset.cloudBound='true';later.addEventListener('click',()=>{try{localStorage.setItem(CLOUD_DISMISSED_RELEASE,cloudAvailableVersion);}catch{}notice.hidden=true;});}
   notice.style.bottom='calc(115px + env(safe-area-inset-bottom, 0px))';
   notice.hidden=false;
+  try{localStorage.setItem(CLOUD_SEEN_RELEASE,info.version);}catch{}
  }catch{/* Una comprobación sin conexión no interrumpe el trabajo. */}
  finally{clearTimeout(timer);cloudVersionChecking=false;}
 }
 window.addEventListener('focus',cloudCheckAvailableVersion);
 window.addEventListener('online',cloudCheckAvailableVersion);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){void cloudCheckAvailableVersion();cloudBackgroundRefresh();}});
-setInterval(cloudCheckAvailableVersion,120000);
+setInterval(cloudCheckAvailableVersion,600000);
 setTimeout(cloudCheckAvailableVersion,3500);

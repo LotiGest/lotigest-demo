@@ -1,1 +1,1 @@
-{"version":"1.0.100","notes":"Restaura el PIN y el indicador de conexión en la barra superior, sin pedir PIN al administrador y sin consultas repetidas mientras esté vigente."}
+{"version":"1.0.101","notes":"Aviso una sola vez por nueva versión; sincronizar pagos no actualiza el programa. Instalación manual protegida y limpieza de cachés antiguas sin tocar registros."}

@@ -22,3 +22,16 @@ test('release notice ignores data revisions and dismissal survives a new session
  ({ctx,nodes}=boot());await ctx.cloudCheckAvailableVersion();assert.equal(nodes.lgUpdateNotice.hidden,true);
  version='1.0.97';vm.runInContext('cloudVersionCheckedAt=0',ctx);await ctx.cloudCheckAvailableVersion();assert.equal(nodes.lgUpdateNotice.hidden,false);
 });
+
+test('aviso una sola vez aunque se reinicie la aplicación sin pulsar Más tarde',async()=>{
+ const storage=new Map();let version='1.0.96';
+ function boot(){
+  const nodes={lgUpdateNotice:{hidden:true,style:{}},lgUpdateVersion:{},lgUpdateNow:{dataset:{}},lgUpdateLater:{dataset:{},addEventListener(){}}};
+  const ctx={CLOUD_BUILD_VERSION:'1.0.95',AbortController,setTimeout,clearTimeout,setInterval(){},navigator:{onLine:true},window:{addEventListener(){}},document:{visibilityState:'visible',addEventListener(){},getElementById:k=>nodes[k]},localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},fetch:async()=>({ok:true,json:async()=>({version,revision:Math.random()})})};
+  vm.createContext(ctx);vm.runInContext(source.slice(source.indexOf('let cloudVersionChecking=')),ctx);return {ctx,nodes};
+ }
+ let a=boot();await a.ctx.cloudCheckAvailableVersion();assert.equal(a.nodes.lgUpdateNotice.hidden,false);
+ a=boot();await a.ctx.cloudCheckAvailableVersion();assert.equal(a.nodes.lgUpdateNotice.hidden,true);
+ version='1.0.97';vm.runInContext('cloudVersionCheckedAt=0',a.ctx);await a.ctx.cloudCheckAvailableVersion();assert.equal(a.nodes.lgUpdateNotice.hidden,false);
+ version='1.0.95';vm.runInContext('cloudVersionCheckedAt=0',a.ctx);await a.ctx.cloudCheckAvailableVersion();assert.equal(a.nodes.lgUpdateNotice.hidden,true);
+});

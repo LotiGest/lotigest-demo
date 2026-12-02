@@ -5,8 +5,8 @@ const CORE=['/','/acceso-nube.js','/payment-fields.mjs','/version.json','/manife
 const OPTIONAL=['/altos-arrayan-vista-proyecto.webp'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(SHELL).then(cache=>cache.addAll(CORE))));
 self.addEventListener('message',event=>{if(event.data?.type==='ACTIVATE_UPDATE')self.skipWaiting();});
-// Activate immediately; map images and CDN assets are cached when actually requested.
-self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const name of await caches.keys())if(name.startsWith('lotigest-shell-')&&name!==SHELL)await caches.delete(name);await self.clients.claim();})()));
+// La nueva versión espera la instalación manual; al activarse limpia solo cachés antiguas de la aplicación.
+self.addEventListener('activate',event=>event.waitUntil((async()=>{for(const name of await caches.keys())if(((name.startsWith('lotigest-shell-')&&name!==SHELL)||(name.startsWith('lotigest-resources-')&&name!==RESOURCES)))await caches.delete(name);await self.clients.claim();})()));
 async function network(request,ms=5000){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),ms);try{return await fetch(request,{signal:controller.signal});}finally{clearTimeout(timer);}}
 self.addEventListener('fetch',event=>{
  const request=event.request,url=new URL(request.url);

@@ -32,3 +32,13 @@ test('new release stays separate, optional image failure does not block installa
  assert.equal(await (await next.fetch('/')).text(),'release-39');assert.equal(next.stores.has('lotigest-shell-38'),false);
  assert.equal(next.fetch('/api/app/state','cors'),undefined);assert.equal(next.fetch('/api/app/state','cors','PUT'),undefined);
 });
+
+test('limpieza conserva datos y cachés vigentes, elimina solo versiones antiguas de LOTIGEST',async()=>{
+ const r=runtime();await r.install();
+ await r.caches.open('lotigest-shell-38');await r.caches.open('lotigest-resources-v0');
+ await r.caches.open('lotigest-resources-v1');await r.caches.open('documentos-usuario');
+ await r.activate();
+ assert.equal(r.stores.has('lotigest-shell-38'),false);
+ assert.equal(r.stores.has('lotigest-resources-v0'),false);
+ for(const name of ['lotigest-shell-39','lotigest-resources-v1','documentos-usuario'])assert.equal(r.stores.has(name),true);
+});
