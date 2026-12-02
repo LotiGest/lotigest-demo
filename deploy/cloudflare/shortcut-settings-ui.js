@@ -207,3 +207,57 @@
  document.addEventListener('dragend',()=>{dragId=null;},true);
  window.lotigestShortcuts={ready:true,defaults,load:scLoad,normalize:normalizeShortcut,run:runShortcut,format:shortcutLabel};
 })();
+
+
+(function installLotigestReleaseSettings(){
+ 'use strict';
+ const original=settingsPage;
+ settingsPage=function(){
+  const base=original.apply(this,arguments);
+  if(cloudUser?.role!=='admin'||location.hostname!=='lotigestpro.pages.dev')return base;
+  return '<section class="card card-padding" id="lg-system-releases" style="margin-bottom:16px"><h2>Actualizaciones del sistema</h2><p>Versión de este equipo: <strong>'+esc(CLOUD_BUILD_VERSION)+'</strong></p><button type="button" class="btn btn-outline" data-lg-releases-refresh>Consultar versiones y almacenamiento</button><div data-lg-releases-body aria-live="polite" style="margin-top:12px">Consulta el historial de Cloudflare y la capacidad de la base de datos.</div></section>'+base;
+ };
+ let busy=false;
+ const mb=n=>Number.isFinite(n)?(n/1000000).toLocaleString('es-HN',{maximumFractionDigits:2})+' MB':'No disponible';
+ const root=()=>document.querySelector('#lg-system-releases [data-lg-releases-body]');
+ const safe=x=>esc(String(x??''));
+ async function request(method='GET',page=1,payload){
+  const response=await fetch('/api/app/system-releases?'+new URLSearchParams({page,currentVersion:CLOUD_BUILD_VERSION}),{method,credentials:'same-origin',cache:'no-store',headers:payload?{'Content-Type':'application/json'}:{},body:payload?JSON.stringify(payload):undefined});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error||'Cloudflare no respondió.');
+  return data;
+ }
+ async function refresh(page=1){
+  if(busy)return;busy=true;const target=root();if(!target){busy=false;return;}
+  target.textContent='Consultando Cloudflare…';
+  try{
+   const data=await request('GET',page);if(!target.isConnected)return;
+   const s=data.storage||{},known=Number.isFinite(s.used)&&Number.isFinite(s.max)&&s.max>0,remaining=known?Math.max(0,s.max-s.used):null,pct=known?Math.max(0,Math.min(100,s.used/s.max*100)):0;
+   let html='<h3>Almacenamiento de datos (D1)</h3><p>Ocupado: <strong>'+mb(s.used)+'</strong> · Disponible: <strong>'+mb(remaining)+'</strong> · Límite: '+mb(s.max)+'</p>';
+   if(known)html+='<progress aria-label="Almacenamiento utilizado" max="100" value="'+pct+'" style="width:100%;accent-color:#4a9760"></progress><p>'+pct.toFixed(2)+'% utilizado</p>';
+   else html+='<p class="sm muted">La capacidad máxima depende del plan D1 configurado.</p>';
+   if(!data.configured){target.innerHTML=html+'<p>El historial requiere autorización privada de Cloudflare en el servidor.</p>';return;}
+   html+='<h3>Historial de versiones</h3><p class="sm muted">Descargar código ZIP no incluye datos de clientes. Eliminar retira el despliegue de Cloudflare, no los datos D1.</p>';
+   if(!data.versions.length)html+='<p>No hay versiones en esta página.</p>';
+   for(const v of data.versions){
+    const label=v.version?'LOTIGEST '+v.version:'Versión sin identificar',active=v.active?' · Actual en Cloudflare':v.version===CLOUD_BUILD_VERSION?' · Actual en este equipo':'';
+    const download=typeof v.download==='string'&&/^https:\/\/github\.com\/LotiGest\/lotigest-demo\/archive\/[a-f0-9]{40}\.zip$/i.test(v.download)?'<a class="btn btn-outline" href="'+safe(v.download)+'" target="_blank" rel="noopener noreferrer">Descargar ZIP</a>':'';
+    const remove=v.protected?'<span class="sm muted">Protegida</span>':'<button type="button" class="btn btn-outline" data-lg-release-delete="'+safe(v.id)+'" data-lg-release-name="'+safe(label)+'" data-lg-release-page="'+page+'">Eliminar</button>';
+    html+='<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line,#ccc);padding:12px 0"><div style="flex:1;min-width:160px"><strong>'+safe(label+active)+'</strong><div class="sm muted">'+safe(v.date?new Date(v.date).toLocaleString('es-HN'):'')+' · '+safe(v.status)+'</div></div>'+download+remove+'</div>';
+   }
+   html+='<div style="display:flex;gap:8px">'+(page>1?'<button type="button" class="btn btn-outline" data-lg-release-page-nav="'+(page-1)+'">Anterior</button>':'')+(data.hasNext?'<button type="button" class="btn btn-outline" data-lg-release-page-nav="'+(page+1)+'">Siguiente</button>':'')+'</div>';
+   target.innerHTML=html;
+  }catch(e){target.textContent=e.message;}finally{busy=false;}
+ }
+ document.addEventListener('click',async e=>{
+  const button=e.target.closest?.('[data-lg-releases-refresh],[data-lg-release-page-nav],[data-lg-release-delete]');
+  if(!button||busy)return;
+  if(button.hasAttribute('data-lg-release-delete')){
+   if(!confirm('¿Eliminar '+button.dataset.lgReleaseName+' de Cloudflare? No se podrá restaurar ese despliegue. Los clientes y pagos no se borrarán.'))return;
+   busy=true;button.disabled=true;
+   try{await request('DELETE',1,{id:button.dataset.lgReleaseDelete,currentVersion:CLOUD_BUILD_VERSION});toast('Versión eliminada de Cloudflare.');}
+   catch(e){toast(e.message);}
+   finally{busy=false;button.disabled=false;await refresh(Number(button.dataset.lgReleasePage)||1);}
+  }else await refresh(Number(button.dataset.lgReleasePageNav)||1);
+ });
+})();
