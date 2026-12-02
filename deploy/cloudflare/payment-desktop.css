@@ -236,3 +236,34 @@
  html body .lg-topbar .lg-top-title .pd-back-clients:focus-visible{outline:2px solid #48bd74;outline-offset:3px}
  html body.lotigest-dark .lg-topbar .lg-top-title .pd-back-clients{background:#254f40;color:#e9fff2;border-color:#699582}
 }
+/* Cobro rápido: dos columnas, importe destacado y confirmación con recibo real. */
+.qc-amount-actions{display:flex;gap:8px;flex-wrap:wrap}.qc-amount-actions button{flex:1}
+.qc-after{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:13px;margin:12px;border-radius:12px;background:#e8f6d6;color:#17492b}.qc-after strong{font-size:23px;text-align:right}
+.lotigest-dark .qc-after{background:#29452e;color:#d9f4b3}
+.qc-saved{display:grid;gap:10px}.qc-saved>p,.qc-saved>h3{margin:0}.qc-saved>h3{font-size:32px;color:#237638}
+.qc-saved [role=status]{padding:14px;border-radius:12px;background:#fff0d2;color:#78521b;font-weight:700}
+.qc-saved [data-confirmed=true]{background:#dff5d3;color:#195a2c}
+.qc-receipt-preview{width:100%;height:280px;border:1px solid #9cb5a0;border-radius:12px;background:white}
+.qc-saved-modal{max-width:900px!important}.qc-saved-modal .modal-footer{display:flex;gap:9px;flex-wrap:wrap}
+.qc-saved-modal [data-qc-print-next]{background:#a9eb48;color:#16391e;font-weight:800}
+@media(min-width:901px){
+ html body.cp-inline-payment #modal-root .qc-payment .pm-reference-layout{grid-template-columns:minmax(0,.9fr) minmax(0,1.2fr)!important}
+ html body.cp-inline-payment #modal-root .qc-payment .pm-reference-client{grid-area:1 / 1!important}
+ html body.cp-inline-payment #modal-root .qc-payment .pm-reference-entry{grid-area:1 / 2!important}
+ html body.cp-inline-payment #modal-root .qc-payment .pm-reference-side{grid-area:2 / 1 / 3 / 3!important;display:grid;grid-template-columns:1fr 1fr}
+ html body.cp-inline-payment #modal-root .qc-payment .pm-reference-calendar{grid-area:3 / 1 / 4 / 3!important}
+ html body.cp-inline-payment #modal-root .qc-payment .pm-reference-history{grid-area:4 / 1 / 5 / 3!important}
+ html body.cp-inline-payment #modal-root .qc-payment .pm-reference-progress{grid-area:auto!important}
+ html body.cp-inline-payment #modal-root .qc-payment .pm-reference-entry #pm-amount-slot>label{display:flex;flex-direction:column;align-items:stretch}
+ html body.cp-inline-payment #modal-root .qc-payment .pm-reference-entry .pm-currency-control{min-height:66px!important;background:#f2fae9;border:1px solid #91ae83;border-radius:12px}
+ html body.cp-inline-payment #modal-root .qc-payment .pm-reference-entry .pm-currency-control input.pm-currency-visible{font-size:34px!important;min-height:61px!important;height:61px!important;text-align:center;font-weight:800}
+ html body.cp-inline-payment #modal-root .qc-payment .pm-reference-entry .qc-amount-actions{order:1}
+ html body.cp-inline-payment #modal-root .qc-payment .pm-reference-entry .pm-primary-reference{order:2}
+ html body.cp-inline-payment #modal-root .qc-payment .pm-reference-entry .pm-primary-date{order:3}
+ html body.cp-inline-payment #modal-root .qc-payment .pm-save{background:#acec4b!important;color:#183c23!important;min-height:48px!important;border:0!important}
+ html body.cp-inline-payment #modal-root .qc-payment .pd-client-info{padding:8px;background:var(--cp-surface);border-radius:10px}
+ .qc-saved-modal .modal-content{padding:22px}
+ .qc-saved{grid-template-columns:1fr 1.15fr;align-items:start;column-gap:24px}
+ .qc-saved>*{grid-column:1}.qc-saved>iframe{grid-column:2;grid-row:1 / 7;height:300px}
+}
+@media(max-width:900px){.qc-after{margin:10px 0}.qc-after strong{font-size:19px}.qc-receipt-preview{height:220px}}
