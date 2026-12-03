@@ -1,4 +1,4 @@
 {
-  "version": "1.0.115",
-  "notes": "Nueva sección Contabilidad: libro diario de primas y abonos, filtros por semana, mes, año, fechas y lotificadora, resumen y PDF."
+  "version": "1.0.116",
+  "notes": "Libro diario PDF con los mismos logos de Grupo H y de la residencial que los recibos de pagos, repetidos en cada página."
 }
