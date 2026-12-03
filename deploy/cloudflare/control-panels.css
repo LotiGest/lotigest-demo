@@ -314,3 +314,7 @@ html body.cp-inline-payment:has(#modal-root .modal-cover:not(:has(.lg-payment-mo
 @media print{html body .cp-floating{display:none!important}html body:has(.lotigest-shell){padding-bottom:0}}
 
 html body .cp-floating .cp-launcher-logo{display:block;width:42px;height:42px;object-fit:contain;background:white;border-radius:50%;padding:3px;box-sizing:border-box;pointer-events:none}
+.mora-solar-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px;margin:12px 0}
+.mora-solar{display:grid;gap:5px;padding:12px;border:1px solid var(--cp-border);border-radius:10px;background:var(--cp-surface);color:var(--cp-text)}
+.pm-solar-arrears{margin:12px 0;padding-top:10px;border-top:1px solid var(--cp-border)}
+.pm-solar-arrears h4{margin:0 0 7px}.pm-solar-arrears p{font-size:12px;line-height:1.5;margin:6px 0}

@@ -6,6 +6,7 @@ export function purchasePaymentKey(state,sale){
  if(!sale)return '';
  const lot=(state.lots||[]).find(l=>l.id===sale.lotId);
  const date=String(sale.date||'');
+ if(typeof sale.paymentPurchaseGroup==='string'&&sale.paymentPurchaseGroup)return JSON.stringify([sale.clientId,lot?.residenceId||null,'manual',sale.paymentPurchaseGroup]);
  // No unir ventas de fecha desconocida por suposición.
  return JSON.stringify([sale.clientId,lot?.residenceId||null,/^\d{4}-\d{2}-\d{2}$/.test(date)?date:'sin-fecha:'+sale.id]);
 }
@@ -177,7 +178,8 @@ export function validateNewMonthlyPayments(before,after,{partialActor=null}={}){
  }
 }
 
-// Reparte un único recibo por el peso de las cuotas; todos los cálculos son en centavos.
+// Cubre cada cuota y reparte el excedente por igual. Los parciales conservan
+// el peso de las cuotas; las primas se distribuyen por su importe pendiente.
 export function splitClientPayment(state,saleIds,totalCents,date=null,application='auto'){
  const ids=expandPurchaseCreditIds(state,saleIds);
  if(!ids.length||!Number.isSafeInteger(totalCents)||totalCents<=0)throw Error('Ingresa un total de abono válido.');
@@ -195,12 +197,17 @@ export function splitClientPayment(state,saleIds,totalCents,date=null,applicatio
  const primaTotal=rows.reduce((n,r)=>n+r.primaRemaining,0);
  // No distribuir una prima por el peso de las mensualidades: cada solar
  // recibe solamente lo que aún le falta de prima, en centavos.
- if(application==='prima'||(application==='auto'&&primaTotal>0)){
+ const isPrima=application==='prima'||(application==='auto'&&primaTotal>0);
+ if(isPrima){
   if(totalCents>primaTotal)throw Error('El monto supera la prima pendiente. Prima pendiente total: L '+(primaTotal/100).toFixed(2));
   for(const row of rows){row.remaining=row.primaRemaining;row.weight=row.primaRemaining;}
  }
  if(totalCents>rows.reduce((n,r)=>n+r.remaining,0))throw Error('El total supera el saldo pendiente de los solares.');
  let rest=totalCents;
+ const base=rows.reduce((n,r)=>n+Math.min(r.weight,r.remaining),0);
+ if(!isPrima&&totalCents>=base){
+  for(const row of rows){row.cents=Math.min(row.weight,row.remaining);rest-=row.cents;row.weight=1;}
+ }
  while(rest>0){
   const active=rows.filter(r=>r.remaining>r.cents),weight=active.reduce((n,r)=>n+r.weight,0),budget=rest;
   for(const r of active){const part=Math.min(r.remaining-r.cents,Number(BigInt(budget)*BigInt(r.weight)/BigInt(weight)));r.cents+=part;rest-=part;}
