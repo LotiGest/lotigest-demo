@@ -68,12 +68,12 @@ function lgSingleReceiptPdf(m,printPair=false,paper='letter'){
   cmd.push('Q');
  };
  cmd.push(green+' rg 0 792 m 0 689 l 139 792 l f',lime+' rg 0 745 m 50 779 86 782 156 792 c 125 792 l 0 722 l f');
- if(brand.company)cmd.push(lgDocLogoCommand(brand.company,'Logo',88,668,146,118));else center('GRUPO H',88,715,146,26,true,green);
+ if(brand.company)cmd.push(lgDocLogoCommand(brand.company,'Logo',88,668,146,118));else center(brand.companyName||'GRUPO H',88,715,146,26,true,green);
  cmd.push(green+' RG 1 w 242 677 m 242 776 l S');
- if(brand.residential)cmd.push(lgDocLogoCommand(brand.residential,'ResLogo',252,669,279,117));else center(m.residence||'Residencial',252,716,279,24,true,green);
+ if(brand.residential)cmd.push(lgDocLogoCommand(brand.residential,'ResLogo',252,669,279,117));else center(brand.name||m.residence||'Residencial',252,716,279,24,true,green);
  cmd.push(lime+' rg 247 672 m 328 704 382 651 528 683 c 403 640 333 692 247 672 c f',green+' rg 247 669 m 330 692 400 649 528 680 c 407 636 330 686 247 669 c f');
  rounded(52,596,356,47,18,green);cmd.push('1 1 1 RG 2 w 68 605 24 30 re S 73 628 m 86 628 l S 73 620 m 86 620 l S 73 613 m 83 613 l S');
- center('RECIBO DE PAGO',100,610,297,29,true,white);
+ center(brand.receiptTitle||'RECIBO DE PAGO',100,610,297,29,true,white);
  rounded(435,589,153,72,10,'1 .98 .93',line);rounded(435,636,153,25,8,green);rect(435,636,153,10,green);center('Recibo N.°',440,644,143,16,true,white);center(m.reference,443,601,137,34,true,red);
  rounded(16,452,580,122,10,white,line);cmd.push(line+' RG .9 w 310 465 m 310 561 l S');
  icon('person',30,532);text('Cliente:',68,554,14,true,green,230);text(m.client,68,537,16,true,ink,230);
@@ -87,6 +87,7 @@ function lgSingleReceiptPdf(m,printPair=false,paper='letter'){
  rounded(16,368,580,70,8,white,green);rounded(16,411,580,27,8,green);rect(16,411,580,11,green);
  rect(414,369,181,42,'0.85 0.96 0.73');cmd.push(line+' RG .8 w 414 369 m 414 438 l S');
  center('CONCEPTO DEL PAGO',22,419,385,17,true,white);center('MONTO',421,419,168,17,true,white);
+ if(brand.receiptTitle&&brand.companyName)text(brand.companyName+' · '+(brand.name||m.residence||''),25,581,9,false,green,400);
  const description=wrap(m.concept,47);description.slice(0,2).forEach((s,i)=>text(s+(i===1&&description.length>2?' ... (ver historial)':''),30,393-i*15,15,true,ink,373));
  center(cash(m.amount),420,382,170,23,true,ink);
  rounded(16,250,322,105,10,white,line);
@@ -114,11 +115,12 @@ function lgSingleReceiptPdf(m,printPair=false,paper='letter'){
  const half=paper==='half';
  if(half){
   cmd.length=0;
-  if(brand.company)cmd.push(lgDocLogoCommand(brand.company,'Logo',18,331,78,51));else center('GRUPO H',18,353,78,14,true,green);
-  if(brand.residential)cmd.push(lgDocLogoCommand(brand.residential,'ResLogo',104,330,130,52));else center(m.residence||'Residencial',104,353,130,14,true,green);
-  rounded(242,344,253,32,8,green);center('RECIBO DE PAGO',248,354,241,19,true,white);
+  if(brand.company)cmd.push(lgDocLogoCommand(brand.company,'Logo',18,331,78,51));else center(brand.companyName||'GRUPO H',18,353,78,14,true,green);
+  if(brand.residential)cmd.push(lgDocLogoCommand(brand.residential,'ResLogo',104,330,130,52));else center(brand.name||m.residence||'Residencial',104,353,130,14,true,green);
+  rounded(242,344,253,32,8,green);center(brand.receiptTitle||'RECIBO DE PAGO',248,354,241,19,true,white);
   rounded(507,330,87,53,6,white,line);rect(507,366,87,17,green);
   center('Recibo N.º',511,371,79,9,true,white);center(m.reference,512,346,77,17,true,red);
+  if(brand.receiptTitle&&brand.companyName)text(brand.companyName+' · '+(brand.name||m.residence||''),20,319,8,false,green,560);
   box(18,212,264,103,'DATOS DEL CLIENTE');
   field('Cliente',m.client,28,278,244);
   field('Identidad',m.identity||'No registrada',28,246,137);

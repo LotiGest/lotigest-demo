@@ -1,4 +1,1 @@
-{
-  "version": "1.0.116",
-  "notes": "Libro diario PDF con los mismos logos de Grupo H y de la residencial que los recibos de pagos, repetidos en cada página."
-}
+{"version":"1.0.117","notes":"Configuración de logos, nombres de lotificadora y residencial y título del recibo."}

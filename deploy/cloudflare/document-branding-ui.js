@@ -20,8 +20,8 @@ function lgDocumentBranding(rid,state=db){
  const r=(state.residences||[]).find(x=>x.id===rid);
  const logos=state.company?.residenceLogos||{};
  const explicit=r&&Object.prototype.hasOwnProperty.call(logos,r.id);
- const fallback=r&&/altos\s+del\s+arrayan/i.test(r.name.normalize('NFD').replace(/[\u0300-\u036f]/g,''))&&typeof pmStatementArrayanLogo!=='undefined'?{data:'data:image/jpeg;base64,'+pmStatementArrayanLogo,width:600,height:224}:null;
- return {company:lgValidDocLogo(state.company?.logo),residential:lgValidDocLogo(explicit?logos[r.id]:fallback),name:r?.name||''};
+ const fallback=r&&(r.builtin==='arrayan'||/altos\s+del\s+arrayan/i.test(r.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'')))&&typeof pmStatementArrayanLogo!=='undefined'?{data:'data:image/jpeg;base64,'+pmStatementArrayanLogo,width:600,height:224}:null;
+ return {company:lgValidDocLogo(state.company?.logo),residential:lgValidDocLogo(explicit?logos[r.id]:fallback),name:r?.name||'',companyName:r?.companyName||state.company?.name||'GRUPO H',receiptTitle:state.company?.receiptTitles?.[rid]||'RECIBO DE PAGO'};
 }
 function lgDocLogoCommand(logo,key,x,y,w,h){
  if(!logo)return '';
@@ -42,7 +42,12 @@ function lgDocumentBrandHtml(rid){
  documentLogoSettings=function(){
   const rid=(db.residences||[]).some(r=>r.id===selectedRid)?selectedRid:residence().id;
   const b=lgDocumentBranding(rid);
-  return '<section class="card card-padding" id="lg-document-brand-settings"><h3>Logos de documentos impresos</h3><div class="form-grid"><div class="field-group"><label>Logo general · '+esc(db.company.name||'GRUPO H')+'</label><div>'+preview(b.company,'Logo general')+'</div><label class="btn btn-primary">Cambiar logo<input id="company-logo-file" type="file" accept="image/png,image/jpeg,image/webp" hidden></label> <button class="btn btn-outline" type="button" data-action="company-logo-remove">Quitar</button></div><div class="field-group"><label for="lg-brand-residence">Residencial</label><select id="lg-brand-residence">'+(db.residences||[]).map(r=>'<option value="'+esc(r.id)+'" '+(r.id===rid?'selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select><div>'+preview(b.residential,b.name)+'</div><label class="btn btn-primary">Cambiar logo residencial<input id="lg-residence-logo-file" type="file" accept="image/png,image/jpeg,image/webp" hidden></label> <button type="button" class="btn btn-outline" id="lg-residence-logo-remove">Quitar</button></div></div><small class="muted">PNG, JPG o WebP. Hasta 1600 píxeles de resolución, conservando las proporciones. Cada residencial conserva su propio logo.</small></section>';
+  const names = `<div class="form-grid">
+   <label>Lotificadora de esta residencial<input id="lg-brand-company-name" maxlength="100" value="${esc(b.companyName)}"></label>
+   <label>Nombre de la residencial<input id="lg-brand-residence-name" maxlength="100" value="${esc(b.name)}"></label>
+   <label>Título del recibo<input id="lg-brand-receipt-title" maxlength="60" value="${esc(b.receiptTitle)}"></label>
+   <button class="btn btn-primary" type="button" id="lg-brand-save-names">Guardar nombres</button></div>`;
+  return '<section class="card card-padding" id="lg-document-brand-settings"><h3>Logos de documentos impresos</h3><div class="form-grid"><div class="field-group"><label>Logo general · '+esc(db.company.name||'GRUPO H')+'</label><div>'+preview(b.company || lgReceiptGrupoHLogo,'Logo general')+'</div><label class="btn btn-primary">Cambiar logo<input id="company-logo-file" type="file" accept="image/png,image/jpeg,image/webp" hidden></label> <button class="btn btn-outline" type="button" data-action="company-logo-remove">Quitar</button></div><div class="field-group"><label for="lg-brand-residence">Residencial</label><select id="lg-brand-residence">'+(db.residences||[]).map(r=>'<option value="'+esc(r.id)+'" '+(r.id===rid?'selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select><div>'+preview(b.residential,b.name)+'</div><label class="btn btn-primary">Cambiar logo residencial<input id="lg-residence-logo-file" type="file" accept="image/png,image/jpeg,image/webp" hidden></label> <button type="button" class="btn btn-outline" id="lg-residence-logo-remove">Quitar</button></div></div>'+names+'<small class="muted">PNG, JPG o WebP. Hasta 1600 píxeles de resolución, conservando las proporciones. Cada residencial conserva su propio logo.</small></section>';
  };
  function refresh(){const old=document.getElementById('lg-document-brand-settings');if(!old){render();return;}const t=document.createElement('template');t.innerHTML=documentLogoSettings();old.replaceWith(t.content);}
  async function convert(file){
@@ -63,6 +68,14 @@ function lgDocumentBrandHtml(rid){
   try{if(cloudUser?.role!=='admin')throw Error('Solo un administrador puede cambiar logos.');const logo=await convert(file);persist(rid,logo);}catch(e){toast(e.message,'error');}
  });
  document.addEventListener('click',event=>{
+  if(event.target.closest?.('#lg-brand-save-names'))try{
+   if(cloudUser?.role!=='admin'||!cloudReady||cloudBlocked)throw Error('Se requiere acceso de administrador y guardado disponible.');
+   const value=id=>document.getElementById(id).value.trim();
+   const rid=value('lg-brand-residence'),companyName=value('lg-brand-company-name'),name=value('lg-brand-residence-name'),title=value('lg-brand-receipt-title');
+   if(!companyName||!name||!title)throw Error('Completa los tres nombres.');
+   const next={...db,residences:db.residences.map(r=>r.id===rid?{...r,name,companyName}:r),company:{...db.company,receiptTitles:{...db.company.receiptTitles,[rid]:title}}};
+   cloudWrite(JSON.stringify(next));db=next;refresh();toast('Nombres guardados.');
+  }catch(e){toast(e.message,'error');}
   if(event.target.closest?.('#lg-residence-logo-remove'))try{persist(document.getElementById('lg-brand-residence')?.value,null);}catch(e){toast(e.message,'error');}
  });
  // El ámbito se deriva del documento, no de la residencial actualmente seleccionada.
