@@ -1,4 +1,4 @@
 {
-  "version": "1.0.114",
-  "notes": "Saldo anterior, abono y saldo restante por terreno en pagos conjuntos y recibos carta o media carta."
+  "version": "1.0.115",
+  "notes": "Nueva sección Contabilidad: libro diario de primas y abonos, filtros por semana, mes, año, fechas y lotificadora, resumen y PDF."
 }
