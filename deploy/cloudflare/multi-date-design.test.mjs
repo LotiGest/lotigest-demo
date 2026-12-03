@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 
 const js=readFileSync(new URL('./multi-date-abonos-ui.js',import.meta.url),'utf8');
 const css=readFileSync(new URL('./multi-date-abonos.css',import.meta.url),'utf8');
-const first=js.indexOf(' function mdRowMarkup(');
+const first=js.indexOf(' function mdRowLabel(');
 const last=js.indexOf(' function mdShow(',first);
 const renderStart=js.indexOf(' function mdRenderRows(');
 const renderEnd=js.indexOf(' function mdRefresh(',renderStart);

@@ -1,1 +1,4 @@
-{"version":"1.0.111","notes":"Compresión sin pérdida de la copia local al alcanzar el límite de almacenamiento del navegador. Conserva los cambios pendientes y las revisiones de D1."}
+{
+  "version": "1.0.112",
+  "notes": "Corrige la compresión de copias locales grandes y acelera su recuperación, conservando recibos pendientes, revisiones y caracteres especiales."
+}

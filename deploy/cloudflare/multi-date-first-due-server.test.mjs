@@ -11,8 +11,8 @@ test('importar fechas históricas guarda primera cuota por contrato y conserva f
   for(const doc of mixed.contractTexts){doc.structured.price=84000;doc.structured.down=0;}
   const state={...initial.state,...mixed,company:initial.state.company,residences:initial.state.residences};
   const r=await server.write({state,revision:initial.revision,mutation:crypto.randomUUID()});assert.equal(r.status,200,await r.text());app.close();
-  app=boot(server,null,{},html=>html.replace('function mdStartSale(saleId){','window.__openDailyTest=mdStartSale;function mdStartSale(saleId){'));await saved(app);
-  app.w.__openDailyTest(mixed.sales[0].id);
+  app=boot(server,null,{},html=>html.replace('async function mdStartSale(saleId){','window.__openDailyTest=mdStartSale;async function mdStartSale(saleId){'));await saved(app);
+  await app.w.__openDailyTest(mixed.sales[0].id);
   app.w.readExcelRows=async()=>[{sheet:'Pagos',rows:[['Fecha','Monto','Correlativo','TIPO DE PAGO'],['2026-03-01',2000,'9902','ABONO'],['2026-02-01',2000,'9901','ABONO']]}];
   const input=app.d.getElementById('md-import-file');Object.defineProperty(input,'files',{value:[{name:'diarios.xlsx',size:100}]});input.dispatchEvent(new app.w.Event('change',{bubbles:true}));
   await until(()=>app.d.querySelector('[data-md-import-status]').textContent.includes('2 abonos importados'),'Excel leído');

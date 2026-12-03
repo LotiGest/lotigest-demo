@@ -141,32 +141,37 @@ function cloudMergeIndependent(base,local,remote){
 function cloudCompressCache(raw){
  const marker='\uE000',last=new Int32Array(65536);last.fill(-1);
  const chunks=[];let start=0,i=0;
- const hash=p=>((Math.imul(raw.charCodeAt(p),31)+raw.charCodeAt(p+1))*31+raw.charCodeAt(p+2))&65535;
+ // Matches shorter than eight characters cannot save space. Index the full
+ // minimum match so repeated three-character JSON prefixes do not evict it.
+ const hash=p=>{let value=0;for(let j=0;j<8;j++)value=Math.imul(value,31)+raw.charCodeAt(p+j);return value&65535;};
  const literal=(a,b)=>raw.slice(a,b).split(marker).join(marker+'\u0100');
- while(i+2<raw.length){
+ while(i+7<raw.length){
   const h=hash(i),p=last[h];last[h]=i;
   if(p<0||i-p>32767||raw.slice(p,p+3)!==raw.slice(i,i+3)){i++;continue;}
   let n=3;while(n<32767&&i+n<raw.length&&raw[p+n]===raw[i+n])n++;
   if(n<8){i++;continue;}
   if(start<i)chunks.push(literal(start,i));
   chunks.push(marker+String.fromCharCode(256+i-p,256+n));
-  for(let j=i+1;j<i+n&&j+2<raw.length;j++)last[hash(j)]=j;
+  for(let j=i+1;j<i+n&&j+7<raw.length;j++)last[hash(j)]=j;
   i+=n;start=i;
  }
  if(start<raw.length)chunks.push(literal(start,raw.length));
  return chunks.join('');
 }
 function cloudDecompressCache(encoded){
- const marker='\uE000';let out='',start=0;
+ const marker=0xE000;let buffer=new Uint16Array(Math.max(1024,encoded.length*4)),size=0;
+ function reserve(extra){if(size+extra<=buffer.length)return;const next=new Uint16Array(Math.max(buffer.length*2,size+extra));next.set(buffer);buffer=next;}
  for(let i=0;i<encoded.length;i++){
-  if(encoded[i]!==marker)continue;
-  out+=encoded.slice(start,i);const offset=encoded.charCodeAt(++i)-256;
-  if(offset===0){out+=marker;start=i+1;continue;}
+  const value=encoded.charCodeAt(i);
+  if(value!==marker){reserve(1);buffer[size++]=value;continue;}
+  const offset=encoded.charCodeAt(++i)-256;
+  if(offset===0){reserve(1);buffer[size++]=marker;continue;}
   const length=encoded.charCodeAt(++i)-256;
-  if(!Number.isInteger(offset)||offset<1||offset>32767||offset>out.length||!Number.isInteger(length)||length<8||length>32767)throw Error('Copia comprimida no válida.');
-  const block=out.slice(-offset);out+=block.repeat(Math.ceil(length/offset)).slice(0,length);start=i+1;
+  if(!Number.isInteger(offset)||offset<1||offset>32767||offset>size||!Number.isInteger(length)||length<8||length>32767)throw Error('Copia comprimida no válida.');
+  reserve(length);for(let j=0;j<length;j++){buffer[size]=buffer[size-offset];size++;}
  }
- return out+encoded.slice(start);
+ const chunks=[];for(let i=0;i<size;i+=8192)chunks.push(String.fromCharCode(...buffer.subarray(i,Math.min(size,i+8192))));
+ return chunks.join('');
 }
 function cloudPackForStorage(packed){
  const raw=JSON.stringify(packed);

@@ -25,7 +25,7 @@ test('mixed owner receipts use the compact contract panel, show paid prima, cale
   app.click('[data-pm-reports-open]');[...app.d.querySelectorAll('.pm-report-option button')].find(b=>b.textContent==='Abrir historial').click();
   const history=app.d.querySelector('.pm-history-window');assert.ok(history);
   for(const ref of ['7151','7152','7153','7154','7155'])assert.match(history.textContent,new RegExp(ref));
-  assert.equal(history.querySelectorAll('[data-action="owner-payment-receipt"]').length,5);
+  assert.equal(history.querySelectorAll('[data-pm-history-pdf]').length,5);
   const current=await server.read();assert.equal(JSON.stringify(current.state.ownerPayments),ownerBefore);assert.equal(JSON.stringify(current.state.payments),paymentsBefore);assert.equal(server.writes,writes,'viewing never posts duplicate payments');
   // Close reports, then verify a new payment can be stored without leaking virtual rows.
   [...history.querySelectorAll('button')].find(b=>b.textContent.includes('Cerrar')).click();

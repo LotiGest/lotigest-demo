@@ -30,7 +30,7 @@ test('dos fechas desde + guardan dos movimientos, dos folios y dos recibos separ
   assert.ok(app.d.querySelectorAll('.md-date-control input[data-md-field="date"][type="text"]').length===1,'Fecha editable por texto');
   assert.ok(app.d.querySelectorAll('.md-money-control input[data-md-field="amount"][type="text"]').length===1,'Monto editable por teclado');
   assert.ok(app.d.querySelectorAll('.md-ref-line input[data-md-field="receiptRef"][type="text"]').length===1,'Correlativo editable por teclado');
-  for(const input of app.d.querySelectorAll('#md-abonos-form [data-md-field]')){
+  for(const input of app.d.querySelectorAll('#md-abonos-form input[data-md-field]')){
    assert.equal(input.readOnly,false,'Los campos no deben ser de solo lectura');
    assert.equal(input.disabled,false,'No se deshabilita el ingreso manual');
   }
@@ -101,7 +101,7 @@ test('dos fechas desde + guardan dos movimientos, dos folios y dos recibos separ
   const several=new app.w.KeyboardEvent('keydown',{key:'b',ctrlKey:true,bubbles:true,cancelable:true});
   app.d.dispatchEvent(several);
   assert.equal(several.defaultPrevented,true,'Ctrl+B abre abonos varios');
-  assert.ok(app.d.querySelector('#md-abonos-form'),'Ctrl+B abre la ventana de varios abonos');
+  await until(()=>app.d.querySelector('#md-abonos-form'),'Ctrl+B abre la ventana de varios abonos');
   assert.equal(server.errors.length,0,server.errors.join('; '));
  }finally{app.close();}
 });

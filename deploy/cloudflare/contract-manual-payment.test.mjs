@@ -123,10 +123,10 @@ test('anulación previa libera correlativo y conserva pagos de otro solar',()=>{
  assert.equal(state.payments.length,2);
 });
 
-test('prima inicial exige correlativo numérico y no crea datos si falta',async()=>{
+test('prima inicial exige correlativo válido y no crea datos si falta',async()=>{
  for(const primaRef of ['', 'ABC-123']){
   const x=setup();Object.assign(x.data,{primaPaid:'on',primaDate:'2026-11-02',primaRef});
-  await assert.rejects(x.run(form(x.data)),/correlativo numérico/);assert.equal(x.writes(),0);
+  await assert.rejects(x.run(form(x.data)),/correlativo del recibo/);assert.equal(x.writes(),0);
  }
 });
 test('prima inicial no puede reutilizar un folio histórico con ceros iniciales',async()=>{

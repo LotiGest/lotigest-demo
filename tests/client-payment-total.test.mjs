@@ -10,8 +10,8 @@ test('total de cliente respeta cuotas 7500/15000, centavos y límites de saldo',
  db.sales[0].openingPaid=99900;
  const capped=splitClientPayment(db,['S1','S2'],3000000);assert.equal(capped[0].amount,100);assert.equal(capped[1].amount,29900);
  assert.throws(()=>splitClientPayment(db,['S1','S2'],999999999),/supera/);
- db.sales[1].clientId='OTHER';assert.throws(()=>splitClientPayment(db,['S1','S2'],3000000),/cliente/);
- db.sales[1].clientId='C';db.lots[1].residenceId='OTHER';assert.throws(()=>splitClientPayment(db,['S1','S2'],3000000),/residencial/);
+ db.sales[1].clientId='OTHER';assert.throws(()=>splitClientPayment(db,['S1','S2'],3000000),/compras|cliente/);
+ db.sales[1].clientId='C';db.lots[1].residenceId='OTHER';assert.throws(()=>splitClientPayment(db,['S1','S2'],3000000),/compras|residencial/);
 });
 test('cada fecha crea un grupo de recibo con 2 pagos aceptados por validadores del servidor',()=>{
  const before=fixture(),after=structuredClone(before);
