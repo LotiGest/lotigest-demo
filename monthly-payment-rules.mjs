@@ -18,6 +18,18 @@ export function assertPurchasePaymentGroup(state,saleIds){
  if(sales.some(s=>!s)||new Set(sales.map(s=>purchasePaymentKey(state,s))).size>1)throw Error('Los solares pertenecen a compras de fechas distintas. Registra un pago separado para cada compra.');
 }
 
+// Una mensualidad seleccionada desde un solo solar representa la compra completa.
+export function expandPurchaseCreditIds(state,saleIds){
+ const ids=[...new Set(saleIds)];
+ assertPurchasePaymentGroup(state,ids);
+ const anchor=(state.sales||[]).find(s=>s.id===ids[0]);
+ const lot=(state.lots||[]).find(l=>l.id===anchor?.lotId);
+ // No inferir una compra si falta el cliente o la residencial.
+ if(!anchor?.clientId||!lot?.residenceId||!/^\d{4}-\d{2}-\d{2}$/.test(String(anchor.date||'')))return ids;
+ const siblings=purchasePaymentSales(state,anchor).filter(s=>s.type==='credit'&&monthlyActive(s));
+ return [...new Set([...ids,...siblings.map(s=>s.id)])];
+}
+
 export function monthlyLotTerms(state,lotId){
  const sale=(state.sales||[]).find(s=>s.lotId===lotId&&s.type==='credit');
  const doc=(state.contractTexts||[]).find(d=>d.lotId===lotId&&['photo+ocr','manual'].includes(d.format)&&d.status!=='voided');
@@ -167,8 +179,7 @@ export function validateNewMonthlyPayments(before,after,{partialActor=null}={}){
 
 // Reparte un único recibo por el peso de las cuotas; todos los cálculos son en centavos.
 export function splitClientPayment(state,saleIds,totalCents,date=null,application='auto'){
- assertPurchasePaymentGroup(state,saleIds);
- const ids=[...new Set(saleIds)];
+ const ids=expandPurchaseCreditIds(state,saleIds);
  if(!ids.length||!Number.isSafeInteger(totalCents)||totalCents<=0)throw Error('Ingresa un total de abono válido.');
  const rows=ids.map(id=>{
   const sale=state.sales.find(s=>s.id===id),lot=state.lots.find(l=>l.id===sale?.lotId);
@@ -203,8 +214,7 @@ export function splitClientPayment(state,saleIds,totalCents,date=null,applicatio
 
 /* Abonos por fechas: validar la cuota conjunta antes de dividir el recibo. */
 export function planMonthlyClientPayment(state,saleIds,totalCents,date=null){
- assertPurchasePaymentGroup(state,saleIds);
- const ids=[...new Set(saleIds)],rows=[];
+ const ids=expandPurchaseCreditIds(state,saleIds),rows=[];
  if(!ids.length||!Number.isSafeInteger(totalCents)||totalCents<=0)throw Error('Ingresa un monto válido.');
  for(const id of ids){
   const sale=(state.sales||[]).find(s=>s.id===id),lot=(state.lots||[]).find(l=>l.id===sale?.lotId);
@@ -231,7 +241,7 @@ export function planMonthlyClientPayment(state,saleIds,totalCents,date=null){
 
 /* Registro automático por fechas: conservar la prima separada de las cuotas. */
 export function planAutomaticClientPayment(state,saleIds,totalCents,date=null){
- const ids=[...new Set(saleIds)];
+ const ids=expandPurchaseCreditIds(state,saleIds);
  const terms=ids.map(id=>{const sale=(state.sales||[]).find(s=>s.id===id);if(!sale)throw Error('Contrato no válido.');return monthlyPaymentInfo(state,[sale.lotId]);});
  if(terms.some(t=>!t.known||t.primaRemainingCents==null))throw Error('Verifica la prima y cuota pactada de cada solar.');
  const pending=terms.reduce((n,t)=>n+t.primaRemainingCents,0);

@@ -118,3 +118,25 @@ test('la prima automática no se repite en un solar ya cubierto',()=>{
  assert.doesNotThrow(()=>assertMonthlyPayment(s,['L1'],7000000));assert.throws(()=>assertMonthlyPayment(s,['L1'],7000001),/supera el saldo/);
  s.payments[0].status='annulled';s.payments[1].status='annulled';assert.equal(monthlyPaymentInfo(s,['L1']).primaRemainingCents,2000000);assert.throws(()=>assertMonthlyPayment(s,['L1'],1000000),/completa la prima/);
  });
+
+test('seleccionar un solar distribuye el recibo entre todos los créditos de la compra',()=>{
+ const s=twoSolarExample();
+ s.sales.push({...s.sales[0],id:'LATER',lotId:'LC',date:'2025-02-01'});
+ s.lots.push({id:'LC',residenceId:'R'});
+ for(const selected of [['A'],['B'],['A','B']]){
+  const p=planMonthlyClientPayment(s,selected,1450000,'2025-02-15');
+  assert.equal(p.minimumCents,1450000);
+  assert.deepEqual(Object.fromEntries(p.allocations.map(a=>[a.saleId,a.cents])),{A:700000,B:750000});
+  assert.equal(p.allocations.reduce((sum,a)=>sum+a.cents,0),1450000);
+  const auto=planAutomaticClientPayment(s,selected,1450000,'2025-02-15');
+  assert.deepEqual(Object.fromEntries(auto.allocations.map(a=>[a.saleId,a.cents])),{A:700000,B:750000});
+ }
+ const later=planMonthlyClientPayment(s,['LATER'],700000,'2025-02-15');
+ assert.deepEqual(later.allocations.map(a=>a.saleId),['LATER']);
+ const partial=planMonthlyClientPayment(s,['A'],725000,'2025-02-15');
+ assert.equal(partial.shortfallCents,725000);
+ assert.equal(partial.allocations.reduce((sum,a)=>sum+a.cents,0),725000);
+ s.sales[0].openingPaid=s.sales[0].price;
+ const outstanding=planMonthlyClientPayment(s,['A'],750000,'2025-02-15');
+ assert.deepEqual(outstanding.allocations.map(a=>[a.saleId,a.cents]),[['B',750000]]);
+});
