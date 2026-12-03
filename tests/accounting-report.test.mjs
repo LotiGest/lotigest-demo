@@ -25,3 +25,17 @@ test('prima y mensualidad mezcladas conservan las aplicaciones documentadas',()=
 test('PDF incluye todos los pagos, totales y paginación, aun con nombres largos',async()=>{
  const s=fixture();s.payments=Array.from({length:90},(_,i)=>({id:'p'+i,saleId:'s1',date:'2026-11-20',receiptReference:'REF-'+i,amount:10.01}));s.clients[0].name='Cliente con un nombre largo de prueba '.repeat(5);const r=accountingReport(s,filter),blob=accountingReportPdf(r),pdf=Buffer.from(await blob.arrayBuffer()).toString('latin1');assert.equal(blob.type,'application/pdf');assert.ok(Number(pdf.match(/\/Count (\d+)/)[1])>1);for(let i=0;i<90;i++)assert.ok(pdf.includes('REF-'+i));assert.match(pdf,/901.00|900.90/);assert.match(pdf,/LIBRO DIARIO DE PAGOS/);
 });
+
+test('PDF usa los dos logos del recibo con proporciones originales en todas las páginas',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const receipts=readFileSync(new URL('../deploy/cloudflare/receipt-one-page-ui.js',import.meta.url),'utf8');
+ const company=new Function(receipts.slice(0,receipts.indexOf('function lgSingleReceiptModel('))+';return lgReceiptGrupoHLogo;')();
+ const history=readFileSync(new URL('../deploy/cloudflare/payment-history-ui.js',import.meta.url),'utf8'),residential={data:'data:image/jpeg;base64,'+JSON.parse(history.match(/const pmStatementArrayanLogo=("[^"]+")/)[1]),width:600,height:224};
+ const source=readFileSync(new URL('../deploy/cloudflare/document-branding-ui.js',import.meta.url),'utf8');
+ const helpers=new Function(source.slice(source.indexOf('function lgDocLogoCommand('),source.indexOf('function lgDocumentBrandHtml('))+';return {lgDocLogoCommand,lgDocLogoObject};')();
+ const s=fixture();s.payments=Array.from({length:80},(_,i)=>({id:'p'+i,saleId:'s1',date:'2026-11-20',receiptReference:'REF-'+i,amount:10}));
+ const pdf=Buffer.from(await accountingReportPdf(accountingReport(s,filter),{branding:{company,residential},logoCommand:helpers.lgDocLogoCommand,logoObject:helpers.lgDocLogoObject}).arrayBuffer()).toString('latin1');
+ const count=Number(pdf.match(/\/Count (\d+)/)[1]);assert.ok(count>1);assert.equal((pdf.match(/\/CompanyLogo Do/g)||[]).length,count);assert.equal((pdf.match(/\/ResidenceLogo Do/g)||[]).length,count);assert.equal((pdf.match(/\/Subtype \/Image/g)||[]).length,2);assert.match(pdf,/\/Width 600 \/Height 224/);assert.match(pdf,/800.00/);
+ for(const key of ['CompanyLogo','ResidenceLogo']){const id=Number(pdf.match(new RegExp('/'+key+' (\\d+) 0 R'))[1]);assert.match(pdf,new RegExp('\\n'+id+' 0 obj\\n<< /Type /XObject /Subtype /Image'));}
+ const {writeFileSync}=await import('node:fs');if(process.env.ACCOUNTING_LOGO_PREVIEW)writeFileSync(process.env.ACCOUNTING_LOGO_PREVIEW,Buffer.from(pdf,'latin1'));
+});
