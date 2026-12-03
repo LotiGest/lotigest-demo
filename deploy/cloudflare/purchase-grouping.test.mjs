@@ -22,6 +22,12 @@ test('unir compras de fechas distintas conserva contratos y recibos, divide 6000
   const credits=joined.state.sales.filter(s=>s.clientId==='C-QA');assert.equal(new Set(credits.map(s=>s.paymentPurchaseGroup)).size,1);assert.ok(credits[0].paymentPurchaseGroup);
   assert.equal(app.d.querySelectorAll('.pm-solar-arrears [data-arrears-sale]').length,2);
   app.input('#pm-client-total','6000');assert.deepEqual([...app.d.querySelectorAll('[data-payment-amount]')].map(n=>Number(n.value)),[2500,3500]);
+  assert.equal(app.d.querySelectorAll('[data-balance-sale]').length,2);
+  assert.match(app.d.querySelector('[data-balance-sale="V-QA-0"]').textContent,/20,000.00.*2,500.00.*17,500.00/);
+  assert.match(app.d.querySelector('[data-balance-sale="V-QA-1"]').textContent,/30,000.00.*3,500.00.*26,500.00/);
+  assert.match(app.d.querySelector('#pm-lot-balances').textContent,/Saldo restante total.*44,000.00/);
+  app.input('#pm-client-total','5000');assert.match(app.d.querySelector('[data-balance-sale="V-QA-0"]').textContent,/18,000.00/);
+  app.input('#pm-client-total','6000');
   app.input('[name=receiptRef]','999113');app.submit('#multi-payment-form');
   await until(async()=>((await server.read()).state.payments||[]).some(p=>p.receiptReference==='999113'),'joint receipt');await saved(app);
   const paid=await server.read(),rows=paid.state.payments.filter(p=>p.receiptReference==='999113');assert.equal(rows.length,2);assert.equal(new Set(rows.map(p=>p.groupId)).size,1);assert.deepEqual(rows.map(p=>p.amount).sort((a,b)=>a-b),[2500,3500]);

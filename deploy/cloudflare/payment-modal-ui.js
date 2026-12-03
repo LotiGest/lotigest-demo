@@ -338,6 +338,27 @@ function pmIncludeClientSales(){
  if(chosen){for(const id of Object.keys(paymentDraft.amounts))if(id!==chosen.id)delete paymentDraft.amounts[id];paymentDraft.amounts[chosen.id]??='';}
  else{paymentDraft.referenceSaleId=null;const allowed=new Set(assigned.map(s=>s.id));for(const id of Object.keys(paymentDraft.amounts))if(!allowed.has(id))delete paymentDraft.amounts[id];for(const sale of assigned)if(balance(sale)>.009)paymentDraft.amounts[sale.id]??='';}
 }
+function pmLotBalancePreview(){
+ const summary=document.getElementById('pm-summary');if(!summary)return;
+ document.getElementById('pm-lot-balances')?.remove();
+ const sales=pmSales();if(!sales.length)return;
+ const section=pmNode('section','pm-lot-balances');section.id='pm-lot-balances';
+ section.append(pmNode('h3','','Saldo de cada terreno'));
+ let beforeTotal=0,amountTotal=0,afterTotal=0,known=true;
+ for(const sale of sales){
+  const lot=getLot(sale.lotId),info=monthlyPaymentInfo(db,[sale.lotId]);
+  const before=info.remainingCents,amount=Math.round(Number(paymentDraft.amounts[sale.id]||0)*100),after=before===null?null:Math.max(0,before-amount);
+  const card=pmNode('div','pm-lot-balance');card.dataset.balanceSale=sale.id;
+  card.append(pmNode('strong','','Etapa '+(lot?.stage||'—')+' · Bloque '+(lot?.block||'—')+' · Solar '+(lot?.sourceNumber||lot?.number||lot?.id||'—')));
+  const value=n=>n===null?'Por confirmar':money(n/100);
+  card.append(pmSummaryRow('Saldo anterior',value(before)),pmSummaryRow('Abono a este terreno',value(amount)),pmSummaryRow('Saldo después del abono',value(after),'pm-good'));
+  section.append(card);known=known&&before!==null;beforeTotal+=before||0;amountTotal+=amount;afterTotal+=after||0;
+ }
+ const value=n=>known?money(n/100):'Por confirmar';
+ section.append(pmSummaryRow('Saldo anterior total',value(beforeTotal)),pmSummaryRow('Abono total',money(amountTotal/100)),pmSummaryRow('Saldo restante total',value(afterTotal),'pm-good'));
+ summary.append(section);
+}
+document.addEventListener('input',event=>{if(event.target.matches('[data-payment-amount]'))queueMicrotask(pmLotBalancePreview);});
 function pmApplyClientTotal(raw){
  const total=String(raw??'').replace(/,/g,'').trim(),sales=pmSales();
  try{
@@ -354,6 +375,7 @@ function pmApplyClientTotal(raw){
   for(const input of document.querySelectorAll('[data-payment-amount]'))input.value='';
   const error=document.getElementById('multi-payment-error');if(error)error.textContent=e.message;
  }
+ pmLotBalancePreview();
 }
 function pmFillSettlement(form){
  const application=document.getElementById('pm-apply');if(!application||!pmSales().length)return;
@@ -471,6 +493,7 @@ function pmRepaintSales(){
  if(distribution)distribution.hidden=true;
  const calendar=document.getElementById('pm-calendar-body');if(calendar)pmCalendar(calendar,sales);
  pmReferenceRefresh(sales);
+ pmLotBalancePreview();
 }
 // Diseño compacto: las secciones informativas conservan sus nodos y eventos.
 function pmFold(title,...nodes){

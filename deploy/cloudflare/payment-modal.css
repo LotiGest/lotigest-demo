@@ -914,3 +914,6 @@ body.lotigest-dark #modal-root .lg-receipt-saved h3{color:#a1f6af}
 #modal-root .lg-saved-print,#modal-root .lg-saved-whatsapp,#modal-root .lg-saved-next{min-height:46px;white-space:normal;flex:1 1 165px;font-weight:700}
 #modal-root .lg-saved-whatsapp{background:#168448;color:white;border-color:#168448}
 @media(max-width:600px){#modal-root .lg-saved-print,#modal-root .lg-saved-whatsapp,#modal-root .lg-saved-next{flex:1 1 100%;width:100%}}
+
+/* Per-lot balances stay visible in the joint payment summary. */
+.pm-lot-balances{margin-top:1rem}.pm-lot-balance{border:1px solid currentColor;border-radius:12px;padding:12px;margin:10px 0}.pm-lot-balance>.pm-summary-row{gap:12px}.pm-lot-balance>.pm-summary-row strong{white-space:nowrap}
