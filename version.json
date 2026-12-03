@@ -1,4 +1,4 @@
 {
-  "version": "1.0.113",
-  "notes": "Pagos conjuntos por contratos del mismo día, unión manual de otras compras, cuota de cada solar más excedente por partes iguales y deuda vencida separada por solar."
+  "version": "1.0.114",
+  "notes": "Saldo anterior, abono y saldo restante por terreno en pagos conjuntos y recibos carta o media carta."
 }

@@ -34,3 +34,23 @@ test('media carta horizontal imprime original y copia con cifras guardadas',asyn
  for(const value of ['250,000.00','220,000.00','3,500.00','33,500.00','216,500.00','005526'])assert.ok(streams[0].includes(value));
  assert.match(pdf,/MediaBox \[0 0 612 396\]/);
 });
+
+test('recibo conjunto conserva saldos por terreno, total y todos los solares al paginar',async()=>{
+ const lotBalances=Array.from({length:9},(_,i)=>({stage:1,block:'B',solar:String(i+1),before:20000+i*1000,amount:2500+i*100,after:17500+i*900}));
+ const model={reference:'999114',client:'Cliente ficticio',contracts:[],lots:lotBalances,lotBalances,applications:[],amount:26100,before:216000,after:189900,total:216000,paid:26100,date:'2026-12-03',concept:'Pago conjunto',method:'Efectivo',branding:{}};
+ for(const paper of ['letter','half'])for(const pair of [false,true]){
+  const pdf=new TextDecoder('latin1').decode(await renderer(model,pair,paper).arrayBuffer());
+  assert.match(pdf,new RegExp('/Count '+(3*(pair?2:1))+'\\b'));
+  assert.match(pdf,/SALDOS POR TERRENO/);assert.match(pdf,/Saldo anterior/);assert.match(pdf,/Saldo restante/);
+  for(const row of lotBalances){assert.ok(pdf.includes('E1 / B / '+row.solar));for(const value of [row.before,row.amount,row.after])assert.ok(pdf.includes(value.toLocaleString('en-US',{minimumFractionDigits:2})));}
+  assert.match(pdf,/189,900\.00/);
+ }
+});
+
+test('recibo conjunto histórico usa los saldos guardados y conserva desconocidos',()=>{
+ const make=new Function('db','paymentReceiptRows','getSale','getClient','receiptInfo','getLot','lgDocumentBranding','receiptQrUrl',src.slice(src.indexOf('function lgSingleReceiptModel('),src.indexOf('function lgSingleReceiptPdf('))+';return lgSingleReceiptModel;');
+ const rows=[{id:'p1',saleId:'s1',amount:2500,receiptReference:'114',date:'2026-12-03'},{id:'p2',saleId:'s2',amount:3500}];
+ const snapshots=[{clientName:'Ficticio',block:'A',solar:'1',before:20000,after:17500},{block:'B',solar:'2',before:null,after:null}];
+ const model=make({contractTexts:[]},()=>rows,id=>({id,lotId:id,price:999999}),()=>({}),p=>snapshots[rows.indexOf(p)],()=>({stage:2}),()=>({company:true}),()=>null)('sale','p1');
+ assert.deepEqual(model.lotBalances.map(r=>[r.before,r.amount,r.after]),[[20000,2500,17500],[null,3500,null]]);assert.equal(model.after,null);
+});
