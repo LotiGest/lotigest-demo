@@ -138,13 +138,48 @@ function cloudMergeIndependent(base,local,remote){
  }
  return out;
 }
+function cloudCompressCache(raw){
+ const marker='\uE000',last=new Int32Array(65536);last.fill(-1);
+ const chunks=[];let start=0,i=0;
+ const hash=p=>((Math.imul(raw.charCodeAt(p),31)+raw.charCodeAt(p+1))*31+raw.charCodeAt(p+2))&65535;
+ const literal=(a,b)=>raw.slice(a,b).split(marker).join(marker+'\u0100');
+ while(i+2<raw.length){
+  const h=hash(i),p=last[h];last[h]=i;
+  if(p<0||i-p>32767||raw.slice(p,p+3)!==raw.slice(i,i+3)){i++;continue;}
+  let n=3;while(n<32767&&i+n<raw.length&&raw[p+n]===raw[i+n])n++;
+  if(n<8){i++;continue;}
+  if(start<i)chunks.push(literal(start,i));
+  chunks.push(marker+String.fromCharCode(256+i-p,256+n));
+  for(let j=i+1;j<i+n&&j+2<raw.length;j++)last[hash(j)]=j;
+  i+=n;start=i;
+ }
+ if(start<raw.length)chunks.push(literal(start,raw.length));
+ return chunks.join('');
+}
+function cloudDecompressCache(encoded){
+ const marker='\uE000';let out='',start=0;
+ for(let i=0;i<encoded.length;i++){
+  if(encoded[i]!==marker)continue;
+  out+=encoded.slice(start,i);const offset=encoded.charCodeAt(++i)-256;
+  if(offset===0){out+=marker;start=i+1;continue;}
+  const length=encoded.charCodeAt(++i)-256;
+  if(!Number.isInteger(offset)||offset<1||offset>32767||offset>out.length||!Number.isInteger(length)||length<8||length>32767)throw Error('Copia comprimida no válida.');
+  const block=out.slice(-offset);out+=block.repeat(Math.ceil(length/offset)).slice(0,length);start=i+1;
+ }
+ return out+encoded.slice(start);
+}
+function cloudPackForStorage(packed){
+ const raw=JSON.stringify(packed);
+ const compact=JSON.stringify({cacheVersion:4,compressed:cloudCompressCache(raw)});
+ return compact.length<raw.length?compact:raw;
+}
 function cloudPersist(){
  const packed={...cloudQueue,cacheVersion:3,confirmed:cloudQueue.latest===cloudQueue.confirmed?true:cloudQueue.confirmed,
   pending:cloudQueue.pending?{...cloudQueue.pending,raw:cloudQueue.pending.raw===cloudQueue.latest?null:cloudQueue.pending.raw}:null};
- localStorage.setItem(CLOUD_CACHE,JSON.stringify(packed));
+ try{localStorage.setItem(CLOUD_CACHE,JSON.stringify(packed));}catch(e){if(e.name!=='QuotaExceededError'&&e.code!==22&&e.code!==1014)throw e;localStorage.setItem(CLOUD_CACHE,cloudPackForStorage(packed));}
 }
 function cloudUnpack(raw){
- const saved=JSON.parse(raw||'null');if(saved?.cacheVersion===2){saved.confirmed=saved.confirmed?saved.latest:null;}else if(saved?.cacheVersion===3&&saved.confirmed===true)saved.confirmed=saved.latest;if(saved?.pending?.raw===null)saved.pending.raw=saved.latest;return saved;
+ let saved=JSON.parse(raw||'null');if(saved?.cacheVersion===4)saved=JSON.parse(cloudDecompressCache(saved.compressed));if(saved?.cacheVersion===2){saved.confirmed=saved.confirmed?saved.latest:null;}else if(saved?.cacheVersion===3&&saved.confirmed===true)saved.confirmed=saved.latest;if(saved?.pending?.raw===null)saved.pending.raw=saved.latest;return saved;
 }
 function cloudWrite(raw){
  if(!cloudReady||cloudUser?.role==='sales')return;

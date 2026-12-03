@@ -1,1 +1,1 @@
-{"version":"1.0.110","notes":"Distribución automática de abonos entre créditos de una misma compra, conservando el total del recibo y separando compras de fechas distintas. No redistribuye recibos históricos."}
+{"version":"1.0.111","notes":"Compresión sin pérdida de la copia local al alcanzar el límite de almacenamiento del navegador. Conserva los cambios pendientes y las revisiones de D1."}

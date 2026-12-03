@@ -87,3 +87,17 @@ test('una caída temporal conserva el abono y evita repetir la escritura hasta u
  await vm.runInContext('cloudFlush(true)',ctx);
  assert.equal(calls,2);assert.equal(ctx.cloudQueue.pending,null);assert.equal(ctx.cloudQueue.confirmed,ctx.cloudQueue.latest);
 });
+
+test('cuota local agotada: conserva base, cambios, mutación y Unicode comprimidos sin perder datos',()=>{
+ const base=blank();base.clients=Array.from({length:3000},(_,i)=>({id:'C'+i,name:'Cliente Peña '+i,note:'Cuota mensual — '+String.fromCharCode(0xe000)+' 😀'}));
+ const local=structuredClone(base);local.clients[10].name='Nombre corregido';local.clients[2999].note='Último cambio';
+ const confirmed=JSON.stringify(base),latest=JSON.stringify(local),cache=new Map();
+ const queue={owner:'admin',revision:42,confirmed,latest,pending:{raw:confirmed,revision:41,mutation:'recibo-pendiente'}};
+ const ctx={cloudQueue:queue,CLOUD_CACHE:'cache',localStorage:{setItem(k,v){if(v.length>100000)throw Object.assign(Error('Quota exceeded'),{name:'QuotaExceededError'});cache.set(k,v);},getItem:k=>cache.get(k)}};
+ vm.createContext(ctx);vm.runInContext(code,ctx);vm.runInContext('cloudPersist()',ctx);
+ assert.equal(JSON.parse(cache.get('cache')).cacheVersion,4);
+ const restored=vm.runInContext("cloudUnpack(localStorage.getItem(CLOUD_CACHE))",ctx);
+ assert.equal(restored.confirmed,confirmed);assert.equal(restored.latest,latest);
+ assert.equal(restored.pending.raw,confirmed);assert.equal(restored.pending.mutation,'recibo-pendiente');assert.equal(restored.revision,42);
+ assert.equal(restored.owner,'admin');
+});
