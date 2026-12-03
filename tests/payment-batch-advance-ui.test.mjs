@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {purchasePaymentKey} from '../monthly-payment-rules.mjs';
 import {reconcileInstallments} from '../installment-status.mjs';
 import {requireReceiptCorrelativo,findReceiptCorrelativo} from '../owner-payments.mjs';
 const addon=readFileSync(new URL('../deploy/cloudflare/payment-batch-ui.js',import.meta.url),'utf8');
@@ -21,7 +22,7 @@ function manualScenario(){
  const form={id:'multi-payment-form',isConnected:true,elements:{date:{value:'2026-11-20'},concept:{value:'Abono a crédito'},receiptRef:{value:'00006159',dispatchEvent(){}}},
   fakeData:{date:'2026-11-18',concept:'Adelanto noviembre',method:'Efectivo',receiptRef:'00006159'}};
  const env={
-  db,paymentDraft:draft,ownerPaymentDraft:null,
+  purchasePaymentKey,pmPurchaseAnchor:()=>db.sales[0],db,paymentDraft:draft,ownerPaymentDraft:null,
   document:{addEventListener:(type,fn)=>(listeners[type]??=[]).push(fn),
    getElementById:()=>({textContent:''}),querySelector:()=>null},
   showModal:()=>null,submitMultiPayment:()=>{throw Error('No debe abrir formulario clásico')},
@@ -49,9 +50,9 @@ function manualScenario(){
   'getPayments:()=>db.payments,receipts:()=>pmBatchReceipts,getDraft:()=>paymentDraft};')(...Object.values(env));
  return {api,form,draft,cloudSnapshots,messages,db,listeners};
 }
-test('sin salir, registra pagos sucesivos con fechas distintas y folios únicos',()=>{
+test('sin salir, registra pagos sucesivos con fechas distintas y folios únicos',async()=>{
  const {api,form,cloudSnapshots}=manualScenario();
- api.setContinue(true);api.submitMultiPayment(form);
+ api.setContinue(true);await api.submitMultiPayment(form);
  assert.equal(api.getPayments().length,1);
  assert.equal(api.getPayments()[0].date,'2026-11-18');
  assert.equal(api.getDraft().amounts.S1,'');
@@ -61,7 +62,7 @@ test('sin salir, registra pagos sucesivos con fechas distintas y folios únicos'
  api.getDraft().amounts.S1='2500';
  form.fakeData.date='2026-11-19';
  form.fakeData.receiptRef='00006160';
- api.setContinue(true);api.submitMultiPayment(form);
+ api.setContinue(true);await api.submitMultiPayment(form);
  assert.equal(api.getPayments().length,2);
  assert.equal(api.getPayments()[0].date,'2026-11-19');
  assert.notEqual(api.getPayments()[0].id,first);
@@ -71,10 +72,10 @@ test('sin salir, registra pagos sucesivos con fechas distintas y folios únicos'
  assert.equal(api.getPayments().reduce((n,p)=>n+p.amount,0),22000);
 });
 
-test('monto vacío después de guardar no puede duplicar el abono',()=>{
+test('monto vacío después de guardar no puede duplicar el abono',async()=>{
  const {api,form,cloudSnapshots}=manualScenario();
- api.setContinue(true);api.submitMultiPayment(form);
- api.setContinue(true);api.submitMultiPayment(form);
+ api.setContinue(true);await api.submitMultiPayment(form);
+ api.setContinue(true);await api.submitMultiPayment(form);
  assert.equal(api.getPayments().length,1);
  assert.equal(cloudSnapshots.length,1);
 });

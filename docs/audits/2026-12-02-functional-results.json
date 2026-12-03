@@ -1,0 +1,184 @@
+{
+  "dateHonduras": "2026-12-02",
+  "sourceBefore": "8b4bfac7fdbb2d442d87e7744d9b6fd85df8f3cb",
+  "versionBefore": "1.0.111",
+  "versionAfter": "1.0.112",
+  "command": "node --test --test-force-exit --test-concurrency=4 backend/*.test.mjs deploy/cloudflare/*.test.mjs tests/*.test.mjs",
+  "before": {
+    "tests": 656,
+    "pass": 620,
+    "fail": 36,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "after": {
+    "tests": 658,
+    "pass": 658,
+    "fail": 0,
+    "cancelled": 0,
+    "skipped": 0
+  },
+  "priorFailures": [
+    {
+      "location": "deploy/cloudflare/concurrent-save.test.mjs:91:1",
+      "name": "cuota local agotada: conserva base, cambios, mutación y Unicode comprimidos sin perder datos"
+    },
+    {
+      "location": "deploy/cloudflare/contract-intake-identity.test.mjs:93:1",
+      "name": "ficha manual de cliente existente se guarda sin fotografía, sin OCR y sin duplicar cliente"
+    },
+    {
+      "location": "deploy/cloudflare/contract-manual-payment.test.mjs:126:1",
+      "name": "prima inicial exige correlativo numérico y no crea datos si falta"
+    },
+    {
+      "location": "deploy/cloudflare/contract-owner-panel.test.mjs:7:1",
+      "name": "mixed owner receipts use the compact contract panel, show paid prima, calendar, five real receipts and preserve storage"
+    },
+    {
+      "location": "deploy/cloudflare/contract-to-payments-e2e.test.mjs:6:1",
+      "name": "new client through three-step contract, paid prima, individual and multiple payments persist without duplicate folios"
+    },
+    {
+      "location": "deploy/cloudflare/global-money-load.test.mjs:4:1",
+      "name": "aplicación completa resalta y formatea montos en Finanzas y Nuevo contrato sin alterar el guardado"
+    },
+    {
+      "location": "deploy/cloudflare/mobile-layout.test.mjs:4:1",
+      "name": "todos los ajustes de diseño se limitan a pantallas pequeñas y se incluyen en la aplicación sin conexión"
+    },
+    {
+      "location": "deploy/cloudflare/multi-date-abonos-ui.test.mjs:6:1",
+      "name": "dos fechas desde + guardan dos movimientos, dos folios y dos recibos separados"
+    },
+    {
+      "location": "deploy/cloudflare/multi-date-design.test.mjs:28:1",
+      "name": "primera tarjeta abierta y segunda plegada como en el diseño aprobado"
+    },
+    {
+      "location": "deploy/cloudflare/multi-date-design.test.mjs:42:1",
+      "name": "la tarjeta cambia con un clic y no pierde datos ni impide abrir otra"
+    },
+    {
+      "location": "deploy/cloudflare/multi-date-first-due-server.test.mjs:5:1",
+      "name": "importar fechas históricas guarda primera cuota por contrato y conserva fechas de recibos en el servidor"
+    },
+    {
+      "location": "deploy/cloudflare/multi-date-wizard.test.mjs:21:1",
+      "name": "wizard shows one receipt, review writes nothing, confirmed save returns to Abonos with total and separate receipts"
+    },
+    {
+      "location": "deploy/cloudflare/multi-date-wizard.test.mjs:30:1",
+      "name": "editing after review invalidates approval and changed values require a fresh review"
+    },
+    {
+      "location": "deploy/cloudflare/multi-date-wizard.test.mjs:39:1",
+      "name": "unconfirmed cloud save keeps receipts pending and does not show successful return"
+    },
+    {
+      "location": "deploy/cloudflare/multi-date-wizard.test.mjs:53:1",
+      "name": "partial wizard payment can be cancelled and then explicitly approved without duplicate writes"
+    },
+    {
+      "location": "deploy/cloudflare/multi-date-wizard.test.mjs:73:1",
+      "name": "retry verifies the original saved receipts without creating another payment"
+    },
+    {
+      "location": "deploy/cloudflare/multi-date-wizard.test.mjs:85:1",
+      "name": "Importar Excel muestra el icono y agrega un borrador revisable sin guardar pagos"
+    },
+    {
+      "location": "deploy/cloudflare/multi-date-wizard.test.mjs:97:1",
+      "name": "un Excel con correlativo repetido conserva íntegro el borrador anterior"
+    },
+    {
+      "location": "deploy/cloudflare/multi-date-wizard.test.mjs:107:1",
+      "name": "Excel mixto guarda prima separada y abono mensual, incluso si el abono aparece antes en la hoja"
+    },
+    {
+      "location": "deploy/cloudflare/multi-date-wizard.test.mjs:124:1",
+      "name": "tipo PRIMA con prima completa y tipo ABONO con prima pendiente bloquean revisión sin guardar"
+    },
+    {
+      "location": "deploy/cloudflare/multi-date-wizard.test.mjs:137:1",
+      "name": "Excel con recibos atrasados presenta y guarda primera cuota en contrato sin cambiar fechas de recibos"
+    },
+    {
+      "location": "deploy/cloudflare/multi-date-wizard.test.mjs:151:1",
+      "name": "Excel muestra todas las tarjetas con PRIMA y ABONO numerados y guarda por revisión"
+    },
+    {
+      "location": "deploy/cloudflare/official-prices-ui.test.mjs:44:1",
+      "name": "prima del mapa persiste al reabrir y el contrato conserva la oferta sin permitir ventas directas"
+    },
+    {
+      "location": "deploy/cloudflare/payment-reference-layout.test.mjs:21:1",
+      "name": "mobile solar selection scopes the existing draft and all restores the client selection"
+    },
+    {
+      "location": "deploy/cloudflare/ui.test.mjs:136:1",
+      "name": "recorrido cliente, terreno, venta crédito, abono, recibo histórico y finanzas se recupera al reabrir"
+    },
+    {
+      "location": "deploy/cloudflare/ui.test.mjs:179:1",
+      "name": "apartado se convierte desde Contratos conservando el cliente y bloquea otra compra del mismo terreno"
+    },
+    {
+      "location": "deploy/cloudflare/ui.test.mjs:266:1",
+      "name": "abono por persona muestra varios solares del Excel, funciona sin red y emite un solo ingreso y recibo recuperable"
+    },
+    {
+      "location": "tests/client-payment-total.test.mjs:6:1",
+      "name": "total de cliente respeta cuotas 7500/15000, centavos y límites de saldo"
+    },
+    {
+      "location": "tests/client-payment-total.test.mjs:6:1",
+      "name": "total de cliente respeta cuotas 7500/15000, centavos y límites de saldo"
+    },
+    {
+      "location": "tests/multi-date-client-total-ui.test.mjs:10:1",
+      "name": "Abonos varios agrupa cliente, incluye dos solares y guarda un total por fecha"
+    },
+    {
+      "location": "tests/payment-assigned-lots-ui.test.mjs:7:1",
+      "name": "asignados muestra ambos solares aunque solo uno esté seleccionado y no cambia montos"
+    },
+    {
+      "location": "tests/payment-batch-advance-ui.test.mjs:52:1",
+      "name": "sin salir, registra pagos sucesivos con fechas distintas y folios únicos"
+    },
+    {
+      "location": "tests/payment-client-total-ui.test.mjs:8:1",
+      "name": "abono normal incluye los 2 solares, un total y ningún botón Agregar"
+    },
+    {
+      "location": "tests/payment-last-date-ui.test.mjs:78:1",
+      "name": "conecta ficha y ventas al panel sin alterar abonos ni calendario"
+    },
+    {
+      "location": "tests/payment-switch-client-ui.test.mjs:23:1",
+      "name": "buscador muestra clientes únicos, permite buscar identidad y cambiar sin guardar"
+    },
+    {
+      "location": "tests/payment-switch-client-ui.test.mjs:31:1",
+      "name": "cambio protege monto y correlativo sin guardar y permite descartar únicamente borrador"
+    }
+  ],
+  "syntheticCacheBenchmark": {
+    "before": {
+      "rawChars": 749451,
+      "encodedChars": 189457,
+      "compressMs": 42,
+      "restoreMs": 5495,
+      "intact": true
+    },
+    "after": {
+      "rawChars": 749451,
+      "encodedChars": 83936,
+      "compressMs": 27,
+      "restoreMs": 45,
+      "intact": true
+    }
+  },
+  "scope": "Built application in jsdom and isolated D1 SQLite fixtures; no production financial writes or physical-device timing."
+}

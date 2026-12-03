@@ -104,7 +104,8 @@ test('ficha manual de cliente existente se guarda sin fotografía, sin OCR y sin
  assert.equal(doc.structured.north,'CALLE 8 M');
  assert.equal(doc.structured.price,580564.16);
  assert.equal(state.lots[0].ownerClientId,'C-EXIST');
- assert.equal(state.sales.length,0);
+ assert.equal(state.sales.length,1);
+ assert.equal(state.sales[0].documentId,doc.id);
  assert.equal(state.payments.length,0);
  assert.equal(f.uploads(),0);
  assert.equal(f.writes(),1);

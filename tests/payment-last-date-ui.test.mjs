@@ -77,7 +77,7 @@ test('ventana muestra última fecha al abrir cliente y actualiza al cambiarlo',(
 
 test('conecta ficha y ventas al panel sin alterar abonos ni calendario',()=>{
  assert.match(build,/payment-last-date-ui\.js/);
- assert.match(modal,/pmUpdateLastPayment\(client\?\.id\|\|'',residence\(\)\.id\)/);
+ assert.match(modal,/pmUpdateLastPayment\(client\?\.id\|\|'',residence\(\)\.id(?:,[^)]*)?\)/);
  assert.match(modal,/pmUpdateLastPayment\(client\?\.id\|\|'',ownerPaymentDraft\?\.residenceId\)/);
  assert.equal((modal.match(/last\.id='pm-last-payment'/g)||[]).length,2);
  assert.match(style,/\.pm-last-payment-main/);

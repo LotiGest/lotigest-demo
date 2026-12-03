@@ -65,7 +65,7 @@ test('prima del mapa persiste al reabrir y el contrato conserva la oferta sin pe
   app.close();app=boot(server);await login(app,server);
   app.click('[data-page=lots]');app.click('[data-action=solar-open][data-id="MAP-QUOTE-02"]');assert.equal(app.d.querySelector('#official-map-prima').value,'150000');assert.match(app.d.querySelector('#official-map-monthly').textContent,/2,976\.19/);
   app.click('[data-action=close-modal]');app.click('[data-page=contracts]');app.click('[data-contract-intake-open]');await until(()=>app.d.querySelector('.cq-form'),'contrato manual');
-  app.input('#contract-intake-client-search','CLIENTE SIMULADOR MAPA');await until(()=>app.d.querySelector('[data-contract-client-pick]'),'cliente existente');app.click('[data-contract-client-pick]');await until(()=>app.d.querySelector('.cq-form'),'cliente seleccionado');app.click('[data-cq-next]');
+  app.input('#contract-intake-client-search','CLIENTE SIMULADOR MAPA');await until(()=>app.d.querySelector('[data-contract-client-pick]'),'cliente existente');app.click('[data-contract-client-pick]');await until(()=>app.d.querySelector('.cq-form'),'cliente seleccionado');
   app.change('[name=stage]','1');await until(()=>app.d.querySelector('.cq-form'));app.change('[name=block]','CAL');await until(()=>app.d.querySelector('.cq-form'));app.change('[name=lotId]','MAP-QUOTE-02');await until(()=>app.d.querySelector('.cq-form'));
   assert.equal(Number(app.d.querySelector('[name=solarPrice_0]').value),400000);
   assert.equal(Number(app.d.querySelector('[name=solarDown_0]')?.value||app.d.querySelector('[name=down]')?.value),150000);
