@@ -5,7 +5,7 @@ import {validateNewReceiptCorrelativos} from '../owner-payments.mjs';
 export const fixture=()=>({clients:[{id:'C',name:'DELMI'}],residences:[{id:'R',name:'Arrayán'}],lots:[{id:'L1',residenceId:'R',stage:1,block:'Comerciales',sourceNumber:'1'},{id:'L2',residenceId:'R',stage:1,block:'Comerciales',sourceNumber:'2'}],sales:[{id:'S1',clientId:'C',lotId:'L1',type:'credit',price:100000,downPayment:10000,openingPaid:10000,months:12,date:'2024-01-01'},{id:'S2',clientId:'C',lotId:'L2',type:'credit',price:200000,downPayment:20000,openingPaid:20000,months:12,date:'2024-01-01'}],payments:[]});
 test('total de cliente respeta cuotas 7500/15000, centavos y límites de saldo',()=>{
  const db=fixture();
- assert.deepEqual(splitClientPayment(db,['S1','S2'],3000000),[{saleId:'S1',amount:10000,cents:1000000},{saleId:'S2',amount:20000,cents:2000000}]);
+ assert.deepEqual(splitClientPayment(db,['S1','S2'],3000000),[{saleId:'S1',amount:11250,cents:1125000},{saleId:'S2',amount:18750,cents:1875000}]);
  const cents=splitClientPayment(db,['S1','S2'],3000001);assert.equal(cents.reduce((n,r)=>n+r.cents,0),3000001);
  db.sales[0].openingPaid=99900;
  const capped=splitClientPayment(db,['S1','S2'],3000000);assert.equal(capped[0].amount,100);assert.equal(capped[1].amount,29900);

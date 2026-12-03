@@ -65,3 +65,45 @@
   return originalOpen(clientId,requestedResidenceId);
  };
 })();
+
+// Explicitly join purchases for future receipts; never redistribute saved payments.
+(function installPurchaseGrouping(){
+ let groupSnapshot=null;
+ function available(){const anchor=pmPurchaseAnchor();if(!anchor)return [];const rid=getLot(anchor.lotId)?.residenceId;return (db.sales||[]).filter(s=>s.clientId===anchor.clientId&&getLot(s.lotId)?.residenceId===rid&&s.type==='credit'&&!s.voidedAt&&!s.cancelledAt&&!s.deletedAt&&!['voided','cancelled','annulled'].includes(s.status)&&balance(s)>.009);}
+ function decorate(){const host=document.querySelector('.pm-reference-client .pm-card-body');if(!host||!paymentDraft)return;
+  const anchor=pmPurchaseAnchor(),sales=anchor?purchasePaymentSales(db,anchor).filter(s=>s.type==='credit'):[];
+  let box=host.querySelector('.pm-solar-arrears');if(!box){box=document.createElement('section');box.className='pm-solar-arrears';host.append(box);}box.replaceChildren();
+  if(sales.length){const title=document.createElement('h4');title.textContent='Cuotas vencidas por solar';box.append(title);
+   try{const ledger=pmReconciled(sales),today=businessToday();for(const sale of sales){const row=document.createElement('p');row.dataset.arrearsSale=sale.id;
+    const info=monthlyPaymentInfo(db,[sale.lotId]),late=ledger.rows.filter(r=>r.saleId===sale.id&&r.dueDate<today&&r.remainingCents>0);
+    const label=!info.known?'Por conciliar':info.primaRemainingCents>0?'Prima pendiente: '+money(info.primaRemainingCents/100):late.length+' cuota(s) vencida(s) · '+money(late.reduce((n,r)=>n+r.remainingCents,0)/100);
+    row.textContent=pmPurchaseLabel([sale])+' · '+label;box.append(row);
+   }}catch{box.append(document.createTextNode('Revisa la conciliación de los recibos antes de confirmar la mora.'));}
+  }
+  if(available().length<2)return;if(!host.querySelector('[data-purchase-group-open]')){const button=document.createElement('button');button.type='button';button.className='btn btn-outline';button.dataset.purchaseGroupOpen='true';button.textContent='Unir o separar compras';host.append(button);}}
+ const refresh=pmReferenceRefresh;pmReferenceRefresh=function(...args){const result=refresh(...args);decorate();return result;};
+ function open(){
+  if(cloudUser?.role!=='admin'||!cloudReady||cloudBlocked||cloudBusy||cloudQueue?.pending||cloudQueue?.latest!==cloudQueue?.confirmed){toast('Sincroniza antes de unir compras.','error');return;}
+  if(!pmCanLeave(document.querySelector('.lg-payment-modern'),'¿Descartar el abono sin guardar para revisar las compras?'))return;
+  const anchor=pmPurchaseAnchor(),rows=available(),chosen=new Set(purchasePaymentSales(db,anchor).map(s=>s.id));if(!anchor||rows.length<2)return;
+  groupSnapshot={raw:JSON.stringify(db),clientId:anchor.clientId,rid:getLot(anchor.lotId)?.residenceId,anchorId:anchor.id};
+  showModal('Unir compras para pagar juntas','<p>Selecciona los solares del mismo cliente que recibirán el próximo pago. Los contratos conservan sus fechas; los recibos anteriores no se modifican.</p><form id="purchase-group-form">'+rows.map(s=>'<label style="display:block;margin:12px 0"><input type="checkbox" name="saleId" value="'+esc(s.id)+'" '+(chosen.has(s.id)?'checked':'')+'> '+esc(pmPurchaseLabel([s]))+' · Contrato '+esc(s.date)+' · Cuota '+esc(money(monthlyLotTerms(db,s.lotId)?.monthlyCents/100))+'</label>').join('')+'<p>Primero se cubre la cuota de cada solar. El sobrante se reparte por igual, sin superar los saldos.</p><p id="purchase-group-error" role="alert"></p></form>','<button type="button" class="btn btn-outline" data-action="close-modal">Cancelar</button>'+(anchor.paymentPurchaseGroup?'<button type="button" class="btn btn-outline" data-purchase-group-separate>Separar por fecha original</button>':'')+'<button type="submit" form="purchase-group-form" class="btn btn-primary">Unir seleccionados</button>',true);
+ }
+ async function save(form,separate=false){
+  const error=document.getElementById('purchase-group-error');try{
+   if(!groupSnapshot||groupSnapshot.raw!==JSON.stringify(db)||cloudUser?.role!=='admin'||cloudBlocked||cloudBusy)throw Error('Los datos cambiaron. Abre nuevamente las compras.');
+   const rows=available(),ids=separate?[]:new FormData(form).getAll('saleId');
+   if(!separate&&(ids.length<2||ids.some(id=>!rows.some(s=>s.id===id))))throw Error('Selecciona al menos dos solares del mismo cliente y residencial.');
+   const snapshot=groupSnapshot,next=JSON.parse(JSON.stringify(db)),anchor=next.sales.find(s=>s.id===snapshot.anchorId),old=anchor.paymentPurchaseGroup,group='PG-'+crypto.randomUUID();
+   for(const sale of next.sales){if(sale.clientId!==snapshot.clientId||getLot(sale.lotId)?.residenceId!==snapshot.rid)continue;
+    if(old&&sale.paymentPurchaseGroup===old)delete sale.paymentPurchaseGroup;
+    if(ids.includes(sale.id))sale.paymentPurchaseGroup=group;
+   }
+   cloudWrite(JSON.stringify(next));db=next;await cloudFlush();
+   if(cloudBlocked||cloudOffline||cloudQueue?.latest!==cloudQueue?.confirmed)throw Error('Cambio pendiente de sincronización. Espera la confirmación antes de registrar el pago.');
+   groupSnapshot=null;closeModal();baseNewPayment(ids[0]||snapshot.anchorId);const sale=getSale(ids[0]||snapshot.anchorId);paymentDraft.clientId=sale.clientId;paymentDraft.purchaseAnchorId=sale.id;paymentDraft.amounts=Object.fromEntries(purchasePaymentSales(db,sale).filter(s=>s.type==='credit'&&balance(s)>.009).map(s=>[s.id,'']));renderPaymentResults();renderPaymentSelected();toast(separate?'Compras separadas por fecha.':'Compras unidas para los siguientes pagos.');
+  }catch(e){if(error?.isConnected)error.textContent=e.message;else toast(e.message,'error');}
+ }
+ document.addEventListener('click',event=>{if(event.target.closest?.('[data-purchase-group-open]'))open();if(event.target.closest?.('[data-purchase-group-separate]'))void save(document.getElementById('purchase-group-form'),true);});
+ document.addEventListener('submit',event=>{if(event.target.id!=='purchase-group-form')return;event.preventDefault();void save(event.target);});
+})();
