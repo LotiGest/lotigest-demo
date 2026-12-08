@@ -1,0 +1,21 @@
+name: Offline recovery regression
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+jobs:
+  offline-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npm run build
+      - run: node --test --test-force-exit deploy/cloudflare/local-recovery.test.mjs deploy/cloudflare/d1-usage.test.mjs deploy/cloudflare/daily-limit.test.mjs deploy/cloudflare/d1-consumption.test.mjs deploy/cloudflare/contracts-dashboard-ui.test.mjs deploy/cloudflare/multi-date-abonos-ui.test.mjs deploy/cloudflare/ui.test.mjs
