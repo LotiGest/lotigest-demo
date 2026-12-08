@@ -182,7 +182,16 @@
    const result=await cloudApi('d1-usage');
    if(activationAdmin()&&cloudUser.name===owner&&result?.day===usageDay())usage=result;
   }catch{/* Existing quota guard preserves pending payments. */}
-  finally{usageLoading=false;const state=paintD1Usage();if(manual&&state&&typeof toast==='function')toast(state.detail);}
+  finally{
+   usageLoading=false;const state=paintD1Usage();
+   if(state&&typeof toast==='function'){
+    const rank={warning:1,high:2,critical:3,limit:4}[state.tier]||0;
+    const key='lotigest-d1-alert:'+usageOwner+':'+usageDay();
+    let previous=0;try{previous=Number(sessionStorage.getItem(key)||0);}catch{}
+    if(rank>previous){try{sessionStorage.setItem(key,String(rank));}catch{}toast(state.detail);}
+    else if(manual)toast(state.detail);
+   }
+  }
  }
  setInterval(()=>{void refreshD1Usage();},60000);
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void refreshD1Usage();});
