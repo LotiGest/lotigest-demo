@@ -36,6 +36,14 @@ const CLOUD_D1_PAUSE='lotigest_d1_pause_v1';
 let cloudD1Pause=null;
 try{const pause=JSON.parse(localStorage.getItem(CLOUD_D1_PAUSE)||'null');if(pause?.until>Date.now()&&pause.until<=Date.now()+86400000)cloudD1Pause=pause;}catch{}
 function cloudD1Paused(){return cloudD1Pause?.until>Date.now();}
+ // Existing local queue is the authority until D1 accepts the revision.
+ // Only a previously authenticated administrator with a confirmed baseline
+ // can add financial records while the cloud is unavailable.
+ function cloudLocalWorkAllowed(){
+  return Boolean(cloudReady&&cloudUser?.role==='admin'&&cloudQueue?.owner===cloudUser.name&&cloudQueue.confirmed&&!cloudBlocked&&!cloudBusy&&
+   (cloudD1Paused()||cloudOffline||navigator.onLine===false));
+ }
+
 function cloudRememberQuota(result){
  if(result?.code!=='D1_DAILY_LIMIT'||!Number.isFinite(result.retryAt)||result.retryAt<=Date.now())return;
  cloudD1Pause={until:Math.min(result.retryAt,Date.now()+86400000),message:result.error};
@@ -182,6 +190,7 @@ function cloudPersist(){
  const packed={...cloudQueue,cacheVersion:3,confirmed:cloudQueue.latest===cloudQueue.confirmed?true:cloudQueue.confirmed,
   pending:cloudQueue.pending?{...cloudQueue.pending,raw:cloudQueue.pending.raw===cloudQueue.latest?null:cloudQueue.pending.raw}:null};
  try{localStorage.setItem(CLOUD_CACHE,JSON.stringify(packed));}catch(e){if(e.name!=='QuotaExceededError'&&e.code!==22&&e.code!==1014)throw e;localStorage.setItem(CLOUD_CACHE,cloudPackForStorage(packed));}
+ if(typeof window!=='undefined'&&window.lotigestLocalQueue)void window.lotigestLocalQueue.mirror(packed).catch(()=>{});
 }
 function cloudUnpack(raw){
  let saved=JSON.parse(raw||'null');if(saved?.cacheVersion===4)saved=JSON.parse(cloudDecompressCache(saved.compressed));if(saved?.cacheVersion===2){saved.confirmed=saved.confirmed?saved.latest:null;}else if(saved?.cacheVersion===3&&saved.confirmed===true)saved.confirmed=saved.latest;if(saved?.pending?.raw===null)saved.pending.raw=saved.latest;return saved;
@@ -231,6 +240,7 @@ async function cloudFlushRun(){
     continue; // Nueva mutación, misma validación y transacción de D1.
    }
    cloudQueue.revision=result.revision;cloudQueue.confirmed=p.raw;cloudQueue.pending=null;cloudPersist();confirmedWrite=true;
+   if(typeof window!=='undefined'&&window.lotigestLocalQueue)void window.lotigestLocalQueue.log(cloudQueue.owner,{revision:result.revision,at:new Date().toISOString()}).catch(()=>{});
   }
   if(mergedRemote&&!activeModal)render();
   if(confirmedWrite){cloudRetryDelay=0;cloudNextWrite=0;cloudOffline=false;cloudStatus('Guardado en Cloudflare D1 · revisión '+cloudQueue.revision);}
