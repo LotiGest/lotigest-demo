@@ -20,10 +20,10 @@ export async function readDailyUsage(env,now=Date.now(),fetcher=fetch){
  if(cache?.key===key&&now-cache.value.checkedAt<ttl)return cache.value;
  if(inflight?.key===key)return inflight.promise;
  const promise=(async()=>{
-  const response=await fetcher('https://api.cloudflare.com/client/v4/graphql',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({query,variables:{account,day}})});
+  const response=await fetcher('https://api.cloudflare.com/client/v4/graphql',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({query,variables:{account,day}}),signal:AbortSignal.timeout(8000)});
   if(!response.ok)throw Error('Analytics no disponible');
   const payload=await response.json(),groups=payload?.data?.viewer?.accounts?.[0]?.d1AnalyticsAdaptiveGroups;
-  if(payload.errors?.length||!Array.isArray(groups))throw Error('Analytics no disponible');
+  if(payload.errors?.length||!Array.isArray(groups)||!groups.length)throw Error('Analytics no disponible');
   const rowsRead=groups.reduce((n,g)=>n+Number(g.sum?.rowsRead??NaN),0),rowsWritten=groups.reduce((n,g)=>n+Number(g.sum?.rowsWritten??NaN),0);
   if(!Number.isFinite(rowsRead)||rowsRead<0||!Number.isFinite(rowsWritten)||rowsWritten<0)throw Error('Métricas inválidas');
   const daily=plan==='free',percent=daily?Math.max(rowsRead/readsLimit,rowsWritten/writesLimit)*100:null;
