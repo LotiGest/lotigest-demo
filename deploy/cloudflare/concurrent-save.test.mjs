@@ -101,3 +101,25 @@ test('cuota local agotada: conserva base, cambios, mutación y Unicode comprimid
  assert.equal(restored.pending.raw,confirmed);assert.equal(restored.pending.mutation,'recibo-pendiente');assert.equal(restored.revision,42);
  assert.equal(restored.owner,'admin');
 });
+
+
+test('navegar con cambios pendientes no reescribe la copia ni pospone el guardado',()=>{
+ const base=blank(),local=change(base,1),confirmed=JSON.stringify(base),latest=JSON.stringify(local);
+ let writes=0,timers=0,clears=0;const cache=new Map();
+ const ctx={cloudReady:true,cloudBlocked:false,cloudUser:{role:'admin'},cloudQueue:{owner:'admin',revision:1,confirmed,latest:confirmed,pending:null},CLOUD_CACHE:'cache',
+ localStorage:{setItem(k,v){writes++;cache.set(k,v);},getItem:k=>cache.get(k)},cloudStatus(){},cloudTimer:null,
+ setTimeout(){return ++timers;},clearTimeout(){clears++;}};
+ vm.createContext(ctx);vm.runInContext(code,ctx);
+ ctx.raw=latest;vm.runInContext('cloudWrite(raw)',ctx);
+ for(let i=0;i<100;i++)vm.runInContext('cloudWrite(raw)',ctx);
+ assert.equal(writes,1);assert.equal(timers,1);assert.equal(clears,1);
+ assert.equal(vm.runInContext("cloudUnpack(localStorage.getItem(CLOUD_CACHE)).latest",ctx),latest);
+ ctx.cloudQueue.pending={raw:latest,revision:1,mutation:'original'};
+ vm.runInContext('cloudPersist();cloudWrite(raw)',ctx);
+ assert.equal(writes,2);assert.equal(timers,1);
+ assert.equal(vm.runInContext("cloudUnpack(localStorage.getItem(CLOUD_CACHE)).pending.mutation",ctx),'original');
+ ctx.raw=JSON.stringify(change(local,2));vm.runInContext('cloudWrite(raw)',ctx);
+ assert.equal(writes,3);assert.equal(timers,2);
+ assert.equal(vm.runInContext("cloudUnpack(localStorage.getItem(CLOUD_CACHE)).latest",ctx),ctx.raw);
+ assert.equal(ctx.cloudQueue.pending.mutation,'original');
+});
