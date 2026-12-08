@@ -190,9 +190,10 @@ function cloudWrite(raw){
  if(!cloudReady||cloudUser?.role==='sales')return;
  if(cloudBlocked)throw Error('Guardado pausado. Descarga el respaldo pendiente y carga los datos del servidor.');
  const old=cloudQueue.latest;
- // Navigation often calls save() without changing any record. Avoid a full
- // synchronous localStorage rewrite only when the same state is confirmed.
- if(raw===old&&raw===cloudQueue.confirmed&&!cloudQueue.pending)return;
+ // Navigation can call save() even when nothing changed. The current latest
+ // snapshot has already been persisted (including pending changes). Do not
+ // rewrite it or postpone its existing flush timer on repeated navigation.
+ if(raw===old)return;
  cloudQueue.latest=raw;
  try{cloudPersist();}catch(e){cloudQueue.latest=old;cloudStatus('No hay espacio para conservar cambios. Descarga un respaldo.',true);throw e;}
  cloudStatus('Pendiente de guardar en D1…');clearTimeout(cloudTimer);cloudTimer=setTimeout(cloudFlush,80);
@@ -234,7 +235,7 @@ async function cloudFlushRun(){
   if(mergedRemote&&!activeModal)render();
   if(confirmedWrite){cloudRetryDelay=0;cloudNextWrite=0;cloudOffline=false;cloudStatus('Guardado en Cloudflare D1 · revisión '+cloudQueue.revision);}
  }catch(e){if(!e.status||e.status>=500||e.status===429){cloudRetryDelay=Math.min((cloudRetryDelay||2500)*2,120000);cloudNextWrite=Date.now()+cloudRetryDelay;}
-  cloudOffline=!e.status;if(e.status===401){cloudReady=false;sessionStorage.removeItem(SESSION);render();}if([409,413,400,403].includes(e.status))cloudBlocked=true;cloudStatus(e.message||'Sin conexión. Cambios pendientes conservados en este equipo.',cloudBlocked||e.status===401);}
+  cloudOffline=!e.status;if(e.status===401){cloudReady=false;sessionStorage.removeItem(SESSION);render();}if([409,413,400,403].includes(e.status))cloudBlocked=true;cloudStatus(e.message||'Sin conexión. Cambios pendientes conservados en este equipo.',cloudBlocked||e.status===401||e.status>=500||e.status===429);}
  finally{cloudBusy=false;}
 }
 // Retry only through the existing revision guard and three-way merge. Never force a stale snapshot.
@@ -326,6 +327,13 @@ function cloudBackgroundRefresh(){
  void cloudRefresh();
 }
 window.addEventListener('focus',cloudBackgroundRefresh);
+// Mobile/PWA tabs may suspend timers. Resume dirty writes immediately when
+// visible, while retaining the quota pause, retry backoff and revision guards.
+document.addEventListener('visibilitychange',()=>{
+ if(document.visibilityState!=='visible'||!cloudReady||cloudBlocked||!cloudQueue||navigator.onLine===false)return;
+ if(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed)void cloudFlush();
+ else cloudBackgroundRefresh();
+});
 window.addEventListener('beforeunload',e=>{if(cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed)){e.preventDefault();e.returnValue='Hay cambios pendientes de guardar.';}});
 setInterval(()=>{if(document.visibilityState!=='hidden'&&cloudReady&&!cloudD1Paused()&&!cloudBlocked&&cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed))cloudFlush();},5000);
 setInterval(cloudBackgroundRefresh,60000);
