@@ -234,7 +234,7 @@ async function cloudFlushRun(){
   }
   if(mergedRemote&&!activeModal)render();
   if(confirmedWrite){cloudRetryDelay=0;cloudNextWrite=0;cloudOffline=false;cloudStatus('Guardado en Cloudflare D1 · revisión '+cloudQueue.revision);}
- }catch(e){if(!e.status||e.status>=500||e.status===429){cloudRetryDelay=Math.min((cloudRetryDelay||2500)*2,120000);cloudNextWrite=Date.now()+cloudRetryDelay;}
+ }catch(e){if(!e.status||e.status>=500||e.status===429){cloudRetryDelay=Math.min((cloudRetryDelay||5000)*2,300000);cloudNextWrite=Date.now()+cloudRetryDelay;}
   cloudOffline=!e.status;if(e.status===401){cloudReady=false;sessionStorage.removeItem(SESSION);render();}if([409,413,400,403].includes(e.status))cloudBlocked=true;cloudStatus(e.message||'Sin conexión. Cambios pendientes conservados en este equipo.',cloudBlocked||e.status===401||e.status>=500||e.status===429);}
  finally{cloudBusy=false;}
 }
@@ -323,7 +323,7 @@ async function cloudBoot(){
 window.addEventListener('online',()=>{cloudNextWrite=0;void cloudRefresh();});
 window.addEventListener('offline',()=>{cloudOffline=true;cloudStatus('Sin conexión. Se conservan los cambios de este equipo.');});
 function cloudBackgroundRefresh(){
- if(document.visibilityState==='hidden'||Date.now()-cloudLastRefresh<15000)return;
+ if(document.visibilityState==='hidden'||Date.now()-cloudLastRefresh<300000)return;
  void cloudRefresh();
 }
 window.addEventListener('focus',cloudBackgroundRefresh);
@@ -336,7 +336,7 @@ document.addEventListener('visibilitychange',()=>{
 });
 window.addEventListener('beforeunload',e=>{if(cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed)){e.preventDefault();e.returnValue='Hay cambios pendientes de guardar.';}});
 setInterval(()=>{if(document.visibilityState!=='hidden'&&cloudReady&&!cloudD1Paused()&&!cloudBlocked&&cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed))cloudFlush();},5000);
-setInterval(cloudBackgroundRefresh,60000);
+setInterval(cloudBackgroundRefresh,300000);
 function cloudUsersPage(){return `${header('Cuenta del servidor','Acceso privado conectado a D1.')}<div class="card card-padding"><p>Sesión: <strong>${esc(cloudUser?.name||'')}</strong> · ${cloudUser?.role==='sales'?'Vendedor · catálogo de consulta':'Administrador'}</p>${cloudUser?.role==='admin'?accountCreationForm():''}<form id="cloud-password-form"><label>Contraseña actual<input name="current" type="password" autocomplete="current-password" required></label><label>Nueva contraseña (mínimo 14 caracteres)<input name="password" type="password" minlength="14" maxlength="128" autocomplete="new-password" required></label><label>Confirmar nueva contraseña<input name="confirm" type="password" minlength="14" maxlength="128" autocomplete="new-password" required></label><button class="btn btn-primary">Cambiar contraseña</button><p id="cloud-password-result" role="status"></p></form></div>`;}
 document.addEventListener('submit',async e=>{
  if(e.target.id!=='cloud-password-form')return;e.preventDefault();const form=e.target,button=form.querySelector('button'),output=form.querySelector('#cloud-password-result');button.disabled=true;
