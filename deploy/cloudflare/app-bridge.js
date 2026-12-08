@@ -575,9 +575,28 @@ function cloudPendingMerge(file,q,origin,validate=validateLotigestBackup){
  const can=()=>cloudReady&&cloudUser?.role==='admin'&&cloudQueue?.owner===cloudUser.name;
  const dirty=()=>Boolean(cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed));
  const status=()=>cloudBlocked?'Conflicto por revisar':cloudD1Paused()?'Modo local · límite D1 agotado':cloudOffline||navigator.onLine===false?'Modo local · sin conexión':dirty()?'Cambios locales pendientes':'Sincronizado';
+ let countCache=null;
+ function pendingCount(){
+  if(!dirty())return '0 registros pendientes';
+  if(!cloudQueue.confirmed)return 'Pendientes sin base confirmada';
+  if(countCache?.latest===cloudQueue.latest&&countCache?.base===cloudQueue.confirmed)return countCache.label;
+  try{
+   const base=JSON.parse(cloudQueue.confirmed),local=JSON.parse(cloudQueue.latest);
+   const keys=['clients','lots','sales','contractTexts','payments','ownerPayments','reservations','cashEntries','ownershipStatements'];
+   let count=0;
+   for(const k of keys){
+    const a=new Map((base[k]||[]).map(x=>[x.id,JSON.stringify(x)])),b=new Map((local[k]||[]).map(x=>[x.id,JSON.stringify(x)]));
+    for(const id of new Set([...a.keys(),...b.keys()]))if(a.get(id)!==b.get(id))count++;
+   }
+   const label=count?count+' registros de gestión pendientes':'Otros cambios de configuración o datos pendientes';
+   countCache={base:cloudQueue.confirmed,latest:cloudQueue.latest,label};return label;
+  }catch{return 'Cambios pendientes de revisar';}
+ }
+
  function paint(){
   const node=document.getElementById('cloud-local-work-state');if(!node)return;
   node.textContent=status();
+  const count=document.getElementById('cloud-local-work-count');if(count)count.textContent=pendingCount();
   const rev=document.getElementById('cloud-local-work-revision');if(rev)rev.textContent=String(cloudQueue?.revision??'—');
   const next=document.getElementById('cloud-local-work-reset');if(next)next.textContent=cloudD1Paused()?'Se reintenta al restablecerse la cuota (6 p. m. de Honduras).':'Se sincroniza automáticamente al recuperar conexión.';
  }
@@ -587,7 +606,7 @@ function cloudPendingMerge(file,q,origin,validate=validateLotigestBackup){
  }
  backupPage=function(...args){
   const html=oldBackup.apply(this,args);if(!can())return html;
-  return '<section class="card card-padding" id="cloud-local-work"><h2>Respaldo y sincronización local</h2><p><strong id="cloud-local-work-state">'+esc(status())+'</strong> · Revisión confirmada: <b id="cloud-local-work-revision">'+esc(String(cloudQueue.revision))+'</b></p><p id="cloud-local-work-reset"></p><p>Durante una interrupción registra pagos y contratos desde un solo dispositivo. El respaldo contiene datos privados: guárdalo en un lugar seguro. Los documentos adjuntos se conservan por separado en este equipo.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-primary" data-cloud-local-sync>Sincronizar pendientes</button><button type="button" class="btn btn-outline" data-cloud-local-export>Descargar respaldo pendiente</button><button type="button" class="btn btn-outline" data-cloud-local-import>Importar y conciliar respaldo</button><button type="button" class="btn btn-outline" data-cloud-local-mirror>Descargar copia IndexedDB</button><button type="button" class="btn btn-outline" data-cloud-local-history>Historial de sincronizaciones</button><input id="cloud-pending-file" type="file" accept=".json,application/json" hidden></div><p class="sm muted">La importación conserva la revisión base y no sobrescribe automáticamente contratos ni recibos del servidor.</p></section>'+html;
+  return '<section class="card card-padding" id="cloud-local-work"><h2>Respaldo y sincronización local</h2><p><strong id="cloud-local-work-state">'+esc(status())+'</strong> · Revisión confirmada: <b id="cloud-local-work-revision">'+esc(String(cloudQueue.revision))+'</b></p><p id="cloud-local-work-count">'+esc(pendingCount())+'</p><p id="cloud-local-work-reset"></p><p>Durante una interrupción registra pagos y contratos desde un solo dispositivo. El respaldo contiene datos privados: guárdalo en un lugar seguro. Los documentos adjuntos se conservan por separado en este equipo.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-primary" data-cloud-local-sync>Sincronizar pendientes</button><button type="button" class="btn btn-outline" data-cloud-local-export>Descargar respaldo pendiente</button><button type="button" class="btn btn-outline" data-cloud-local-import>Importar y conciliar respaldo</button><button type="button" class="btn btn-outline" data-cloud-local-mirror>Descargar copia IndexedDB</button><button type="button" class="btn btn-outline" data-cloud-local-history>Historial de sincronizaciones</button><input id="cloud-pending-file" type="file" accept=".json,application/json" hidden></div><p class="sm muted">La importación conserva la revisión base y no sobrescribe automáticamente contratos ni recibos del servidor.</p></section>'+html;
  };
  const previousStatus=cloudStatus;
  cloudStatus=function(...args){const value=previousStatus.apply(this,args);paint();return value;};
