@@ -66,6 +66,11 @@
  function decorate(){
   const shell=document.querySelector('.lotigest-shell');
   if(!shell){document.querySelector('.cp-dock')?.remove();document.body.classList.remove('cp-inline-payment');return;}
+  // The dashboard's generic Registrar pago used to open a modal while
+  // page was still dashboard, bypassing the full Abonos layout.
+  if(page==='dashboard')for(const button of shell.querySelectorAll('.workspace-inner [data-action="new-payment"]:not([data-id])')){
+   button.removeAttribute('data-action');button.dataset.page='payments';
+  }
   let dock=document.querySelector('.cp-dock');
   if(!dock){dock=document.createElement('nav');dock.className='cp-dock cp-floating';dock.setAttribute('aria-label','Accesos principales');document.body.append(dock);}
   const key=[page,document.querySelector('.lg-nav .active')?.dataset.page].join(':');
