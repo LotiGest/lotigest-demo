@@ -550,3 +550,84 @@ window.addEventListener('online',cloudCheckAvailableVersion);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){void cloudCheckAvailableVersion();cloudBackgroundRefresh();}});
 setInterval(cloudCheckAvailableVersion,600000);
 setTimeout(cloudCheckAvailableVersion,3500);
+
+
+// Respaldo de cambios pendientes: includes the confirmed base, never blindly
+// replaces the current server snapshot. No session credentials in the file.
+function cloudPendingEnvelope(q){
+ if(!q?.owner||!q.confirmed||!Number.isSafeInteger(q.revision)||q.revision<0)throw Error('No hay una revisión confirmada para recuperar cambios.');
+ return {format:'lotigest-pending-v1',origin:location.origin,owner:q.owner,revision:q.revision,createdAt:new Date().toISOString(),base:JSON.parse(q.confirmed),local:JSON.parse(q.latest)};
+}
+function cloudPendingMerge(file,q,origin,validate=validateLotigestBackup){
+ if(!file||file.format!=='lotigest-pending-v1'||file.origin!==origin||file.owner!==q.owner||!Number.isSafeInteger(file.revision)||file.revision<0||file.revision>q.revision)throw Error('El respaldo no corresponde a esta cuenta, sitio o revisión.');
+ if(!q.confirmed||q.pending||q.latest!==q.confirmed)throw Error('Primero sincroniza los cambios pendientes de este equipo.');
+ validate(file.base);validate(file.local);
+ const current=JSON.parse(q.confirmed);
+ if(JSON.stringify(file.local)===JSON.stringify(current)||JSON.stringify(file.local)===JSON.stringify(file.base))return current;
+ if(file.revision===q.revision&&JSON.stringify(file.base)!==q.confirmed)throw Error('La base del respaldo no coincide con la revisión confirmada.');
+ const merged=cloudMergeIndependent(file.base,file.local,current);
+ validate(merged);
+ return merged;
+}
+(()=>{
+ const oldBackup=backupPage;
+ const can=()=>cloudReady&&cloudUser?.role==='admin'&&cloudQueue?.owner===cloudUser.name;
+ const dirty=()=>Boolean(cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed));
+ const status=()=>cloudBlocked?'Conflicto por revisar':cloudD1Paused()?'Modo local · límite D1 agotado':cloudOffline||navigator.onLine===false?'Modo local · sin conexión':dirty()?'Cambios locales pendientes':'Sincronizado';
+ function paint(){
+  const node=document.getElementById('cloud-local-work-state');if(!node)return;
+  node.textContent=status();
+  const rev=document.getElementById('cloud-local-work-revision');if(rev)rev.textContent=String(cloudQueue?.revision??'—');
+  const next=document.getElementById('cloud-local-work-reset');if(next)next.textContent=cloudD1Paused()?'Se reintenta al restablecerse la cuota (6 p. m. de Honduras).':'Se sincroniza automáticamente al recuperar conexión.';
+ }
+ function exportEnvelope(q){
+  const data=cloudPendingEnvelope(q);
+  download('LOTIGEST_pendientes_'+dateKey(new Date())+'.json',JSON.stringify(data),'application/json');
+ }
+ backupPage=function(...args){
+  const html=oldBackup.apply(this,args);if(!can())return html;
+  return '<section class="card card-padding" id="cloud-local-work"><h2>Respaldo y sincronización local</h2><p><strong id="cloud-local-work-state">'+esc(status())+'</strong> · Revisión confirmada: <b id="cloud-local-work-revision">'+esc(String(cloudQueue.revision))+'</b></p><p id="cloud-local-work-reset"></p><p>Durante una interrupción registra pagos y contratos desde un solo dispositivo. El respaldo contiene datos privados: guárdalo en un lugar seguro. Los documentos adjuntos se conservan por separado en este equipo.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-primary" data-cloud-local-sync>Sincronizar pendientes</button><button type="button" class="btn btn-outline" data-cloud-local-export>Descargar respaldo pendiente</button><button type="button" class="btn btn-outline" data-cloud-local-import>Importar y conciliar respaldo</button><button type="button" class="btn btn-outline" data-cloud-local-mirror>Descargar copia IndexedDB</button><button type="button" class="btn btn-outline" data-cloud-local-history>Historial de sincronizaciones</button><input id="cloud-pending-file" type="file" accept=".json,application/json" hidden></div><p class="sm muted">La importación conserva la revisión base y no sobrescribe automáticamente contratos ni recibos del servidor.</p></section>'+html;
+ };
+ const previousStatus=cloudStatus;
+ cloudStatus=function(...args){const value=previousStatus.apply(this,args);paint();return value;};
+ document.addEventListener('click',async e=>{
+  const button=e.target.closest?.('[data-cloud-local-sync],[data-cloud-local-export],[data-cloud-local-import],[data-cloud-local-mirror],[data-cloud-local-history]');
+  if(!button||!can())return;
+  try{
+   if(button.hasAttribute('data-cloud-local-export'))return exportEnvelope(cloudQueue);
+   if(button.hasAttribute('data-cloud-local-sync')){
+    if(cloudD1Paused())return toast('D1 aún no ha restablecido la cuota. Tus cambios siguen guardados localmente.','error');
+    const ok=await cloudRetryPending();paint();return toast(ok?'Sincronización confirmada.':'Los cambios siguen pendientes. Revisa el estado de conexión.');
+   }
+   if(button.hasAttribute('data-cloud-local-import')){
+    if(cloudBlocked||cloudBusy||dirty()||cloudD1Paused()||cloudOffline||navigator.onLine===false)throw Error('Espera a que D1 esté disponible y sincroniza primero este equipo. No borres tu respaldo.');
+    return document.getElementById('cloud-pending-file')?.click();
+   }
+   const mirror=window.lotigestLocalQueue;
+   if(!mirror)throw Error('IndexedDB no está disponible en este equipo.');
+   if(button.hasAttribute('data-cloud-local-mirror')){
+    const packed=await mirror.get(cloudUser.name);if(!packed)throw Error('No hay copia secundaria guardada.');
+    return exportEnvelope(cloudUnpack(packed));
+   }
+   const entries=await mirror.history(cloudUser.name);
+   showModal('Historial local de sincronizaciones',entries.length?'<p>Últimas revisiones confirmadas en este dispositivo.</p>'+entries.map(r=>'<p>Revisión '+esc(String(r.revision))+' · '+esc(new Date(r.at).toLocaleString('es-HN'))+'</p>').join(''):'<p>No hay confirmaciones registradas todavía.</p>');
+  }catch(error){toast(error.message,'error');}
+ });
+ document.addEventListener('change',async e=>{
+  const input=e.target;if(input.id!=='cloud-pending-file'||!can())return;
+  const file=input.files?.[0];input.value='';if(!file)return;
+  try{
+   if(file.size>100*1024*1024)throw Error('El respaldo supera 100 MB.');
+   const value=JSON.parse(await file.text());
+   if(cloudBusy||cloudBlocked||dirty()||cloudD1Paused()||cloudOffline||navigator.onLine===false)throw Error('Sincroniza primero este equipo.');
+   const before=cloudQueue.latest,merged=cloudPendingMerge(value,cloudQueue,location.origin);
+   if(JSON.stringify(merged)===before)return toast('El respaldo no contiene cambios nuevos.');
+   if(!confirm('¿Conciliar los cambios de este respaldo con la revisión actual? Los conflictos y correlativos repetidos se rechazarán; se conservará una copia previa.'))return;
+   if(cloudQueue.latest!==before||cloudBusy||cloudBlocked||dirty())throw Error('Los datos cambiaron. Vuelve a seleccionar el respaldo.');
+   download('LOTIGEST_antes_de_conciliar_'+dateKey(new Date())+'.json',before,'application/json');
+   cloudWrite(JSON.stringify(merged));db=merged;render();await cloudFlush();
+   toast(dirty()?'Respaldo conservado localmente; pendiente de confirmación.':'Cambios conciliados y confirmados por D1.');
+  }catch(error){toast(error.message,'error');}
+ });
+ setInterval(()=>{if(page==='backup')paint();},10000);
+})();
