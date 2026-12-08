@@ -105,3 +105,50 @@ test('dos fechas desde + guardan dos movimientos, dos folios y dos recibos separ
   assert.equal(server.errors.length,0,server.errors.join('; '));
  }finally{app.close();}
 });
+
+
+test('D1 agotado: dos tandas consecutivas locales, respaldo y sincronización única al reabrir',async()=>{
+ const server=await setup();let app=boot(server);
+ try{
+  await login(app,server);
+  app.click('[data-page=clients]');app.click('[data-action=new-client]');
+  app.submit('#modal-form',{name:'QA CUOTA D1',identity:'0801199900777',phone:'99999999'});await saved(app);
+  const client=(await server.read()).state.clients[0];
+  app.click('[data-page=lots]');app.click('[data-action=new-lot]');
+  app.submit('#modal-form',{id:'LOCAL-QA-1',block:'M',areaMode:'manual',area:'220',price:'100000',status:'available'});await saved(app);
+  app.click('[data-page=sales]');app.click('[data-action=new-sale]');
+  app.submit('#modal-form',{clientId:client.id,lotId:'LOCAL-QA-1',type:'credit',downPayment:'10000',months:'12',date:'2026-01-15'});await saved(app);
+  const sale=(await server.read()).state.sales.find(s=>s.lotId==='LOCAL-QA-1');
+  const fetcher=app.w.fetch;let blocked=0;
+  app.w.fetch=(path,options={})=>{
+   if(String(path).includes('/api/app/')&&options.method==='PUT'){blocked++;return Promise.resolve(new Response(JSON.stringify({error:'Cuota agotada',code:'D1_DAILY_LIMIT',retryAt:Date.now()+600000}),{status:503,headers:{'Content-Type':'application/json'}}));}
+   return fetcher(path,options);
+  };
+  app.click('[data-page=collections]');await app.w.lotigestMultiDate.openSale(sale.id);
+  async function enterBatch(date,amount,receipt){
+   await until(()=>app.d.querySelector('#md-abonos-form'),'formulario local');
+   for(const [name,value] of Object.entries({date,amount,receiptRef:receipt})){
+    const input=app.d.querySelector('[data-md-field="'+name+'"]');input.value=value;input.dispatchEvent(new app.w.Event('input',{bubbles:true}));input.dispatchEvent(new app.w.Event('blur'));
+   }
+   app.click('[data-md-review]');await until(()=>app.d.querySelector('#md-review-confirm'),'revisión');
+   app.d.querySelector('#md-review-confirm').checked=true;app.click('[data-md-save]');
+   await until(()=>app.d.querySelector('[data-md-provisional]'),'constancia local');
+  }
+  await enterBatch('211026','12000','97001');
+  assert.equal(blocked,1);assert.equal(app.d.querySelector('[data-md-pdf]'),null);
+  app.click('[data-md-another]');
+  await enterBatch('201126','9000','97002');
+  assert.equal(blocked,1,'La pausa de cuota impide nuevas consultas de escritura');
+  assert.ok(app.cache().includes('97001'));assert.ok(app.cache().includes('97002'));
+  assert.equal((await server.read()).state.payments.filter(p=>['97001','97002'].includes(p.receiptReference)).length,0);
+  app.click('[data-action=close-modal]');app.click('[data-page=backup]');
+  assert.match(app.d.querySelector('#cloud-local-work-state').textContent,/Modo local/);
+  assert.ok(app.d.querySelector('[data-cloud-local-export]'));
+  const mirror=await app.w.lotigestLocalQueue.get('admin');assert.ok(mirror.includes('97002'));
+  const cache=app.cache();app.close();app=boot(server,cache);
+  await saved(app);
+  const final=(await server.read()).state.payments.filter(p=>['97001','97002'].includes(p.receiptReference));
+  assert.equal(final.length,2);assert.equal(final.reduce((n,p)=>n+p.amount,0),21000);
+  assert.deepEqual(server.errors,[]);
+ }finally{app.close();}
+});
