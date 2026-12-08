@@ -145,6 +145,48 @@
  let activationBusy=false;
  const activationAdmin=()=>typeof cloudUser!=='undefined'&&cloudUser?.role==='admin';
  let pinCache=null,pinLoading=false,pinRetryAt=0,pinMessage='';
+ // Account D1 consumption: one low-frequency request, never on each render.
+ let usage=null,usageLoading=false,usageNext=0,usageOwner=null;
+ const usageDay=()=>new Date().toISOString().slice(0,10);
+ function paintD1Usage(){
+  const old=document.querySelector('.ct-d1-usage'),pin=document.querySelector('.ct-activation-pin');
+  if(!activationAdmin()||!pin){old?.remove();usage=null;usageOwner=null;usageNext=0;return;}
+  if(usageOwner!==cloudUser.name){usage=null;usageNext=0;usageOwner=cloudUser.name;}
+  let el=old;
+  if(!el){
+   el=document.createElement('button');el.type='button';el.className='ct-d1-usage';
+   el.style.cssText='display:inline-flex;align-items:center;gap:4px;white-space:nowrap;flex-shrink:0;padding:4px 6px;border:1px solid currentColor;border-radius:8px;background:transparent;font-size:11px;line-height:1.2;';
+   el.onclick=()=>{void refreshD1Usage(true);};pin.after(el);
+  }
+  const paused=typeof cloudD1Paused==='function'&&cloudD1Paused();
+  const today=usage?.day===usageDay()?usage:null;
+  const percent=paused?100:today?.available&&today.plan==='free'&&Number.isFinite(today.percent)?Math.max(0,Math.min(100,today.percent)):null;
+  const tier=percent===null?'unknown':percent>=100?'limit':percent>=95?'critical':percent>=85?'high':percent>=70?'warning':'normal';
+  const colors={unknown:'#64748b',limit:'#dc2626',critical:'#dc2626',high:'#ea580c',warning:'#a16207',normal:'#16a34a'};
+  el.dataset.state=tier;el.style.color=colors[tier];
+  el.textContent=percent===null?'D1 —':('D1 '+(paused?'100%':'≈'+(Math.floor(percent*10)/10).toFixed(1).replace(/\.0$/,'')+'%'));
+  const detail=paused?'Límite diario agotado. Los pagos pendientes se conservan. Se restablece a las 6 p. m. de Honduras.':
+   today?.available?('Lecturas: '+Math.round(today.rowsRead).toLocaleString('es-HN')+' · Escrituras: '+Math.round(today.rowsWritten).toLocaleString('es-HN')+' · Estadísticas aproximadas de toda la cuenta. '+(percent>=95?'Alerta crítica: evita consultas innecesarias.':percent>=85?'Alerta alta de consumo.':percent>=70?'Alerta: consumo superior al 70%.':'')+' '+(today.plan!=='free'?'Plan sin cuota diaria gratuita.':'Se restablece a las 6 p. m. de Honduras.')):
+   today?.reason==='not_configured'?'Falta configurar el permiso de Analytics de Cloudflare.':'Consumo no disponible; no se estima un porcentaje sin estadísticas.';
+  el.title=detail+' Pulsa para consultar.';el.setAttribute('aria-label','Consumo diario Cloudflare. '+el.textContent+'. '+detail);
+  return {el,detail,tier};
+ }
+ async function refreshD1Usage(manual=false){
+  const painted=paintD1Usage();if(!painted)return;
+  if(typeof cloudReady==='undefined'||!cloudReady||typeof cloudApi!=='function'||navigator.onLine===false||document.visibilityState==='hidden'||(typeof cloudD1Paused==='function'&&cloudD1Paused())){
+   if(manual&&typeof toast==='function')toast(painted.detail);return;
+  }
+  if(usageLoading||Date.now()<usageNext){if(manual&&typeof toast==='function')toast(painted.detail);return;}
+  const owner=cloudUser.name;usageLoading=true;usageNext=Date.now()+600000;
+  try{
+   const result=await cloudApi('d1-usage');
+   if(activationAdmin()&&cloudUser.name===owner&&result?.day===usageDay())usage=result;
+  }catch{/* Existing quota guard preserves pending payments. */}
+  finally{usageLoading=false;const state=paintD1Usage();if(manual&&state&&typeof toast==='function')toast(state.detail);}
+ }
+ setInterval(()=>{void refreshD1Usage();},60000);
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void refreshD1Usage();});
+
  function paintActivationPin(){
   const old=document.querySelector('.ct-activation-pin'),tools=document.querySelector('.lg-topbar .lg-top-tools');
   if(!activationAdmin()||!tools){old?.remove();pinCache=null;return;}
@@ -166,6 +208,7 @@
   const message=offline?'Sin conexión a internet':paused?'Sincronización pausada por límite diario':blocked?'Conflicto pendiente':reconnecting?'Reconectando':pinMessage|| (pending?'Cambios pendientes de sincronizar':valid?'Conectado · PIN vigente':'Verificando PIN');
   el.title=message+'. Pulsa para verificar el PIN.';
   el.setAttribute('aria-label','PIN del administrador. '+message);
+  paintD1Usage();
  }
  async function refreshActivationPin(manual=false){
   paintActivationPin();
