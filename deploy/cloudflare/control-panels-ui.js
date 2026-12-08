@@ -90,7 +90,7 @@
    if(page==='messages')return messagePage();
    if(page!=='payments'||cpPaymentSummary)return content();
    return (typeof residencePicker==='function'?residencePicker():'')+
-    '<div class="page-head"><div><h1>Abonos</h1><p>Selecciona un cliente para registrar sus pagos.</p></div></div>'+
+    (typeof header==='function'?header('Abonos','Selecciona un cliente para registrar sus pagos.',''):'<div class="page-head"><div><h1>Abonos</h1><p>Selecciona un cliente para registrar sus pagos.</p></div></div>')+
     '<div class="card card-padding"><button type="button" class="btn btn-primary" data-action="payment-options">Registrar abono</button> '+
     '<button type="button" class="btn btn-outline" data-cp-payment-summary>Ver cuotas y vencimientos</button></div>';
   };
