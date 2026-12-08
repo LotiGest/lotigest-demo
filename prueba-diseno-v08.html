@@ -454,7 +454,8 @@ document.addEventListener('click',event=>{
 document.addEventListener('input',event=>{if(event.target.closest('#client-quote-form'))updateClientQuoteSummary();});
 document.addEventListener('change',event=>{if(event.target.closest('#client-quote-form'))updateClientQuoteSummary();});
 document.addEventListener('submit',event=>{if(event.target.id==='client-quote-form'){event.preventDefault();deliverClientQuote(event.target,event.submitter?.value||'download');}});
-setInterval(refreshClientRequests,120000);
+// Refresh on demand as before; background inbox checks are less frequent.
+setInterval(refreshClientRequests,300000);
 
 let lotImportPreview=null,lotImportReadVersion=0;
 const lotImportColumns=['Codigo','Bloque','Numero','Tipo','Area_m2','Precio','Frente','Fondo','Lateral_izquierdo','Lateral_derecho'];
