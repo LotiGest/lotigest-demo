@@ -4,6 +4,7 @@ let contractIntakeWorking=null;
 function contractIntakeAdmin(){
  return cloudReady&&cloudUser?.role==='admin'&&sessionStorage.getItem(SESSION)==='yes'&&navigator.onLine!==false&&!cloudBusy&&!cloudBlocked&&!cloudQueue?.pending&&cloudQueue?.latest===cloudQueue?.confirmed;
 }
+function contractIntakeCanCreate(){return contractIntakeAdmin()||(typeof cloudLocalWorkAllowed==='function'&&cloudLocalWorkAllowed());}
 function contractIntakeFormatMoney(n){return Number(n||0).toLocaleString('es-HN',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function contractIntakeRememberExtras(form){
  if(!form||!contractIntakeWorking)return;
@@ -578,7 +579,7 @@ function contractIntakeFields(){
 }
 function contractIntakeLocalToday(){const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');}
 function contractIntakeOpen(clientId='',mode='ocr'){
- if(!contractIntakeAdmin()){toast('Solo el administrador, con datos sincronizados y conexión, puede registrar contratos.','error');return;}
+ if(!contractIntakeCanCreate()){toast('Se requiere administrador y una copia local válida para registrar contratos.','error');return;}
  const existing=clientId?getClient(clientId):null;
  if(clientId&&!existing){toast('No se encontró al cliente seleccionado.','error');return;}
  const manual=mode==='manual';
@@ -756,7 +757,7 @@ async function contractIntakeStorePhoto(file){
 async function contractIntakeSave(form){
  if(form?.classList?.contains('cq-form')&&!contractQuickReadyToSave(form))return;
  const original=contractIntakeWorking,alert=document.getElementById('contract-intake-alert'),button=document.getElementById('contract-intake-save');
- if(!original||!form||original.busy||!contractIntakeAdmin())throw Error('La sesión está ocupada o sin autorización.');
+ if(!original||!form||original.busy||!contractIntakeCanCreate())throw Error('La sesión está ocupada o sin autorización.');
  const data=contractIntakeData(form),quickAgainRequested=Boolean(original.quickAgain);original.quickAgain=false;
  // Para un cliente seleccionado, usar exclusivamente los datos de su ficha.
  // El formulario no exige volver a capturar DNI, dirección ni fotos.
@@ -830,7 +831,7 @@ async function contractIntakeSave(form){
  try{
   const snapshot=JSON.stringify(db);
   const key=original.mode==='manual'?null:await contractIntakeStorePhoto(original.file);
-  if(!contractIntakeAdmin()||contractIntakeWorking!==original||snapshot!==JSON.stringify(db))throw Error('El inventario cambió. Vuelve a revisar el contrato.');
+  if(!contractIntakeCanCreate()||contractIntakeWorking!==original||snapshot!==JSON.stringify(db))throw Error('El inventario cambió. Vuelve a revisar el contrato.');
   const next=JSON.parse(snapshot);
   const client=contractIntakeFindClient(next,data);
   if(contractIdentityDigits(client.identity)!==contractIdentityDigits(data.identity))throw Error('El número de identidad no coincide con el contrato. Revisa y vuelve a guardar.');
@@ -910,7 +911,7 @@ async function contractIntakeSave(form){
  cloudWrite(JSON.stringify(next));db=next;
   await cloudFlush();
   if(cloudBlocked||cloudOffline||cloudQueue?.latest!==cloudQueue?.confirmed){
-   toast('La ficha se conserva pendiente de sincronizar. Comprueba el indicador de nube antes de ingresar otro contrato.','error');
+   toast('Contrato conservado en este dispositivo, pendiente de sincronización. Usa solo este equipo durante la interrupción.','error');
   }else if(contractIdentityDigits(getClient(client.id)?.identity)!==contractIdentityDigits(data.identity))toast('El servidor confirmó el guardado, pero no aparece el DNI correcto. No registres abonos y revisa Clientes.','error');
   else toast(received?'Contrato, crédito y prima pagada registrados en '+planned.length+' solar(es). Revisa Residenciales y Cobros.':autoActivate?'Contrato y crédito activos en '+planned.length+' solar(es). Registra la prima pendiente y los abonos en Cuotas y pagos.':'Ficha y DNI guardados para '+planned.length+' solar(es). Puedes activar cada crédito y registrar los abonos.');
   const quickConfirmed=!cloudBlocked&&!cloudOffline&&cloudQueue?.latest===cloudQueue?.confirmed&&contractIdentityDigits(getClient(client.id)?.identity)===contractIdentityDigits(data.identity);
