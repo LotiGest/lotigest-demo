@@ -50,7 +50,9 @@ function cloudRememberQuota(result){
  try{localStorage.setItem(CLOUD_D1_PAUSE,JSON.stringify(cloudD1Pause));}catch{}
 }
 let cloudLastRefresh=0;
+let cloudBootEpoch=0;
 function resetCloudSession(){
+ cloudBootEpoch++;
  cloudNextWrite=0;cloudRetryDelay=0;cloudLastRefresh=0;
  if(typeof resetClientRequests==='function')resetClientRequests();
 }
@@ -244,6 +246,7 @@ async function cloudFlushRun(){
   }
   if(mergedRemote&&!activeModal)render();
   if(confirmedWrite){cloudRetryDelay=0;cloudNextWrite=0;cloudOffline=false;cloudStatus('Guardado en Cloudflare D1 · revisión '+cloudQueue.revision);}
+  return confirmedWrite;
  }catch(e){if(!e.status||e.status>=500||e.status===429){cloudRetryDelay=Math.min((cloudRetryDelay||5000)*2,300000);cloudNextWrite=Date.now()+cloudRetryDelay;}
   cloudOffline=!e.status;if(e.status===401){cloudReady=false;sessionStorage.removeItem(SESSION);render();}if([409,413,400,403].includes(e.status))cloudBlocked=true;cloudStatus(e.message||'Sin conexión. Cambios pendientes conservados en este equipo.',cloudBlocked||e.status===401||e.status>=500||e.status===429);}
  finally{cloudBusy=false;}
@@ -275,9 +278,9 @@ async function cloudReload(){
  try{await cloudLoad({discardPending:true});}catch(e){cloudReady=Boolean(cloudQueue);cloudBlocked=true;cloudStatus(e.message,true);}
 }
 function cloudEmpty(){return {version:3,created:dateKey(new Date()),company:{name:'GRUPO H',location:'Honduras',phone:'',email:'',documentBrandVersion:1},lots:[],clients:[],sales:[],payments:[]};}
-async function cloudLoad({discardPending=false,preservePage=true}={}){
+async function cloudLoad({discardPending=false,preservePage=true,initialRemote=null}={}){
  const previousPage=page;
- const remote=await cloudApi('state');cloudUser=remote.user;
+ const remote=initialRemote??await cloudApi('state');cloudUser=remote.user;
  let saved=null;if(!discardPending){try{saved=cloudUnpack(localStorage.getItem(CLOUD_CACHE));}catch{throw Object.assign(Error('La copia local pendiente no pudo leerse y se conservó intacta. Descárgala antes de recuperar los datos del servidor.'),{status:422});}}
  if(cloudUser?.role!=='sales'&&!discardPending&&saved&&saved.owner===cloudUser.name&&(saved.pending||saved.latest!==saved.confirmed)){
   cloudQueue=saved;db=readStoredLotigest(saved.latest);cloudReady=true;sessionStorage.setItem(SESSION,'yes');if(page==='dashboard')cloudRestorePage(cloudUser.name);render();await cloudFlush();if(!cloudBlocked&&cloudReady&&!cloudQueue.pending&&cloudQueue.latest===cloudQueue.confirmed)await cloudLoad();return;
@@ -307,11 +310,16 @@ function cloudImportOffer(){
 }
 document.addEventListener('click',e=>{if(e.target.closest('#cloud-local-review'))cloudImportOffer();});
 async function cloudLogin(form){
- cloudAuthBusy=true;const button=form.querySelector('button[type="submit"],.login-submit');if(button)button.disabled=true;
+ cloudBootEpoch++;cloudAuthBusy=true;const button=form.querySelector('button[type="submit"],.login-submit');if(button)button.disabled=true;
  const d=new FormData(form),username=String(d.get('user')||'').trim().toLowerCase(),password=String(d.get('password')||'');
  try{
-  const credential=await lotigestAccess.credential(username,password);const login=await cloudApi('session',{method:'POST',body:JSON.stringify({credential})});resetCloudSession();cloudUser=login.user;cloudCredential=credential;cloudBlocked=false;sessionStorage.removeItem('lotigest_signed_out');
-  try{const r=await fetch('/api/d1/users?'+new URLSearchParams({username}),{cache:'no-store'});if(r.ok){const {salt}=await r.json();await cloudRememberLogin(username,salt,credential);}}catch{}
+  const supportsSalt=typeof lotigestAccess.credentialWithSalt==='function';
+  const {credential,salt}=supportsSalt?await lotigestAccess.credentialWithSalt(username,password):{credential:await lotigestAccess.credential(username,password),salt:null};
+  const login=await cloudApi('session',{method:'POST',body:JSON.stringify({credential})});resetCloudSession();cloudUser=login.user;cloudCredential=credential;cloudBlocked=false;sessionStorage.removeItem('lotigest_signed_out');
+  try{
+   if(typeof salt==='string'&&salt)await cloudRememberLogin(username,salt,credential);
+   else if(!supportsSalt&&username){const r=await fetch('/api/d1/users?'+new URLSearchParams({username}),{cache:'no-store'});if(r.ok){const {salt}=await r.json();await cloudRememberLogin(username,salt,credential);}}
+  }catch{}
   form.reset();await cloudLoad();
  }catch(e){
   if(!e.status||e.status>=500){try{await cloudOfflineUnlock(username,password);return;}catch(offline){e=offline;}}
@@ -328,7 +336,8 @@ async function cloudBoot(){
  if(cloudAuthBusy)return;
  if(sessionStorage.getItem('lotigest_signed_out')==='yes'){try{await cloudApi('session',{method:'DELETE'});sessionStorage.removeItem('lotigest_signed_out');}catch{}return;}
  cloudStatus('Comprobando conexión con Cloudflare…');
- try{if(navigator.onLine===false)throw Error('Sin conexión');await cloudApi('session');if(!cloudAuthBusy)await cloudLoad();}catch(e){cloudStatus(e.code==='D1_DAILY_LIMIT'?e.message:e.status===401?'Inicia sesión.':e.status&&e.status<500?e.message:'Sin conexión. Puedes entrar con tu contraseña si preparaste una copia local.',Boolean(e.status!==401&&navigator.onLine!==false));}
+ const epoch=++cloudBootEpoch;
+ try{if(navigator.onLine===false)throw Error('Sin conexión');const initialRemote=await cloudApi('state');if(epoch===cloudBootEpoch&&!cloudAuthBusy)await cloudLoad({initialRemote});}catch(e){if(epoch!==cloudBootEpoch||cloudAuthBusy)return;cloudStatus(e.code==='D1_DAILY_LIMIT'?e.message:e.status===401?'Inicia sesión.':e.status&&e.status<500?e.message:'Sin conexión. Puedes entrar con tu contraseña si preparaste una copia local.',Boolean(e.status!==401&&navigator.onLine!==false));}
 }
 window.addEventListener('online',()=>{cloudNextWrite=0;void cloudRefresh();});
 window.addEventListener('offline',()=>{cloudOffline=true;cloudStatus('Sin conexión. Se conservan los cambios de este equipo.');});
@@ -417,8 +426,9 @@ async function cloudRefresh(){
  if(!cloudReady){if(cloudCredential)await cloudBoot();return;}
  cloudLastRefresh=Date.now();cloudRefreshBusy=true;
  try{
-  await cloudFlush();
+  const confirmedByThisFlush=await cloudFlush();
   if(cloudBlocked||!cloudReady||cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed)return;
+  if(confirmedByThisFlush===true)return;
   let check;try{check=await cloudApi('state?revision=1');}catch(e){if(e.status!==401||!cloudCredential)throw e;await cloudApi('session',{method:'POST',body:JSON.stringify({credential:cloudCredential})});check=await cloudApi('state?revision=1');}
   if(check.revision!==cloudQueue.revision&&!activeModal)await cloudLoad({preservePage:true});
   cloudOffline=false;cloudStatus('Datos sincronizados automáticamente.');

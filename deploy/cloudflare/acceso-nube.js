@@ -17,12 +17,16 @@ async function api(token,options={}) {
   if (!response.ok) throw new Error(result.error || 'No fue posible completar la solicitud.');
   return result;
 }
+async function credentialWithSalt(username,password) {
+  const name=username.trim().toLowerCase();
+  if (!name) return {credential:password.trim(),salt:null};
+  const {salt}=await api('',{query:'?'+new URLSearchParams({username:name})});
+  return {credential:await derive(password,salt),salt};
+}
 window.lotigestAccess={
+  credentialWithSalt,
   async credential(username,password) {
-    const name=username.trim().toLowerCase();
-    if (!name) return password.trim();
-    const {salt}=await api('',{query:'?'+new URLSearchParams({username:name})});
-    return derive(password,salt);
+    return (await credentialWithSalt(username,password)).credential;
   },
   list(token,after='') {
     return api(token,{query:'?'+new URLSearchParams({after})});
