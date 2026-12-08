@@ -205,7 +205,7 @@ function mdBatchBalanceDiagnostic(state,saleIds,rows){
   if(!cloudReady||cloudUser?.role!=='admin')return toast('Se requiere acceso de administrador para registrar abonos.','error');
   const sale=getSale(saleId),lot=getLot(sale?.lotId),client=getClient(sale?.clientId);
   if(!sale||!lot||!client||sale.type!=='credit'||balance(sale)<.01)return toast('Selecciona un solar con crédito y saldo pendiente.','error');
-  if(cloudBlocked||cloudBusy||cloudQueue?.pending||cloudQueue?.latest!==cloudQueue?.confirmed)return toast('Hay cambios pendientes. Pulsa el indicador de nube y Sincronizar ahora; no borres tu copia local.','error');
+  if((cloudBlocked||cloudBusy||cloudQueue?.pending||cloudQueue?.latest!==cloudQueue?.confirmed)&&!(typeof cloudLocalWorkAllowed==='function'&&cloudLocalWorkAllowed()))return toast('Hay cambios pendientes. Pulsa el indicador de nube y Sincronizar ahora; no borres tu copia local.','error');
   const clientSales=purchasePaymentSales(db,sale).filter(x=>x.type==='credit'&&balance(x)>.009);
   mdState={kind:'sale',alignFirstDue:true,saleId:sale.id,saleIds:clientSales.map(x=>x.id),clientId:client.id,residenceId:lot.residenceId,clientName:client.name,lotLabel:clientSales.map(x=>{const l=getLot(x.lotId);return 'Etapa '+(l.stage||'—')+' · Bloque '+l.block+' · Solar '+(l.sourceNumber||l.id);}).join(' / ')+' · Abono total repartido según las cuotas',snapshot:JSON.stringify(db),rows:[],docs:[]};
   mdState.rows.push(mdCreateEntry());
@@ -224,7 +224,7 @@ function mdBatchBalanceDiagnostic(state,saleIds,rows){
    if(sale){const groups=new Set(db.sales.filter(x=>x.clientId===clientId&&getLot(x.lotId)?.residenceId===rid&&balance(x)>.009).map(x=>purchasePaymentKey(db,x)));if(groups.size>1){closeModal();return mdOpenManyWithShortcut(true);}return mdStartSale(sale.id);}
    return toast('No existen fichas de solares con saldo para registrar varios abonos.','error');
   }
-  if(cloudBlocked||cloudBusy||cloudQueue?.pending||cloudQueue?.latest!==cloudQueue?.confirmed)return toast('Hay cambios pendientes. Pulsa el indicador de nube y Sincronizar ahora; no borres tu copia local.','error');
+  if((cloudBlocked||cloudBusy||cloudQueue?.pending||cloudQueue?.latest!==cloudQueue?.confirmed)&&!(typeof cloudLocalWorkAllowed==='function'&&cloudLocalWorkAllowed()))return toast('Hay cambios pendientes. Pulsa el indicador de nube y Sincronizar ahora; no borres tu copia local.','error');
   mdState={kind:'owner',clientId,residenceId:rid,clientName:client.name,lotLabel:'Fichas de propietario · '+docs.length+' documento(s)',docs,snapshot:JSON.stringify(db),rows:[]};
   mdState.rows.push(mdCreateEntry());
   mdState.rows[0].expanded=true;
@@ -599,7 +599,7 @@ function mdBatchBalanceDiagnostic(state,saleIds,rows){
  }
  function mdValidate(){
   if(!mdState||!mdState.rows.length)throw Error('Agrega al menos un abono.');
-  if(!cloudReady||cloudUser?.role!=='admin'||cloudBlocked||cloudBusy||cloudQueue?.pending||cloudQueue?.latest!==cloudQueue?.confirmed)throw Error('Sincroniza la aplicación antes de registrar varios abonos.');
+  if(!cloudReady||cloudUser?.role!=='admin'||((cloudBlocked||cloudBusy||cloudQueue?.pending||cloudQueue?.latest!==cloudQueue?.confirmed)&&!(typeof cloudLocalWorkAllowed==='function'&&cloudLocalWorkAllowed())))throw Error('Sincroniza la aplicación antes de registrar varios abonos.');
   if(JSON.stringify(db)!==mdState.snapshot)throw Error('Los datos cambiaron. Vuelve a abrir el formulario para evitar duplicaciones.');
   const existingKeys=new Set(),result=[];
   const lastFilled=mdState.rows.findLastIndex(mdRowHasPayment);
