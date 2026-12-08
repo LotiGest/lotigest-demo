@@ -40,9 +40,26 @@
  }
  if(typeof lotigestPrimaStatus==='function'){
   const prior=lotigestPrimaStatus;
+  let pickerScope=null;
   lotigestPrimaStatus=function(clientId,rid,selectedLotIds){
+   if(pickerScope?.original===db&&pickerScope.rid===rid){
+    const original=db;db=pickerScope.scope;
+    try{return prior(clientId,rid,selectedLotIds);}finally{db=original;}
+   }
    return withContractPaymentView(rid,()=>prior(clientId,rid,selectedLotIds));
   };
+  // The picker is synchronous and read-only. Reuse the exact same scoped
+  // portfolio during a single render, never across edits or another user.
+  if(typeof renderOwnerCustomers==='function'){
+   const renderPicker=renderOwnerCustomers;
+   renderOwnerCustomers=function(...args){
+    const original=db,rid=residence().id,previous=pickerScope;
+    try{
+     pickerScope={original,rid,scope:withContractPaymentView(rid,()=>db)};
+     return renderPicker.apply(this,args);
+    }finally{pickerScope=previous;}
+   };
+  }
  }
  const previousPage=collectionPage;
  collectionPage=function(){
