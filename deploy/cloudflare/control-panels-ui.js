@@ -66,6 +66,11 @@
  function decorate(){
   const shell=document.querySelector('.lotigest-shell');
   if(!shell){document.querySelector('.cp-dock')?.remove();document.body.classList.remove('cp-inline-payment');return;}
+  // The dashboard's generic Registrar pago used to open a modal while
+  // page was still dashboard, bypassing the full Abonos layout.
+  if(page==='dashboard')for(const button of shell.querySelectorAll('.workspace-inner [data-action="new-payment"]:not([data-id])')){
+   button.removeAttribute('data-action');button.dataset.page='payments';
+  }
   let dock=document.querySelector('.cp-dock');
   if(!dock){dock=document.createElement('nav');dock.className='cp-dock cp-floating';dock.setAttribute('aria-label','Accesos principales');document.body.append(dock);}
   const key=[page,document.querySelector('.lg-nav .active')?.dataset.page].join(':');
@@ -77,7 +82,24 @@
  }
  function init(){
   pages.messages=['Mensajes y Notificaciones','bell'];
-  const content=pageContent;pageContent=function(){return page==='messages'?messagePage():content();};
+  const content=pageContent;
+  let cpPaymentSummary=false;
+  // Abonos is a single workspace for the floating launcher, sidebar and keyboard.
+  // Do not build the complete overdue schedule behind the payment form.
+  pageContent=function(){
+   if(page==='messages')return messagePage();
+   if(page!=='payments'||cpPaymentSummary)return content();
+   return (typeof residencePicker==='function'?residencePicker():'')+
+    '<div class="page-head"><div><h1>Abonos</h1><p>Selecciona un cliente para registrar sus pagos.</p></div></div>'+
+    '<div class="card card-padding"><button type="button" class="btn btn-primary" data-action="payment-options">Registrar abono</button> '+
+    '<button type="button" class="btn btn-outline" data-cp-payment-summary>Ver cuotas y vencimientos</button></div>';
+  };
+  document.addEventListener('click',e=>{
+   if(e.target.closest?.('[data-page="payments"]'))cpPaymentSummary=false;
+   const summary=e.target.closest?.('[data-cp-payment-summary]');
+   if(!summary||page!=='payments')return;
+   cpPaymentSummary=true;closeModal();render();
+  },true);
  // Índices temporales: se descartan al terminar cada render para no retener datos antiguos.
  const lookupOriginals={getClient,getLot,getSale};
  let renderLookups=null;
@@ -146,7 +168,7 @@
   const previous=renderLookups,previousTotals=renderPaymentTotals,previousSchedules=renderSchedules;renderLookups=new Map();renderPaymentTotals=new Map();renderSchedules=new Map();
   try{return lookupRender.apply(this,arguments);}finally{renderLookups=previous;renderPaymentTotals=previousTotals;renderSchedules=previousSchedules;}
  };
-  const oldRender=render;let lastPage=page;render=function(){const root=document.getElementById('modal-root');if(root?.closest('#app'))document.body.append(root);if(lastPage==='payments'&&page!=='payments'&&document.querySelector('#modal-root .lg-payment-modern'))closeModal();oldRender();refreshMessageBell();if(page==='payments'&&!document.querySelector('#modal-root .modal-cover')&&document.querySelector('.lotigest-shell'))newPayment(null,false);lastPage=page;decorate();if(page==='payments'&&document.querySelector('#modal-root .lg-payment-modern')&&(!matchMedia('(max-width:700px)').matches||root?.querySelector('.pm-reference-payment'))){if(matchMedia('(max-width:700px)').matches)document.body.prepend(root);else document.querySelector('.workspace')?.append(root);}};
+  const oldRender=render;let lastPage=page;render=function(){const root=document.getElementById('modal-root');if(root?.closest('#app'))document.body.append(root);if(lastPage==='payments'&&page!=='payments'&&document.querySelector('#modal-root .lg-payment-modern'))closeModal();oldRender();refreshMessageBell();if(page!=='payments')cpPaymentSummary=false;if(page==='payments'&&!cpPaymentSummary&&!document.querySelector('#modal-root .modal-cover')&&document.querySelector('.lotigest-shell'))newPayment(null,false);lastPage=page;decorate();if(page==='payments'&&document.querySelector('#modal-root .lg-payment-modern')&&(!matchMedia('(max-width:700px)').matches||root?.querySelector('.pm-reference-payment'))){if(matchMedia('(max-width:700px)').matches)document.body.prepend(root);else document.querySelector('.workspace')?.append(root);}};
   document.addEventListener('click',e=>{const b=e.target.closest('[data-cp-tab],[data-cp-template],[data-cp-preview],[data-cp-confirm-sent],[data-cp-open-message]');if(!b)return;
    if(b.dataset.cpConfirmSent){const row=drafts().find(r=>r.id===b.dataset.cpConfirmSent);if(!row||row.status!=='whatsapp-opened')return;try{putMessage({...row,status:'sent-manual',sentAt:new Date().toISOString()});closeModal();render();toast('Envío confirmado por el usuario.');}catch(err){toast(err.message,'error');}return;}
    if(b.dataset.cpOpenMessage){const row=drafts().find(r=>r.id===b.dataset.cpOpenMessage);if(!row)return;tab='history';kind='all';query='';selected=row.id;preview=row.body;page='messages';render();return;}
