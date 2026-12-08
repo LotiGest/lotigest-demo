@@ -50,7 +50,7 @@ function pmHeaderClient(modal,client){
   many.addEventListener('click',()=>{
    const api=window.lotigestMultiDate;
    if(!api)return;
-   if(cloudBlocked||cloudBusy||cloudQueue?.pending||cloudQueue?.latest!==cloudQueue?.confirmed)return toast('Sincroniza primero los cambios pendientes.','error');
+   if((cloudBlocked||cloudBusy||cloudQueue?.pending||cloudQueue?.latest!==cloudQueue?.confirmed)&&!(typeof cloudLocalWorkAllowed==='function'&&cloudLocalWorkAllowed()))return toast('Sincroniza primero los cambios pendientes.','error');
    const sale=pmActive==='sale'?pmSales().find(s=>s.type==='credit'&&balance(s)>.009):null;
    const owner=pmActive==='owner'?ownerPaymentDraft:null;
    if(!sale&&!owner)return toast('Selecciona un cliente con saldo pendiente.','error');
