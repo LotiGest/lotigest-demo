@@ -85,3 +85,18 @@ test('Abonos desde barra lateral y flotante usa el mismo formulario sin calcular
   assert.equal(opened,3);assert.ok(d.querySelector('#multi-payment-search'));
  }finally{dom.window.close();}
 });
+
+
+test('Registrar pago en el panel principal dirige al mismo módulo y no a otro formato',()=>{
+ const dom=setup(),w=dom.window,d=w.document;
+ try{
+  w.page='dashboard';w.render();
+  const workspace=d.querySelector('.workspace'),inner=d.createElement('main');inner.className='workspace-inner';
+  inner.innerHTML='<button data-action="new-payment">Registrar pago</button><button data-action="new-payment" data-id="S1">Pago de venta</button>';
+  workspace.append(inner);
+  w.dispatchEvent(new w.Event('resize'));
+  const buttons=inner.querySelectorAll('button');
+  assert.equal(buttons[0].dataset.page,'payments');assert.equal(buttons[0].hasAttribute('data-action'),false);
+  assert.equal(buttons[1].dataset.action,'new-payment');assert.equal(buttons[1].dataset.id,'S1');
+ }finally{dom.window.close();}
+});
