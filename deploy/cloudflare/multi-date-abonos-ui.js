@@ -721,7 +721,7 @@ function mdBatchBalanceDiagnostic(state,saleIds,rows){
   const body='<div class="md-success"><h3>'+(confirmed?'✓ Pagos guardados por separado':'Pagos pendientes de sincronización')+'</h3><p>'+mdSafe(mdSaved.client)+' · '+mdSaved.items.length+' recibo(s) individuales</p>'+
    (confirmed?'<p>Ya puedes descargarlos por separado o generar un solo PDF con todas las fechas para compartirlo.</p>':'<p>Se conservó una copia local. Verifica la sincronización de Cloudflare antes de enviar los recibos.</p>')+'</div>'+
    '<div class="md-saved-list">'+mdSaved.items.map((p,i)=>'<div class="md-saved-item"><span>Abono '+(i+1)+' · '+mdSafe(p.date)+' · '+mdFmt(p.amount)+'<small>Correlativo '+mdSafe(p.ref)+'</small></span><span class="md-saved-actions">'+(confirmed?'<button type="button" data-md-pdf="'+mdSafe(p.id)+'" data-md-kind="'+mdSafe(p.kind)+'">PDF</button><button type="button" data-lg-print-receipt="'+mdSafe(p.id)+'" data-lg-print-kind="'+mdSafe(p.kind)+'">Imprimir original y copia</button>':'')+(p.photoKey?'<button type="button" data-md-view-photo="'+mdSafe(p.photoKey)+'">Foto</button>':'')+'</span></div>').join('')+'</div>';
-  const footer=confirmed?'<button class="btn btn-outline" type="button" data-md-download-all>Descargar todos (PDF)</button><button class="btn btn-primary" type="button" data-md-share-all>Enviar todos</button><button class="btn btn-outline" type="button" data-md-another>Guardar y registrar otro</button><button class="btn btn-soft" type="button" data-action="close-modal">Cerrar</button>':'<button class="btn btn-primary" type="button" data-md-sync>Reintentar sincronización</button><button class="btn btn-soft" type="button" data-action="close-modal">Cerrar</button>';
+  const footer=confirmed?'<button class="btn btn-outline" type="button" data-md-download-all>Descargar todos (PDF)</button><button class="btn btn-primary" type="button" data-md-share-all>Enviar todos</button><button class="btn btn-outline" type="button" data-md-another>Guardar y registrar otro</button><button class="btn btn-soft" type="button" data-action="close-modal">Cerrar</button>':'<button class="btn btn-primary" type="button" data-md-sync>Reintentar sincronización</button><button class="btn btn-outline" type="button" data-md-provisional>Constancia provisional PDF</button><button class="btn btn-outline" type="button" data-md-another>Registrar otro</button><button class="btn btn-soft" type="button" data-action="close-modal">Cerrar</button>';
   showModal('Abonos · Recibos separados',body,footer,true);
   document.querySelector('#modal-root .modal')?.classList.add('lg-multi-date-modal','lg-payment-modern');
  }
@@ -932,7 +932,7 @@ function mdBatchBalanceDiagnostic(state,saleIds,rows){
  },true);
  document.addEventListener('click',async event=>{
   mdRememberPayment(event.target);
-  const action=event.target.closest?.('[data-md-start-sale],[data-md-start-owner],[data-md-shortcut-sale],[data-md-pick-owner],[data-md-edit],[data-md-toggle-row],[data-md-add],[data-md-remove],[data-md-retry],[data-md-one],[data-md-many],[data-md-save],[data-md-sync],[data-md-open-picker],[data-md-pdf],[data-md-download-all],[data-md-share-all],[data-md-another],[data-md-view-photo]');
+  const action=event.target.closest?.('[data-md-start-sale],[data-md-start-owner],[data-md-shortcut-sale],[data-md-pick-owner],[data-md-edit],[data-md-toggle-row],[data-md-add],[data-md-remove],[data-md-retry],[data-md-one],[data-md-many],[data-md-save],[data-md-sync],[data-md-open-picker],[data-md-pdf],[data-md-download-all],[data-md-provisional],[data-md-share-all],[data-md-another],[data-md-view-photo]');
   if(!action)return;
   event.preventDefault();event.stopImmediatePropagation();
   if(action.hasAttribute('data-md-open-picker')){
@@ -974,6 +974,16 @@ function mdBatchBalanceDiagnostic(state,saleIds,rows){
   }
   else if(action.hasAttribute('data-md-pdf')){if(action.dataset.mdKind==='owner')deliverOwnerPayment(action.dataset.mdPdf,false);else deliverPaymentReceipt(action.dataset.mdPdf,false);}
   else if(action.hasAttribute('data-md-another')){if(mdSaved?.kind==='sale')mdStartSale(mdSaved.saleId);else if(mdSaved?.kind==='owner')mdStartOwner(mdSaved.clientId,mdSaved.residenceId);}
+  else if(action.hasAttribute('data-md-provisional')){
+   try{
+    if(!mdSaved?.items?.length)throw Error('No hay pagos pendientes.');
+    const parts=[{text:'CONSTANCIA PROVISIONAL - PENDIENTE DE SINCRONIZACIÓN',bold:true,size:15},{text:'Registro local. No es un recibo definitivo ni confirma el guardado en Cloudflare.'},{text:'Cliente: '+mdSaved.client}];
+    for(const p of mdSaved.items)parts.push({text:'Fecha: '+p.date+' · Correlativo: '+p.ref+' · Monto: '+mdFmt(p.amount)});
+    parts.push({text:'Total registrado localmente: '+mdFmt(mdSaved.items.reduce((n,p)=>n+Number(p.amount),0)),bold:true},{text:'Conserva esta constancia hasta confirmar los recibos en D1.'});
+    const blob=receiptLetterPdf(parts,db.company.name||'GRUPO H','PENDIENTE');
+    const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='LOTIGEST_constancia_provisional.pdf';link.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
+   }catch(error){toast(error.message,'error');}
+  }
   else if(action.hasAttribute('data-md-download-all'))mdShareAll(false);
   else if(action.hasAttribute('data-md-share-all'))mdShareAll(true);
   else if(action.hasAttribute('data-md-view-photo'))mdViewPhoto(action.dataset.mdViewPhoto);
