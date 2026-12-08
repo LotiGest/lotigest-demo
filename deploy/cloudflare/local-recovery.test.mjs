@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const source=readFileSync(new URL('./app-bridge.js',import.meta.url),'utf8');
 const mergeSource=source.slice(source.indexOf('function cloudMergeIndependent('),source.indexOf('function cloudCompressCache('));
-const pendingSource=source.slice(source.indexOf('function cloudPendingEnvelope('),source.indexOf('(()=>{\n const oldBackup=backupPage;'));
+const pendingSource=source.slice(source.indexOf('function cloudPendingEnvelope('),source.indexOf('(()=>{\n const oldBackup=typeof backupPage'));
 const context={location:{origin:'https://lotigestpro.pages.dev'},validateLotigestBackup:s=>assert.equal(s.version,3)};
 vm.createContext(context);vm.runInContext(mergeSource+'\n'+pendingSource,context);
 const base={version:3,company:{name:'QA'},clients:[],lots:[],sales:[],payments:[]};
