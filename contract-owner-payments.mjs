@@ -33,8 +33,12 @@ function copSplit(total,rows){
 }
 export function contractOwnerPaymentRows(state){
  if(!(state.ownerPayments||[]).length)return [];
+ // Only contracts referenced by owner receipts can produce projected rows.
+ // Large imports otherwise repeat the full contract scan for every payment.
+ const referencedLots=new Set((state.ownerPayments||[]).filter(copActive).flatMap(p=>(p.allocations||[]).flatMap(a=>(a.references||[]).map(r=>r.lotId))));
  const lots=new Map((state.lots||[]).map(l=>[l.id,l])),sales=new Map();
  for(const s of state.sales||[]){
+  if(!referencedLots.has(s.lotId))continue;
   const doc=(state.contractTexts||[]).find(d=>d.status==='active'&&d.clientId===s.clientId&&d.lotId===s.lotId&&(!d.residenceId||d.residenceId===lots.get(s.lotId)?.residenceId)&&(d.saleId===s.id||s.documentId===d.id));
   if(doc&&s.type==='credit'&&copActive(s)&&copCents(s.price)>copCents(s.downPayment)&&Number.isInteger(Number(s.months))&&s.months>0&&/^\d{4}-\d{2}-\d{2}$/.test(s.firstDueDate||s.date))sales.set(s.lotId,s);
  }
