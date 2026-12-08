@@ -65,3 +65,23 @@ test('floating shortcuts start closed and close on selection, outside click, Esc
   assert.equal(d.querySelectorAll('.cp-floating').length,1);assert.equal(w.saved,0);
  }finally{dom.window.close();}
 });
+
+
+test('Abonos desde barra lateral y flotante usa el mismo formulario sin calcular la cartera oculta',()=>{
+ const dom=setup(),w=dom.window,d=w.document;
+ try{
+  w.matchMedia=()=>({matches:false});let opened=0;
+  w.newPayment=()=>{opened++;d.getElementById('modal-root').innerHTML='<div class="modal-cover"><div class="lg-payment-modern pm-reference-payment"><input id="multi-payment-search"></div></div>';};
+  // Simulate the original common data-page navigation handler.
+  d.addEventListener('click',e=>{const target=e.target.closest('[data-page]');if(target){w.page=target.dataset.page;w.render();}});
+  const side=d.createElement('button');side.dataset.page='payments';d.body.append(side);side.click();
+  assert.equal(opened,1);assert.ok(d.querySelector('.workspace>#modal-root #multi-payment-search'));
+  assert.ok(d.querySelector('[data-cp-payment-summary]'));
+  w.page='contracts';w.render();d.querySelector('.cp-dock [data-page="payments"]').click();
+  assert.equal(opened,2);assert.ok(d.querySelector('.workspace>#modal-root #multi-payment-search'));
+  w.closeModal();d.querySelector('[data-cp-payment-summary]').click();
+  assert.equal(opened,2);assert.equal(d.querySelector('#modal-root .lg-payment-modern'),null);
+  d.querySelector('.cp-dock [data-page="payments"]').click();
+  assert.equal(opened,3);assert.ok(d.querySelector('#multi-payment-search'));
+ }finally{dom.window.close();}
+});
