@@ -570,7 +570,8 @@ function cloudPendingMerge(file,q,origin,validate=validateLotigestBackup){
  return merged;
 }
 (()=>{
- const oldBackup=backupPage;
+ const oldBackup=typeof backupPage==='function'?backupPage:null;
+ if(!oldBackup)return;
  const can=()=>cloudReady&&cloudUser?.role==='admin'&&cloudQueue?.owner===cloudUser.name;
  const dirty=()=>Boolean(cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed));
  const status=()=>cloudBlocked?'Conflicto por revisar':cloudD1Paused()?'Modo local · límite D1 agotado':cloudOffline||navigator.onLine===false?'Modo local · sin conexión':dirty()?'Cambios locales pendientes':'Sincronizado';
