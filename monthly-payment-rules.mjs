@@ -46,7 +46,8 @@ export function monthlyPaymentInfo(state,lotIds){
  const ids=[...new Set(lotIds)],terms=ids.map(id=>monthlyLotTerms(state,id));
  if(!ids.length||terms.some(t=>!t))return {known:false,monthlyCents:null,remainingCents:null,primaRemainingCents:null};
  const wanted=new Set(ids),saleIds=new Set(terms.map(t=>t.saleId).filter(Boolean));
- const existingIds=new Set((state.payments||[]).map(p=>p.id)),allProjected=contractOwnerPaymentRows(state),projected=allProjected.filter(p=>!existingIds.has(p.id)),projectedOwners=new Set(allProjected.map(p=>p.sourceOwnerPaymentId));
+ const hasOwnerReceipts=(state.ownerPayments||[]).some(p=>monthlyActive(p)&&(p.allocations||[]).some(a=>(a.references||[]).some(r=>wanted.has(r.lotId))));
+ const existingIds=hasOwnerReceipts?new Set((state.payments||[]).map(p=>p.id)):null,allProjected=hasOwnerReceipts?contractOwnerPaymentRows(state):[],projected=allProjected.filter(p=>!existingIds.has(p.id)),projectedOwners=new Set(allProjected.map(p=>p.sourceOwnerPaymentId));
  let paid=terms.reduce((n,t)=>n+t.openingCents,0),ambiguous=false;
  for(const p of state.payments||[])if(monthlyActive(p)&&saleIds.has(p.saleId))paid+=monthlyCents(p.amount)||0;
  for(const p of projected)if(saleIds.has(p.saleId))paid+=monthlyCents(p.amount)||0;
