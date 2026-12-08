@@ -2,7 +2,7 @@
 // Nunca convierte "prima pactada" en un pago recibido. OCR y validación son revisables.
 let contractIntakeWorking=null;
 function contractIntakeAdmin(){
- return cloudReady&&cloudUser?.role==='admin'&&sessionStorage.getItem(SESSION)==='yes'&&navigator.onLine!==false&&!cloudBusy&&!cloudBlocked&&!cloudQueue?.pending&&cloudQueue?.latest===cloudQueue?.confirmed;
+ return cloudReady&&cloudUser?.role==='admin'&&sessionStorage.getItem(SESSION)==='yes'&&navigator.onLine!==false&&!(typeof cloudD1Paused==='function'&&cloudD1Paused())&&!(typeof cloudOffline!=='undefined'&&cloudOffline)&&!cloudBusy&&!cloudBlocked&&!cloudQueue?.pending&&cloudQueue?.latest===cloudQueue?.confirmed;
 }
 function contractIntakeCanCreate(){return contractIntakeAdmin()||(typeof cloudLocalWorkAllowed==='function'&&cloudLocalWorkAllowed());}
 function contractIntakeFormatMoney(n){return Number(n||0).toLocaleString('es-HN',{minimumFractionDigits:2,maximumFractionDigits:2});}
