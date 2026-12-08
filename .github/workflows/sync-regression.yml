@@ -1,0 +1,19 @@
+name: Sync regression
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+jobs:
+  sync-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test deploy/cloudflare/concurrent-save.test.mjs deploy/cloudflare/connection-release.test.mjs deploy/cloudflare/manual-update-sync.test.mjs deploy/cloudflare/cache-codec.test.mjs
