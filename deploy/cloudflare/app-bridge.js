@@ -285,7 +285,9 @@ async function cloudFlushRun(){
   while(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed){
    if(!cloudQueue.pending){cloudQueue.pending={raw:cloudQueue.latest,mutation:crypto.randomUUID(),revision:cloudQueue.revision};cloudPersist();}
    const p=cloudQueue.pending;cloudStatus('Guardando en Cloudflare D1…');
-   const payload={method:'PUT',body:JSON.stringify({state:JSON.parse(p.raw),revision:p.revision,mutation:p.mutation})};
+   // p.raw is already the exact persisted JSON snapshot. Avoid parsing and
+   // serializing the entire database again on every payment or cancellation.
+   const payload={method:'PUT',body:'{"state":'+p.raw+',"revision":'+JSON.stringify(p.revision)+',"mutation":'+JSON.stringify(p.mutation)+'}'};
    let result;
    try{
     try{result=await cloudApi('state',payload);}catch(e){if(e.status!==401||!cloudCredential)throw e;await cloudApi('session',{method:'POST',body:JSON.stringify({credential:cloudCredential})});result=await cloudApi('state',payload);}
