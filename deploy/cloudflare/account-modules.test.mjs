@@ -20,7 +20,7 @@ async function fixture() {
  const admin='1'.repeat(64),staff='2'.repeat(64),legacy='3'.repeat(64);
  await actor('admin',admin);await actor('legacy',legacy);
  const initial={version:3,company:{name:'QA'},residences:[],lots:[],clients:[{id:'C-1',name:'Cliente ficticio',identity:'ID-QA',phone:'123',notes:'Privado'}],
-  sales:[],payments:[{id:'P-1',saleId:'S-1',amount:8,date:'2026-12-01',receiptReference:'F1'}],ownerPayments:[]};
+  sales:[],payments:[{id:'P-1',saleId:'S-1',amount:8,date:'2026-12-01',receiptReference:'F1'}],ownerPayments:[],cashEntries:[{id:'G-1',kind:'expense',description:'Gasto ficticio',amount:3,date:'2026-12-02'}]};
  const row=db.db.prepare('INSERT INTO app_records VALUES(?,?)');
  for(const entry of encode(initial))row.run(entry.key,entry.payload);
  const request=(route,fn,token=admin,method='GET',payload)=>{
@@ -46,12 +46,14 @@ test('administrador crea cuenta, asigna mÃ³dulos y los cambios rigen en la sesiÃ
   assert.equal((await f.request('users',users,f.staff,'PATCH',{name:'personal',modules:['payments']})).status,403);
   assert.equal((await f.request('users',users,f.admin,'PATCH',{name:'personal',modules:['backup']})).status,400);
   assert.equal((await f.request('users',users,f.admin,'PATCH',{name:'admin',modules:[]})).status,404);
-  assert.equal((await f.request('users',users,f.admin,'PATCH',{name:'personal',modules:['payments']})).status,200);
+  assert.equal((await f.request('users',users,f.admin,'PATCH',{name:'personal',modules:['payments','accounting']})).status,200);
   assert.equal((await f.request('module-view?module=clients',moduleView,f.staff)).status,403);
   const payments=await (await f.request('module-view?module=payments',moduleView,f.staff)).json();
   assert.deepEqual(payments.rows,[['F1','2026-12-01',8,'S-1']]);
   const list=await (await f.request('users',users)).json();
-  assert.deepEqual(list.users.find(row=>row.name==='personal').modules,['payments']);
+  assert.deepEqual(list.users.find(row=>row.name==='personal').modules,['payments','accounting']);
+  const accounting=await (await f.request('module-view?module=accounting',moduleView,f.staff)).json();
+  assert.deepEqual(accounting.rows[0],['2026-12-02','Egreso','Gasto ficticio','',3]);
  }finally{f.db.db.close();}
 });
 

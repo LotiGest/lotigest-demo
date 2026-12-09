@@ -4,10 +4,8 @@ import {readCollections} from './state-records.js';
 
 const columns={
  clients:{source:'clients',fields:[['id','Código'],['name','Nombre'],['identity','Identidad'],['phone','Teléfono']]},
- sales:{source:'sales',fields:[['id','Venta'],['clientId','Cliente'],['lotId','Solar'],['date','Fecha'],['type','Tipo'],['total','Monto']]},
- contracts:{source:'contractTexts',fields:[['id','Ficha'],['title','Contrato'],['clientId','Cliente'],['status','Estado']]},
- finance:{source:'cashEntries',fields:[['date','Fecha'],['type','Tipo'],['concept','Concepto'],['amount','Monto (L)']]},
- accounting:{source:'cashEntries',fields:[['date','Fecha'],['type','Tipo'],['concept','Concepto'],['amount','Monto (L)']]}
+ sales:{source:'sales',fields:[['id','Venta'],['clientId','Cliente'],['lotId','Solar'],['date','Fecha'],['type','Tipo'],['price','Precio (L)']]},
+ contracts:{source:'contractTexts',fields:[['id','Ficha'],['title','Contrato'],['clientId','Cliente'],['saleId','Venta']]}
 };
 const limit=100;
 const clean=value=>typeof value==='string'||Number.isFinite(value)?value:'';
@@ -28,14 +26,16 @@ export async function onRequest({request,env}){
    const {results}=await db.prepare('SELECT id,lot_id,status,created_at FROM public_lot_requests ORDER BY created_at DESC,id LIMIT ? OFFSET ?').bind(limit+1,offset).all();
    return json({headers:['Solicitud','Solar','Estado','Fecha'],rows:results.slice(0,limit).map(r=>[r.id,r.lot_id,r.status,r.created_at]),more:results.length>limit});
   }
-  if(['payments','collections','receipts'].includes(module)){
-   const {state}=await readCollections(db,['payments','ownerPayments']);
+  if(['payments','collections','receipts','finance','accounting'].includes(module)){
+   const financial=module==='finance'||module==='accounting';
+   const {state}=await readCollections(db,financial?['payments','ownerPayments','cashEntries']:['payments','ownerPayments']);
    const records=[
-    ...(state?.payments??[]).map(p=>({reference:p.receiptReference,sale:p.saleId,date:p.date,amount:p.amount})),
-    ...(state?.ownerPayments??[]).map(p=>({reference:p.receiptReference||p.id,sale:'',date:p.date,amount:p.amountCents/100}))
+    ...(state?.payments??[]).map(p=>({reference:p.receiptReference,sale:p.saleId,date:p.date,amount:p.amount,kind:'Ingreso',description:'Abono de venta'})),
+    ...(state?.ownerPayments??[]).map(p=>({reference:p.receiptReference||p.id,sale:'',date:p.date,amount:p.amountCents/100,kind:'Ingreso',description:'Abono de titular'})),
+    ...(state?.cashEntries??[]).filter(p=>!p.voidedAt).map(p=>({reference:p.reference,date:p.date,amount:p.amount,kind:p.kind==='expense'?'Egreso':'Ingreso',description:p.description}))
    ].sort((a,b)=>String(b.date??'').localeCompare(String(a.date??'')));
-   const fields=module==='receipts'?['reference','date','amount']:['reference','date','amount','sale'];
-   const labels={reference:'Recibo',date:'Fecha',amount:'Monto (L)',sale:'Venta'};
+   const fields=financial?['date','kind','description','reference','amount']:module==='receipts'?['reference','date','amount']:['reference','date','amount','sale'];
+   const labels={reference:financial?'Referencia':'Recibo',date:'Fecha',amount:'Monto (L)',sale:'Venta',kind:'Movimiento',description:'Concepto'};
    return json({headers:fields.map(key=>labels[key]),rows:records.slice(offset,offset+limit).map(record=>fields.map(key=>clean(record[key]))),more:records.length>offset+limit});
   }
   if(module==='reports'){
