@@ -33,6 +33,9 @@ test('cobro real: cuota, guardado único, recibo y siguiente cliente sin duplica
   assert.equal(app.d.querySelector('[data-qc-print-next]').textContent,'Imprimir y buscar siguiente cliente');
   if(process.env.QA_CAPTURE_DIR)writeFileSync(process.env.QA_CAPTURE_DIR+'/quick-saved.html',app.dom.serialize().replace(/<script[\s\S]*?<\/script>/g,''));
   let pdf;app.w.URL.createObjectURL=blob=>{pdf=blob;return 'blob:print';};
+  app.click('[data-lg-print-receipt]:not([data-qc-print-next])');assert.ok(pdf);
+  assert.ok(app.d.querySelector('.qc-saved'),'La impresión normal conserva el recibo');
+  assert.equal((await server.read()).state.payments.length,snapshot.payments.length);
   app.click('[data-qc-print-next]');assert.ok(pdf);assert.ok(app.d.querySelector('#owner-payment-search,#multi-payment-search'));
   assert.equal((await server.read()).state.payments.length,snapshot.payments.length);
   assert.deepEqual(server.errors,[]);
