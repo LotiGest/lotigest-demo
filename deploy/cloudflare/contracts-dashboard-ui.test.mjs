@@ -18,6 +18,8 @@ function boot(){
  const reports=[],dialogs=[];
  w.db={clients,lots,sales,contractTexts:documents,residences:[{id:'R',name:'Altos del Arrayán'},{id:'R2',name:'Nueva residencial'}]};
  w.showModal=(...args)=>dialogs.push(args);
+ // This isolated contracts fixture does not load the application sync bridge.
+ w.cloudPaintSync=()=>{};
  w.getClient=id=>clients.find(c=>c.id===id);
  w.getLot=id=>lots.find(l=>l.id===id);
  w.getSale=id=>sales.find(s=>s.id===id);
