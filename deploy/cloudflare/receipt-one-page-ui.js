@@ -207,16 +207,11 @@ function lgPrintReceiptPair(kind,id){
  try{
   const pdf=lgSingleReceiptDownload(kind,id,true);
   const url=URL.createObjectURL(pdf.blob);
-  // Keep the receipt and its confirmation modal in the original window.
-  // A separate browser tab owns the PDF; never close it after printing.
-  let tab=null;
-  try{
-   tab=window.open('','_blank');
-   if(!tab)throw Error('Permite las ventanas emergentes para imprimir. El recibo sigue abierto.');
-   tab.opener=null;
-   tab.location.replace(url);
-  }catch(error){URL.revokeObjectURL(url);if(tab&&!tab.closed)tab.close();throw error;}
-  const cleanup=setInterval(()=>{if(tab.closed){clearInterval(cleanup);URL.revokeObjectURL(url);}},5000);
+  // Keep the previously supported browser navigation method and never
+  // close the receipt modal or the independent PDF tab from this action.
+  const a=document.createElement('a');
+  a.href=url;a.target='_blank';a.rel='noopener noreferrer';document.body.append(a);
+  try{a.click();}finally{a.remove();setTimeout(()=>URL.revokeObjectURL(url),300000);}
   toast('Original y copia listos. Imprime desde el PDF y vuelve al recibo cuando quieras.');
   return true;
  }catch(err){toast(err.message||'No se pudo preparar la impresión.','error');return false;}
