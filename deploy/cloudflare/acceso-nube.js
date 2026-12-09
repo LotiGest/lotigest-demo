@@ -34,7 +34,7 @@ window.lotigestAccess={
   async create(token,form,activate=false) {
     const name=form.get('name').trim().toLowerCase(), role=form.get('role');
     const password=form.get('password');
-    const minimum=activate||role==='admin'?12:10;
+    const minimum=6;
     if (password.length<minimum||password.length>128||password!==form.get('confirm')) {
       throw new Error('Usa entre '+minimum+' y 128 caracteres y confirma la misma contraseña.');
     }
