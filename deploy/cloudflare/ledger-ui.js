@@ -91,7 +91,7 @@ function accountModuleOptions(selected=[]){
  return Object.entries(accountModules).map(([key,label])=>'<label class="lg-module-option"><input type="checkbox" name="module" value="'+key+'" '+(selected.includes(key)?'checked':'')+'> '+esc(label)+'</label>').join('');
 }
 function accountCreationForm(){
- return '<section class="lg-user-access"><h3>Crear usuario</h3><form id="cloud-user-create"><label>Usuario<input name="name" autocomplete="off" required minlength="3" maxlength="40" pattern="[a-z0-9][a-z0-9_-]{2,39}"></label><label>Perfil<select name="role"><option value="sales">Usuario con permisos de consulta</option><option value="admin">Administrador · acceso completo</option></select></label><fieldset class="lg-module-options"><legend>Módulos permitidos</legend>'+accountModuleOptions(accountCatalogModules)+'</fieldset><label>Contraseña inicial <small data-password-min>Desde 10 caracteres</small><input name="password" type="password" minlength="10" maxlength="128" autocomplete="new-password" required></label><label>Confirmar contraseña<input name="confirm" type="password" minlength="10" maxlength="128" autocomplete="new-password" required></label><button class="btn btn-primary">Crear cuenta</button><p id="cloud-user-result" role="status"></p></form><h3>Permisos de usuarios existentes</h3><button class="btn btn-outline" type="button" data-load-user-access>Ver usuarios</button><div id="lg-user-access-list"></div></section>';
+ return '<section class="lg-user-access"><h3>Crear usuario</h3><form id="cloud-user-create"><label>Usuario<input name="name" autocomplete="off" required minlength="3" maxlength="40" pattern="[a-z0-9][a-z0-9_-]{2,39}"></label><label>Perfil<select name="role"><option value="sales">Usuario con permisos de consulta</option><option value="admin">Administrador · acceso completo</option></select></label><fieldset class="lg-module-options"><legend>Módulos permitidos</legend>'+accountModuleOptions(accountCatalogModules)+'</fieldset><label>Contraseña inicial <small data-password-min>Desde 6 caracteres</small><input name="password" type="password" minlength="6" maxlength="128" autocomplete="new-password" required></label><label>Confirmar contraseña<input name="confirm" type="password" minlength="6" maxlength="128" autocomplete="new-password" required></label><button class="btn btn-primary">Crear cuenta</button><p id="cloud-user-result" role="status"></p></form><h3>Administrar usuarios existentes</h3><button class="btn btn-outline" type="button" data-load-user-access>Ver usuarios</button><div id="lg-user-access-list"></div></section>';
 }
 document.addEventListener('change',event=>{
  const role=event.target;
@@ -101,6 +101,37 @@ document.addEventListener('change',event=>{
  form.elements.password.minLength=form.elements.confirm.minLength=minimum;
  form.querySelector('[data-password-min]').textContent='Desde '+minimum+' caracteres';
 });
+function accountManagementFields(user){
+ if(user.name===cloudUser.name)return '<p>Esta es tu cuenta. Usa Cambiar contraseña para modificar tu acceso.</p>';
+ const name=esc(user.name),admin=user.role==='admin';
+ return '<form data-edit-account-access data-username="'+name+'"><label>Perfil<select name="role"><option value="sales" '+(!admin?'selected':'')+'>Consulta</option><option value="admin" '+(admin?'selected':'')+'>Administrador</option></select></label><fieldset class="lg-module-options" '+(admin?'hidden disabled':'')+'><legend>Módulos permitidos</legend>'+accountModuleOptions(user.modules??accountCatalogModules)+'</fieldset><button class="btn btn-primary">Guardar cambios</button><p role="status"></p></form>'+
+ '<form data-reset-account-password data-username="'+name+'"><p>La contraseña anterior no se puede mostrar. Puedes establecer una nueva.</p><label>Nueva contraseña (mínimo 6 caracteres)<input name="password" type="password" minlength="6" maxlength="128" autocomplete="new-password" required></label><label>Confirmar contraseña<input name="confirm" type="password" minlength="6" maxlength="128" autocomplete="new-password" required></label><label><input type="checkbox" data-show-new-password> Mostrar contraseña nueva</label><button class="btn btn-outline">Restablecer contraseña</button><p role="status"></p></form>'+
+ '<button type="button" class="btn btn-outline" data-disable-account="'+name+'">Eliminar usuario</button><p role="status" data-disable-status></p>';
+}
+document.addEventListener('change',event=>{
+ const el=event.target;
+ if(el.matches?.('[data-show-new-password]'))for(const field of el.form.querySelectorAll('[name=password],[name=confirm]'))field.type=el.checked?'text':'password';
+ if(el.matches?.('[data-edit-account-access] [name=role]')){const modules=el.form.querySelector('fieldset');modules.hidden=modules.disabled=el.value==='admin';}
+});
+document.addEventListener('submit',async event=>{
+ const form=event.target;if(!form.matches?.('[data-reset-account-password]')||cloudUser?.role!=='admin')return;
+ event.preventDefault();const button=form.querySelector('button'),status=form.querySelector('[role=status]'),fields=new FormData(form),password=String(fields.get('password')||'');
+ button.disabled=true;
+ try{
+  if(password.length<6||password.length>128||password!==fields.get('confirm'))throw Error('Usa de 6 a 128 caracteres y confirma la contraseña.');
+  const salt=hex(crypto.getRandomValues(new Uint8Array(32))),credential=await derive(password,salt),token_hash=hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(credential)));
+  await cloudApi('users',{method:'PATCH',body:JSON.stringify({name:form.dataset.username,operation:'reset-password',salt,token_hash})});
+  form.reset();for(const field of form.querySelectorAll('[name=password],[name=confirm]'))field.type='password';
+  status.textContent='Contraseña restablecida. Se cerraron las sesiones en línea.';
+ }catch(error){status.textContent=error.message;}finally{button.disabled=false;}
+});
+document.addEventListener('click',async event=>{
+ const button=event.target.closest?.('[data-disable-account]');if(!button||cloudUser?.role!=='admin'||button.disabled)return;
+ if(!confirm('¿Eliminar el acceso de '+button.dataset.disableAccount+'? Su historial se conservará.'))return;
+ button.disabled=true;const status=button.parentElement.querySelector('[data-disable-status]');
+ try{await cloudApi('users',{method:'DELETE',body:JSON.stringify({name:button.dataset.disableAccount})});button.closest('details').remove();}
+ catch(error){status.textContent=error.message;button.disabled=false;}
+});
 async function loadAccountAccess(button,after=''){
  const list=document.getElementById('lg-user-access-list');
  if(!list||cloudUser?.role!=='admin')return;
@@ -108,7 +139,7 @@ async function loadAccountAccess(button,after=''){
  try{
   const data=await cloudApi('users'+(after?'?'+new URLSearchParams({after}):''));
   list.innerHTML=data.users.map(user=>'<details class="lg-user-access-item"><summary>'+esc(user.name)+' · '+(user.role==='admin'?'Administrador':'Consulta')+'</summary>'+
-   (user.role==='admin'?'<p>Acceso completo a todos los módulos.</p>':'<form data-edit-account-access data-username="'+esc(user.name)+'"><fieldset class="lg-module-options"><legend>Módulos permitidos</legend>'+accountModuleOptions(user.modules)+'</fieldset><button class="btn btn-primary">Guardar permisos</button><p role="status"></p></form>')+'</details>').join('')+
+   accountManagementFields(user)+'</details>').join('')+
    (data.next?'<button class="btn btn-outline" type="button" data-load-user-access="'+esc(data.next)+'">Siguiente página</button>':'');
  }catch(error){list.textContent=error.message;}
  finally{button.disabled=false;}
@@ -135,8 +166,8 @@ document.addEventListener('submit',async event=>{
    const list=document.getElementById('lg-user-access-list');
    if(list?.children.length)void loadAccountAccess(document.querySelector('[data-load-user-access]'));
   }else{
-   await cloudApi('users',{method:'PATCH',body:JSON.stringify({name:form.dataset.username,modules})});
-   status.textContent='Permisos guardados.';
+   await cloudApi('users',{method:'PATCH',body:JSON.stringify({name:form.dataset.username,operation:'edit',role:fields.get('role'),modules})});
+   status.textContent='Cambios guardados. Se cerraron las sesiones en línea.';
   }
  }catch(error){status.textContent=error.message;}
  finally{button.disabled=false;}
