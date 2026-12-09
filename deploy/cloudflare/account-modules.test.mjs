@@ -80,3 +80,29 @@ test('el pato usa el estado de conexión y se coloca al lado del PIN',()=>{
  const css=readFileSync(new URL('./contracts-dashboard.css',import.meta.url),'utf8');
  assert.match(css,/\[data-state=offline\] \.ct-duck-head\{transform:translateY\(4px\) rotate\(48deg\)\}/);
 });
+
+test('gestión de usuarios: edición, restablecimiento, eliminación y protección de administrador propio',async()=>{
+ const f=await fixture();try{
+  const name='qa_personal',salt='d'.repeat(64),token_hash='c'.repeat(64);
+  assert.equal((await f.request('users',users,f.admin,'POST',{name,role:'sales',salt,token_hash,modules:['clients']})).status,201);
+  await f.actor(name,f.staff);
+  assert.equal((await f.request('users',users,f.staff,'DELETE',{name:'admin'})).status,403);
+  assert.equal((await f.request('users',users,f.admin,'DELETE',{name:'admin'})).status,409);
+  assert.equal((await f.request('users',users,f.admin,'PATCH',{name,operation:'edit',role:'sales',modules:['payments']})).status,200);
+  assert.equal((await f.request('state',state,f.staff)).status,401);
+  await f.actor(name,f.staff);
+  assert.equal((await f.request('module-view?module=payments',moduleView,f.staff)).status,200);
+  const nextSalt='e'.repeat(64),nextHash='f'.repeat(64);
+  assert.equal((await f.request('users',users,f.admin,'PATCH',{name,operation:'reset-password',salt:nextSalt,token_hash:nextHash})).status,200);
+  assert.equal((await f.request('state',state,f.staff)).status,401);
+  assert.equal(f.db.db.prepare('SELECT token_hash FROM users WHERE name=?').get(name).token_hash,nextHash);
+  assert.equal(f.db.db.prepare('SELECT salt FROM d1_user_passwords WHERE name=?').get(name).salt,nextSalt);
+  await f.actor(name,f.staff);
+  assert.equal((await f.request('users',users,f.admin,'DELETE',{name})).status,200);
+  assert.equal((await f.request('state',state,f.staff)).status,401);
+  assert.equal(f.db.db.prepare('SELECT role FROM users WHERE name=?').get(name).role,'reader');
+  const list=await (await f.request('users',users)).json();assert.ok(!list.users.some(u=>u.name===name));
+  assert.ok(list.users.every(u=>!('token_hash' in u)&&!('salt' in u)));
+  assert.equal((await f.request('users',users,f.admin,'POST',{name,role:'sales',salt,token_hash})).status,409);
+ }finally{f.db.db.close();}
+});
