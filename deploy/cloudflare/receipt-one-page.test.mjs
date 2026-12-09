@@ -55,17 +55,16 @@ test('recibo conjunto histórico usa los saldos guardados y conserva desconocido
  assert.deepEqual(model.lotBalances.map(r=>[r.before,r.amount,r.after]),[[20000,2500,17500],[null,3500,null]]);assert.equal(model.after,null);
 });
 
-test('imprimir mantiene el recibo original abierto y conserva el PDF hasta cerrar su pestaña',()=>{
- const calls=[],tab={closed:false,opener:{},location:{replace:url=>calls.push(['pdf',url])},close(){this.closed=true;}};
- let check;
- const print=new Function('lgSingleReceiptDownload','URL','window','setInterval','clearInterval','toast',src.slice(src.indexOf('function lgPrintReceiptPair('))+';return lgPrintReceiptPair;')(
+test('imprimir abre el PDF en otra pestaña sin modificar el recibo',()=>{
+ const calls=[],link={click(){calls.push(['pdf',this.href,this.target,this.rel]);},remove(){}};
+ let cleanup;
+ const print=new Function('lgSingleReceiptDownload','URL','document','setTimeout','toast',src.slice(src.indexOf('function lgPrintReceiptPair('))+';return lgPrintReceiptPair;')(
   (...args)=>{calls.push(['generate',...args]);return {blob:new Blob(['pdf'])};},
   {createObjectURL:()=> 'blob:receipt',revokeObjectURL:url=>calls.push(['revoke',url])},
-  {open:()=>tab},fn=>{check=fn;return 1;},()=>{},()=>{});
- assert.equal(print('sale','P1'),true);assert.equal(tab.opener,null);assert.equal(tab.closed,false);
- assert.deepEqual(calls,[['generate','sale','P1',true],['pdf','blob:receipt']]);
- check();assert.equal(calls.length,2);
- tab.closed=true;check();assert.deepEqual(calls.at(-1),['revoke','blob:receipt']);
+  {createElement:()=>link,body:{append(){}}},fn=>{cleanup=fn;},()=>{});
+ assert.equal(print('sale','P1'),true);
+ assert.deepEqual(calls,[['generate','sale','P1',true],['pdf','blob:receipt','_blank','noopener noreferrer']]);
+ cleanup();assert.deepEqual(calls.at(-1),['revoke','blob:receipt']);
 });
 test('ambos formatos reservan margen físico sin cambiar las dimensiones del papel',async()=>{
  const model={reference:'123',client:'Ficticio',contracts:[],lots:[],applications:[],amount:100,date:'2026-12-09',concept:'Abono',method:'Efectivo',branding:{}};
