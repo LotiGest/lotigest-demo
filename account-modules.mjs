@@ -21,5 +21,5 @@ export function validAccountModules(value) {
     new Set(value).size === value.length && value.every(key=>typeof key==='string' && Object.hasOwn(accountModules,key));
 }
 export function accountPasswordMinimum(role) {
-  return role==='admin'?12:10;
+  return 6;
 }
