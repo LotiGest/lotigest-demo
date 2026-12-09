@@ -2,28 +2,41 @@
 // Solo consulta datos existentes y abre las fichas/acciones originales.
 (function installClientNameIdentityLookup(){
   const normalize = value => normalizeClientLookup(value);
-  const ownedLots = (clientId,rid) => db.lots.filter(l=>
-    l.residenceId===rid && l.type!=='private' && l.status!=='private' &&
-    (l.ownerClientId===clientId || db.sales.some(s=>s.clientId===clientId&&s.lotId===l.id))
-  );
-  const documents = (clientId,rid) => (db.ownershipStatements||[]).filter(s=>
-    s.clientId===clientId && s.residenceId===rid
-  );
-  const related = (c,rid) => ownedLots(c.id,rid).length>0 || documents(c.id,rid).length>0 ||
-    db.sales.some(s=>s.clientId===c.id && getLot(s.lotId)?.residenceId===rid);
+  // Build a residence-scoped lookup once per render, never once per client.
+  // No persistent cache: in-place changes to sales/ownership remain visible.
+  function lookup(rid){
+    const lotIds=new Set(),lots=new Map(),docs=new Map(),sales=new Map(),owners=new Map(),statusIds=new Map(),soldIds=new Set();
+    const add=(map,key,value)=>{if(!key)return;const a=map.get(key)||[];a.push(value);map.set(key,a);};
+    for(const l of db.lots||[])if(l.residenceId===rid){lotIds.add(l.id);add(owners,l.id,l.ownerClientId);}
+    const byLot=new Map();
+    for(const s of db.sales||[])if(lotIds.has(s.lotId)){add(sales,s.clientId,s);add(byLot,s.lotId,s.clientId);soldIds.add(s.lotId);}
+    for(const l of db.lots||[])if(lotIds.has(l.id)){
+      for(const id of new Set([...(owners.get(l.id)||[]),...(byLot.get(l.id)||[])])){
+        add(statusIds,id,l.id);
+        if(l.type!=='private'&&l.status!=='private')add(lots,id,l);
+      }
+    }
+    for(const d of db.ownershipStatements||[])if(d.residenceId===rid)add(docs,d.clientId,d);
+    return {lots,docs,sales,statusIds,soldIds,statuses:new Map()};
+  }
+  const related = (c,idx) => idx.lots.has(c.id)||idx.docs.has(c.id)||idx.sales.has(c.id);
+  const prima=(c,rid,idx)=>{
+    if(!idx.statuses.has(c.id))idx.statuses.set(c.id,lotigestPrimaStatus(c.id,rid,idx.statusIds.get(c.id)||[]));
+    return idx.statuses.get(c.id);
+  };
   const matches = (c,q) => normalize(c.name).includes(q) || normalize(c.identity).includes(q);
   const lotTitle = l => 'Etapa '+(l.stage||'por confirmar')+' · Bloque '+(l.block||'—')+
     ' · Solar '+(l.sourceNumber||l.number||l.id);
   const refTitle = r => 'Etapa '+(r.stage||'por confirmar')+' · Bloque '+(r.block||'—')+
     ' · Solar '+(r.lot||r.solar||r.lotId||'por confirmar');
-  function references(c,rid){
-    const lots=ownedLots(c.id,rid),docs=documents(c.id,rid);
+  function references(c,idx){
+    const lots=idx.lots.get(c.id)||[],docs=idx.docs.get(c.id)||[];
     const all=[...new Set([...lots.map(lotTitle),...docs.flatMap(d=>(d.references||[]).map(refTitle))])];
     return {lots,docs,all};
   }
-  function canRegisterAbono(c,rid,refs){
-    return refs.docs.length>0 || db.sales.some(s=>s.clientId===c.id&&getLot(s.lotId)?.residenceId===rid&&balance(s)>.009) ||
-      refs.lots.some(l=>l.status==='sold'&&!db.sales.some(s=>s.lotId===l.id));
+  function canRegisterAbono(c,idx,refs){
+    return refs.docs.length>0 || (idx.sales.get(c.id)||[]).some(s=>balance(s)>.009) ||
+      refs.lots.some(l=>l.status==='sold'&&!idx.soldIds.has(l.id));
   }
   function searchWidget(type){
     return '<section class="card" data-name-id-widget="'+type+'" style="padding:16px;margin-bottom:16px;min-width:0">'+
@@ -52,11 +65,11 @@
     if(!input||!out)return;
     const q=normalize(input.value),rid=residence().id;
     if(!q){out.innerHTML='<p class="sm muted" style="margin:10px 0 0">Escribe el nombre o la cédula del cliente para ver sus solares.</p>';return;}
-    const found=db.clients.filter(c=>matches(c,q)),shown=found.slice(0,60);
+    const found=db.clients.filter(c=>matches(c,q)),shown=found.slice(0,60),idx=lookup(rid);
     if(!found.length){out.innerHTML='<p class="sm muted">No encontramos clientes con ese nombre o cédula. Revisa los datos escritos.</p>';return;}
     out.innerHTML='<p class="sm muted" style="margin:10px 0">'+found.length+' cliente(s) encontrados'+(found.length>shown.length?' · mostrando los primeros 60':'')+'.</p>'+
       shown.map(c=>{
-        const refs=references(c,rid),isRelated=related(c,rid),canPay=isRelated&&canRegisterAbono(c,rid,refs);
+        const refs=references(c,idx),isRelated=related(c,idx),canPay=isRelated&&canRegisterAbono(c,idx,refs);
         const titles=refs.all.slice(0,12).map(t=>'<span style="display:inline-block;margin:3px 5px 3px 0;padding:5px 7px;border-radius:8px;background:rgba(110,150,120,.10)">'+esc(t)+'</span>').join('');
         const lots=refs.lots.slice(0,12).map(l=>
           '<button class="btn btn-outline btn-sm" type="button" data-action="view-lot" data-id="'+esc(l.id)+'">'+esc(lotTitle(l))+'</button>'
@@ -66,7 +79,7 @@
           (c.phone?' · Tel.: '+esc(c.phone):'')+'</div>'+
           '<div class="sm" style="margin:7px 0">'+(titles||'Sin solares asociados en la residencial activa')+
           (refs.all.length>12?' · y '+(refs.all.length-12)+' más':'')+'</div>'+
-          ((type==='collections'||type==='payments')?'<p class="sm"><strong>'+esc(lotigestPrimaLabel(lotigestPrimaStatus(c.id,rid)))+'</strong></p>':'')+
+          ((type==='collections'||type==='payments')?'<p class="sm"><strong>'+esc(lotigestPrimaLabel(prima(c,rid,idx)))+'</strong></p>':'')+
           '<div style="display:flex;flex-wrap:wrap;gap:7px">'+
           '<button type="button" class="btn btn-outline btn-sm" data-action="view-client" data-id="'+esc(c.id)+'">Ver ficha del cliente</button>'+
           (type==='lots'?lots:
@@ -80,14 +93,14 @@
     input.placeholder='Nombre completo o número de cédula';
     input.setAttribute('aria-label','Buscar cliente por nombre o cédula');
     const q=normalize(input.value),rid=residence().id;
-    const people=db.clients.filter(c=>related(c,rid) && (!q || matches(c,q)));
-    const missing=people.filter(c=>lotigestPrimaHighlight(lotigestPrimaStatus(c.id,rid)));
+    const idx=lookup(rid),people=db.clients.filter(c=>(!q || matches(c,q)) && related(c,idx));
+    const missing=people.filter(c=>lotigestPrimaHighlight(prima(c,rid,idx)));
     const onlyMissing=ownerPrimaFilter;
-    const selected=people.filter(c=>!onlyMissing||lotigestPrimaHighlight(lotigestPrimaStatus(c.id,rid))).slice(0,100);
+    const selected=people.filter(c=>!onlyMissing||lotigestPrimaHighlight(prima(c,rid,idx))).slice(0,100);
     out.innerHTML='<label class="pm-prima-filter"><input id="owner-prima-filter" type="checkbox" '+
       (onlyMissing?'checked':'')+'> Mostrar sin prima registrada / incompleta ('+missing.length+')</label>'+
       (selected.map(c=>{
-        const refs=references(c,rid),status=lotigestPrimaStatus(c.id,rid);
+        const refs=references(c,idx),status=prima(c,rid,idx);
         return '<button type="button" class="btn btn-outline" data-action="owner-payment-person" data-id="'+esc(c.id)+'" '+
           'style="display:block;width:100%;text-align:left;margin:8px 0;white-space:normal">'+
           '<strong>'+esc(c.name)+'</strong><br><small>Cédula: '+esc(c.identity||'Pendiente')+'</small><br>'+
