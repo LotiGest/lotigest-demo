@@ -300,7 +300,7 @@ test('el panel de cobros importa el formato de ocho columnas, conserva historial
  }finally{app.close();}
 });
 test('el vendedor ve el catálogo y la ficha sin poder abrir altas ni cobros',async()=>{
- const server=await setup();server.db.db.prepare("UPDATE users SET role='sales'").run();const app=boot(server);try{await login(app,server);assert.ok(app.d.body.textContent.includes('Catálogo para ventas'));const nav=app.d.querySelector('[data-page=payments]');assert.equal(nav.style.display,'none');app.click('[data-page=lots]');const create=app.d.querySelector('[data-action=new-lot]');assert.equal(create.style.display,'none');create.click();assert.equal(app.d.querySelector('#modal-form'),null);assert.equal(JSON.parse(app.w.localStorage.getItem('lotigest_offline_profile_v1')).role,'sales');assert.equal(server.writes,0,'El vendedor no inicializa ni modifica D1');assert.equal(app.d.querySelector('[data-legacy-owner-cards]'),null);assert.deepEqual(server.errors,[]);
+ const server=await setup();server.db.db.prepare("UPDATE users SET role='sales'").run();const app=boot(server);try{await login(app,server);assert.ok(app.d.body.textContent.includes('Panel de consulta'));const nav=app.d.querySelector('[data-page=payments]');assert.equal(nav.style.display,'none');app.click('[data-page=lots]');const create=app.d.querySelector('[data-action=new-lot]');assert.equal(create.style.display,'none');create.click();assert.equal(app.d.querySelector('#modal-form'),null);assert.equal(JSON.parse(app.w.localStorage.getItem('lotigest_offline_profile_v1')).role,'sales');assert.equal(server.writes,0,'El vendedor no inicializa ni modifica D1');assert.equal(app.d.querySelector('[data-legacy-owner-cards]'),null);assert.deepEqual(server.errors,[]);
  }finally{app.close();}
 });
 
