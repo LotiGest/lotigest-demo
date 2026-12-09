@@ -199,6 +199,8 @@ button.ct-activation-pin{cursor:pointer;font:inherit}button.ct-activation-pin:fo
 
 .lg-user-access{margin:18px 0}
 .lg-user-access h3{margin:16px 0 8px}
+.lg-user-access .lg-show-account-password{display:flex;align-items:center;gap:8px;width:fit-content}
+.lg-show-account-password input{width:auto;margin:0}
 .lg-module-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:12px 0;padding:10px;border:1px solid var(--line);border-radius:8px}
 .lg-module-options[hidden]{display:none}
 .lg-module-options .lg-module-option{display:flex;align-items:center;gap:6px;margin:0}
