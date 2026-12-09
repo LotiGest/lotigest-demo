@@ -82,7 +82,15 @@
   const first=section.querySelector('p');if(first){first.id='qc-saved-status';first.setAttribute('role','status');}
   const modal=section.closest('.modal');modal?.classList.add('qc-saved-modal');
   const print=modal?.querySelector('[data-lg-print-receipt]')||document.querySelector('[data-lg-print-receipt]');
-  if(print){print.dataset.qcPrintNext='true';print.textContent='Imprimir y buscar siguiente cliente';}
+  if(print){
+   // Normal printing must keep this receipt open. Preserve the existing
+   // explicit shortcut as a separate action for high-volume cashiers.
+   print.textContent='Imprimir · Original y copia';
+   const next=print.cloneNode(true);
+   next.classList.remove('btn-primary');next.classList.add('btn-outline');
+   next.dataset.qcPrintNext='true';next.textContent='Imprimir y buscar siguiente cliente';
+   print.after(next);
+  }
   let previewUrl=null;
   function preview(){
    try{

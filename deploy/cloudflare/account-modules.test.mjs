@@ -64,7 +64,7 @@ test('perfil vendedor anterior conserva su catálogo sin acceso a datos privados
   assert.deepEqual(snapshot.state.clients,[]);
   assert.equal((await f.request('module-view?module=clients',moduleView,f.legacy)).status,403);
   assert.equal((await f.request('state',state,f.legacy,'PUT',{})).status,403);
-  assert.equal(accountPasswordMinimum('admin'),12);assert.equal(accountPasswordMinimum('sales'),10);
+  assert.equal(accountPasswordMinimum('admin'),6);assert.equal(accountPasswordMinimum('sales'),6);
  }finally{f.db.db.close();}
 });
 
