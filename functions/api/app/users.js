@@ -29,29 +29,29 @@ export async function onRequest({request,env}){
    if(request.method==='DELETE'){
     // Retain the username for historic references; revoke all online credentials.
     const invalid=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
-    await db.batch([
-     db.prepare("UPDATE users SET role='reader',token_hash=? WHERE name=? AND role IN ('admin','sales')").bind(invalid,name),
-     db.prepare('DELETE FROM app_sessions WHERE username=?').bind(name),
-     db.prepare('DELETE FROM app_user_modules WHERE username=?').bind(name)
+    const [updated]=await db.batch([
+     db.prepare("UPDATE users SET role='reader',token_hash=? WHERE name=? AND role IN ('admin','sales') AND EXISTS(SELECT 1 FROM users WHERE name=? AND role='admin')").bind(invalid,name,user.name),
+     db.prepare('DELETE FROM app_sessions WHERE username=? AND EXISTS(SELECT 1 FROM users WHERE name=? AND token_hash=?)').bind(name,name,invalid),
+     db.prepare('DELETE FROM app_user_modules WHERE username=? AND EXISTS(SELECT 1 FROM users WHERE name=? AND token_hash=?)').bind(name,name,invalid)
     ]);
-    return json({name,disabled:true});
+    return updated.meta.changes?json({name,disabled:true}):json({error:'La cuenta o el administrador cambió. Actualiza la lista.'},409);
    }
    if(operation==='reset-password'){
     if(![salt,token_hash].every(hex))return json({error:'Datos de contraseña inválidos.'},400);
-    await db.batch([
-     db.prepare("UPDATE users SET token_hash=? WHERE name=? AND role IN ('admin','sales')").bind(token_hash,name),
-     db.prepare('INSERT INTO d1_user_passwords(name,salt) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET salt=excluded.salt').bind(name,salt),
-     db.prepare('DELETE FROM app_sessions WHERE username=?').bind(name)
+    const [updated]=await db.batch([
+     db.prepare("UPDATE users SET token_hash=? WHERE name=? AND role IN ('admin','sales') AND EXISTS(SELECT 1 FROM users WHERE name=? AND role='admin')").bind(token_hash,name,user.name),
+     db.prepare('INSERT INTO d1_user_passwords(name,salt) SELECT ?,? WHERE changes()=1 ON CONFLICT(name) DO UPDATE SET salt=excluded.salt').bind(name,salt),
+     db.prepare('DELETE FROM app_sessions WHERE username=? AND EXISTS(SELECT 1 FROM users WHERE name=? AND token_hash=?)').bind(name,name,token_hash)
     ]);
-    return json({name,reset:true});
+    return updated.meta.changes?json({name,reset:true}):json({error:'La cuenta o el administrador cambió. Actualiza la lista.'},409);
    }
    if(!['admin','sales'].includes(role)||(role==='sales'&&!validAccountModules(modules)))return json({error:'Selecciona el perfil y sus módulos.'},400);
-   const queries=[db.prepare("UPDATE users SET role=? WHERE name=? AND role IN ('admin','sales')").bind(role,name)];
-   if(role==='sales')queries.push(db.prepare('INSERT INTO app_user_modules(username,modules) VALUES(?,?) ON CONFLICT(username) DO UPDATE SET modules=excluded.modules').bind(name,JSON.stringify(modules)));
-   else queries.push(db.prepare('DELETE FROM app_user_modules WHERE username=?').bind(name));
-   queries.push(db.prepare('DELETE FROM app_sessions WHERE username=?').bind(name));
-   await db.batch(queries);
-   return json({name,role,modules:role==='sales'?modules:null});
+   const queries=[db.prepare("UPDATE users SET role=? WHERE name=? AND role IN ('admin','sales') AND EXISTS(SELECT 1 FROM users WHERE name=? AND role='admin')").bind(role,name,user.name)];
+   if(role==='sales')queries.push(db.prepare('INSERT INTO app_user_modules(username,modules) SELECT ?,? WHERE changes()=1 ON CONFLICT(username) DO UPDATE SET modules=excluded.modules').bind(name,JSON.stringify(modules)));
+   else queries.push(db.prepare('DELETE FROM app_user_modules WHERE username=? AND changes()=1').bind(name));
+   queries.push(db.prepare("DELETE FROM app_sessions WHERE username=? AND EXISTS(SELECT 1 FROM users WHERE name=? AND role='admin')").bind(name,user.name));
+   const [updated]=await db.batch(queries);
+   return updated.meta.changes?json({name,role,modules:role==='sales'?modules:null}):json({error:'La cuenta o el administrador cambió. Actualiza la lista.'},409);
   }
   if(request.method==='PATCH'){
    if(!validAccountModules(modules))return json({error:'Selecciona los módulos de la cuenta.'},400);
