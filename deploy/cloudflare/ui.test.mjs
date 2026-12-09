@@ -218,14 +218,18 @@ test('al volver a entrar se conserva el módulo seleccionado, sin regresar al pa
  }finally{app.close();}
 });
 
-test('el guardado automático no muestra mensajes de D1 ni indicadores de éxito',async()=>{
+test('el guardado automático mantiene cerrado el detalle y muestra el estado real de sincronización',async()=>{
  const server=await setup(),app=boot(server);
  try{
   await login(app,server);
   const notice=app.d.querySelector('#lotigest-cloud-status'),indicator=app.d.querySelector('#lotigest-sync-indicator');
   assert.equal(notice.hidden,true);
-  assert.equal(indicator.hidden,true);
-  assert.ok(indicator.textContent.includes('Guardado'));
+  assert.equal(indicator.hidden,false);
+  await until(()=>indicator.dataset.state==='synced','indicador confirma datos en la nube');
+  assert.match(indicator.textContent,/Al día/);
+  assert.equal(indicator.getAttribute('aria-expanded'),'false');
+  indicator.click();assert.equal(notice.hidden,false);
+  indicator.click();assert.equal(notice.hidden,true);
   assert.ok(app.d.querySelector('[data-action="cloud-manual-update"]'));
   assert.equal(app.d.querySelector('#lotigest-update-checker'),null);
   assert.deepEqual(server.errors,[]);
