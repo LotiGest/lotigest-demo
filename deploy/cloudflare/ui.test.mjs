@@ -8,6 +8,48 @@ test('todos los paneles originales abren, la guía está disponible y Configurac
  }finally{app.close();}
 });
 
+test('crear usuario permite mostrar ambas contraseñas y reutilizar el nombre eliminado',async()=>{
+ const server=await setup(),app=boot(server);
+ try{
+  await login(app,server);
+  app.click('[data-page=users]');
+  const form=app.d.querySelector('#cloud-user-create'),{name,password,confirm,role}=form.elements;
+  const toggle=form.querySelector('[data-show-new-password]');
+  const status=form.querySelector('[role=status]');
+  name.value='CARINA-QA';
+  assert.equal(name.validity.patternMismatch,false);
+  name.value='cari na';
+  assert.equal(name.validity.patternMismatch,true);
+  password.value=confirm.value='Temporal-123';
+  assert.equal(password.type,'password');
+  toggle.click();
+  assert.equal(password.type,'text');
+  assert.equal(confirm.type,'text');
+  toggle.click();
+  assert.equal(password.type,'password');
+  assert.equal(password.value,'Temporal-123');
+  toggle.click();
+  app.change('#cloud-user-create [name=role]','admin');
+  assert.equal(role.value,'admin');
+  app.submit('#cloud-user-create',{name:'CARINA-QA'});
+  await until(()=>status.textContent.includes('Cuenta creada'),'crear administradora ficticia');
+  assert.equal(toggle.checked,false);
+  assert.equal(password.type,'password');
+  assert.equal(confirm.type,'password');
+  assert.equal(password.value,'');
+  app.click('[data-load-user-access]');
+  await until(()=>app.d.querySelector('[data-disable-account="carina-qa"]'),'cargar usuaria ficticia');
+  app.w.confirm=()=>true;
+  app.click('[data-disable-account="carina-qa"]');
+  await until(()=>!app.d.querySelector('[data-disable-account="carina-qa"]'),'eliminar acceso');
+  app.change('#cloud-user-create [name=role]','admin');
+  app.submit('#cloud-user-create',{name:'Carina-QA',password:'Nueva-456',confirm:'Nueva-456'});
+  await until(()=>status.textContent.includes('Cuenta creada')&&!name.value,'volver a crear con la contraseña nueva');
+  assert.equal(server.db.db.prepare('SELECT role FROM users WHERE name=?').get('carina-qa').role,'admin');
+  assert.deepEqual(server.errors,[]);
+ }finally{app.close();server.db.db.close();}
+});
+
 test('Excel de primas y abonos incluye clientes sin pagos en la residencial activa',async()=>{
  const server=await setup();
  let app=boot(server);
@@ -258,7 +300,7 @@ test('el panel de cobros importa el formato de ocho columnas, conserva historial
  }finally{app.close();}
 });
 test('el vendedor ve el catálogo y la ficha sin poder abrir altas ni cobros',async()=>{
- const server=await setup();server.db.db.prepare("UPDATE users SET role='sales'").run();const app=boot(server);try{await login(app,server);assert.ok(app.d.body.textContent.includes('Catálogo para ventas'));const nav=app.d.querySelector('[data-page=payments]');assert.equal(nav.style.display,'none');app.click('[data-page=lots]');const create=app.d.querySelector('[data-action=new-lot]');assert.equal(create.style.display,'none');create.click();assert.equal(app.d.querySelector('#modal-form'),null);assert.equal(JSON.parse(app.w.localStorage.getItem('lotigest_offline_profile_v1')).role,'sales');assert.equal(server.writes,0,'El vendedor no inicializa ni modifica D1');assert.equal(app.d.querySelector('[data-legacy-owner-cards]'),null);assert.deepEqual(server.errors,[]);
+ const server=await setup();server.db.db.prepare("UPDATE users SET role='sales'").run();const app=boot(server);try{await login(app,server);assert.ok(app.d.body.textContent.includes('Panel de consulta'));const nav=app.d.querySelector('[data-page=payments]');assert.equal(nav.style.display,'none');app.click('[data-page=lots]');const create=app.d.querySelector('[data-action=new-lot]');assert.equal(create.style.display,'none');create.click();assert.equal(app.d.querySelector('#modal-form'),null);assert.equal(JSON.parse(app.w.localStorage.getItem('lotigest_offline_profile_v1')).role,'sales');assert.equal(server.writes,0,'El vendedor no inicializa ni modifica D1');assert.equal(app.d.querySelector('[data-legacy-owner-cards]'),null);assert.deepEqual(server.errors,[]);
  }finally{app.close();}
 });
 

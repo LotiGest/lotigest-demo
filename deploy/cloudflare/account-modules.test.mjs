@@ -6,6 +6,7 @@ import {encode} from '../../functions/api/app/state-records.js';
 import {hash} from '../../functions/api/app/shared.js';
 import {onRequest as users} from '../../functions/api/app/users.js';
 import {onRequest as moduleView} from '../../functions/api/app/module-view.js';
+import {onRequest as session} from '../../functions/api/app/session.js';
 import {onRequest as state} from '../../functions/api/app/state.js';
 import {onRequest as file} from '../../functions/api/app/file.js';
 import {accountPasswordMinimum} from '../../account-modules.mjs';
@@ -103,6 +104,35 @@ test('gestión de usuarios: edición, restablecimiento, eliminación y protecci�
   assert.equal(f.db.db.prepare('SELECT role FROM users WHERE name=?').get(name).role,'reader');
   const list=await (await f.request('users',users)).json();assert.ok(!list.users.some(u=>u.name===name));
   assert.ok(list.users.every(u=>!('token_hash' in u)&&!('salt' in u)));
-  assert.equal((await f.request('users',users,f.admin,'POST',{name,role:'sales',salt,token_hash})).status,409);
+  const credential='9'.repeat(64),replacementHash=await hash(credential);
+  const replacement={name,role:'sales',salt,token_hash:replacementHash,modules:['clients']};
+  f.db.db.prepare('INSERT INTO users VALUES(?,?,?)').run('lector','reader','7'.repeat(64));
+  assert.equal((await f.request('users',users,f.admin,'POST',{...replacement,name:'lector'})).status,409);
+  assert.equal((await f.request('users',users,f.admin,'POST',{...replacement,token_hash:'7'.repeat(64)})).status,409);
+  // A stale session left over by the prior implementation must stay invalid.
+  await f.actor(name,f.staff);
+  assert.equal((await f.request('users',users,f.admin,'POST',replacement)).status,201);
+  assert.equal((await f.request('state',state,f.staff)).status,401);
+  assert.equal(f.db.db.prepare('SELECT salt FROM d1_user_passwords WHERE name=?').get(name).salt,salt);
+  assert.equal((await f.request('session',session,f.staff,'POST',{credential})).status,200);
+  const updated=await (await f.request('users',users)).json();
+  assert.deepEqual(updated.users.find(u=>u.name===name),{name,role:'sales',modules:['clients']});
+ }finally{f.db.db.close();}
+});
+
+test('un inicio de sesión concurrente no conserva la credencial de una cuenta eliminada',async()=>{
+ const f=await fixture();try{
+  const credential='8'.repeat(64),name='qa_concurrente',salt='d'.repeat(64),token_hash=await hash(credential);
+  assert.equal((await f.request('users',users,f.admin,'POST',{name,role:'admin',salt,token_hash})).status,201);
+  const batch=f.db.batch.bind(f.db);
+  f.db.batch=async queries=>{
+   f.db.batch=batch;
+   assert.equal((await f.request('users',users,f.admin,'DELETE',{name})).status,200);
+   return batch(queries);
+  };
+  const login=await f.request('session',session,f.staff,'POST',{credential});
+  assert.equal(login.status,401);
+  assert.equal(login.headers.has('Set-Cookie'),false);
+  assert.equal(f.db.db.prepare('SELECT count(*) AS n FROM app_sessions WHERE username=?').get(name).n,0);
  }finally{f.db.db.close();}
 });

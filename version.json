@@ -1,1 +1,1 @@
-{"version":"1.0.124","notes":"Administración de usuarios: edición de perfil y permisos, restablecimiento de contraseña y revocación de acceso en línea conservando historial. Contraseñas nuevas desde seis caracteres."}
+{"version":"1.0.125","notes":"Mostrar contraseña al crear usuarios y volver a crear cuentas eliminadas conservando el historial."}

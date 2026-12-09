@@ -19,11 +19,17 @@ export async function onRequest({request,env}){
    ON CONFLICT(ip_hash) DO UPDATE SET attempts=CASE WHEN window_start=excluded.window_start THEN attempts+1 ELSE 1 END,
    window_start=excluded.window_start RETURNING attempts`).bind(ipHash,windowStart).first();
   if(gate.attempts>30)return json({error:'Demasiados intentos de acceso. Espera unos minutos antes de reintentar.'},429,{'Retry-After':String(Math.ceil((windowStart+900000-now)/1000))});
-  const user=await db.prepare('SELECT name,role FROM users WHERE token_hash=?').bind(await hash(credential)).first();
+  const credentialHash=await hash(credential);
+  const user=await db.prepare('SELECT name,role FROM users WHERE token_hash=?').bind(credentialHash).first();
   if(!user)return json({error:'Credenciales incorrectas.'},401);
   if(!['admin','sales'].includes(user.role))return json({error:'La cuenta no tiene acceso a este panel.'},403);
   const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
-  await db.batch([db.prepare('DELETE FROM app_sessions WHERE expires<?').bind(Date.now()),db.prepare('INSERT INTO app_sessions(hash,username,expires) VALUES(?,?,?)').bind(await hash(token),user.name,Date.now()+43200000)]);
+  const [,created]=await db.batch([
+   db.prepare('DELETE FROM app_sessions WHERE expires<?').bind(Date.now()),
+   db.prepare('INSERT INTO app_sessions(hash,username,expires) SELECT ?,name,? FROM users WHERE name=? AND token_hash=? AND role=?')
+    .bind(await hash(token),Date.now()+43200000,user.name,credentialHash,user.role)
+  ]);
+  if(!created.meta.changes)return json({error:'Credenciales incorrectas.'},401);
   return json({user},200,{'Set-Cookie':cookie(token)});
  }catch(e){return failure(e);}
 }

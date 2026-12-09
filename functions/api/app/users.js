@@ -59,12 +59,20 @@ export async function onRequest({request,env}){
    return updated.meta.changes?json({name,modules}):json({error:'Selecciona una cuenta con permisos por módulo.'},404);
   }
   if(!['admin','sales'].includes(role)||![salt,token_hash].every(hex))return json({error:'Revisa el usuario, la contraseña y el perfil.'},400);
+  // The previous delete flow downgraded password-based app accounts to reader and kept their salt.
+  const disabledAccount = "role='reader' AND EXISTS(SELECT 1 FROM d1_user_passwords WHERE name=users.name)";
+  const admin = "EXISTS(SELECT 1 FROM users WHERE name=? AND role='admin')";
   const queries=[
-   db.prepare('INSERT INTO users(name,role,token_hash) VALUES(?,?,?) ON CONFLICT DO NOTHING').bind(name,role,token_hash),
-   db.prepare('INSERT INTO d1_user_passwords(name,salt) SELECT ?,? WHERE changes()=1').bind(name,salt)
+   db.prepare(`DELETE FROM app_sessions WHERE username=? AND EXISTS(SELECT 1 FROM users WHERE name=? AND ${disabledAccount}) AND ${admin}`).bind(name,name,user.name),
+   db.prepare(`INSERT INTO users(name,role,token_hash) SELECT ?,?,? WHERE ${admin}
+    ON CONFLICT(name) DO UPDATE SET role=excluded.role,token_hash=excluded.token_hash
+     WHERE ${disabledAccount} AND NOT EXISTS(SELECT 1 FROM users WHERE token_hash=excluded.token_hash)
+    ON CONFLICT(token_hash) DO NOTHING`).bind(name,role,token_hash,user.name),
+   db.prepare('INSERT INTO d1_user_passwords(name,salt) SELECT ?,? WHERE changes()=1 ON CONFLICT(name) DO UPDATE SET salt=excluded.salt').bind(name,salt)
   ];
-  if(role==='sales')queries.push(db.prepare('INSERT INTO app_user_modules(username,modules) SELECT ?,? WHERE changes()=1').bind(name,JSON.stringify(modules??accountCatalogModules)));
-  const [created]=await db.batch(queries);
+  if(role==='sales')queries.push(db.prepare('INSERT INTO app_user_modules(username,modules) SELECT ?,? WHERE changes()=1 ON CONFLICT(username) DO UPDATE SET modules=excluded.modules').bind(name,JSON.stringify(modules??accountCatalogModules)));
+  else queries.push(db.prepare('DELETE FROM app_user_modules WHERE username=? AND changes()=1').bind(name));
+  const [,created]=await db.batch(queries);
   return created.meta.changes?json({name,role},201):json({error:'El usuario ya existe.'},409);
  }catch(e){return failure(e);}
 }
