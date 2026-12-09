@@ -54,3 +54,25 @@ test('recibo conjunto histórico usa los saldos guardados y conserva desconocido
  const model=make({contractTexts:[]},()=>rows,id=>({id,lotId:id,price:999999}),()=>({}),p=>snapshots[rows.indexOf(p)],()=>({stage:2}),()=>({company:true}),()=>null)('sale','p1');
  assert.deepEqual(model.lotBalances.map(r=>[r.before,r.amount,r.after]),[[20000,2500,17500],[null,3500,null]]);assert.equal(model.after,null);
 });
+
+test('imprimir mantiene el recibo original abierto y conserva el PDF hasta cerrar su pestaña',()=>{
+ const calls=[],tab={closed:false,opener:{},location:{replace:url=>calls.push(['pdf',url])},close(){this.closed=true;}};
+ let check;
+ const print=new Function('lgSingleReceiptDownload','URL','window','setInterval','clearInterval','toast',src.slice(src.indexOf('function lgPrintReceiptPair('))+';return lgPrintReceiptPair;')(
+  (...args)=>{calls.push(['generate',...args]);return {blob:new Blob(['pdf'])};},
+  {createObjectURL:()=> 'blob:receipt',revokeObjectURL:url=>calls.push(['revoke',url])},
+  {open:()=>tab},fn=>{check=fn;return 1;},()=>{},()=>{});
+ assert.equal(print('sale','P1'),true);assert.equal(tab.opener,null);assert.equal(tab.closed,false);
+ assert.deepEqual(calls,[['generate','sale','P1',true],['pdf','blob:receipt']]);
+ check();assert.equal(calls.length,2);
+ tab.closed=true;check();assert.deepEqual(calls.at(-1),['revoke','blob:receipt']);
+});
+test('ambos formatos reservan margen físico sin cambiar las dimensiones del papel',async()=>{
+ const model={reference:'123',client:'Ficticio',contracts:[],lots:[],applications:[],amount:100,date:'2026-12-09',concept:'Abono',method:'Efectivo',branding:{}};
+ for(const paper of ['letter','half']){
+  const pdf=new TextDecoder('latin1').decode(await renderer(model,false,paper).arrayBuffer());
+  assert.match(pdf,/\/PrintScaling \/None/);
+  const matrix=pdf.match(/stream\nq ([\d.]+) 0 0 ([\d.]+) ([\d.]+) ([\d.]+) cm/);
+  assert.ok(matrix);assert.ok(Number(matrix[3])>=12);assert.ok(Number(matrix[4])>=12);
+ }
+});
