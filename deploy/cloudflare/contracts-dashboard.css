@@ -196,3 +196,30 @@ html body #app .lotigest-shell .lg-top-tools .ct-activation-pin strong{font-size
 .ct-entry-stamp small{font-size:11px;color:var(--muted);margin-top:3px}
 
 button.ct-activation-pin{cursor:pointer;font:inherit}button.ct-activation-pin:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+
+.lg-user-access{margin:18px 0}
+.lg-user-access h3{margin:16px 0 8px}
+.lg-module-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:12px 0;padding:10px;border:1px solid var(--line);border-radius:8px}
+.lg-module-options[hidden]{display:none}
+.lg-module-options .lg-module-option{display:flex;align-items:center;gap:6px;margin:0}
+.lg-module-option input{width:auto;margin:0}
+.lg-user-access-item{padding:8px 0;border-bottom:1px solid var(--line)}
+.lg-user-access-item summary{cursor:pointer;font-weight:650}
+
+.ct-connection-duck{--duck-body:#ffce55;--duck-wing:#eb9e24;--duck-bill:#ee872a;position:relative;display:inline-block;width:29px;height:26px;flex:0 0 29px}
+.ct-connection-duck[data-state=offline]{--duck-body:#b77379;--duck-wing:#92545d;--duck-bill:#8a3d48}
+.ct-duck-body,.ct-duck-head,.ct-duck-foot{position:absolute;display:block}
+.ct-duck-body{left:3px;top:10px;width:18px;height:11px;background:var(--duck-body);border-radius:20% 55% 51% 68%;z-index:2}
+.ct-duck-body::after{content:"";position:absolute;width:9px;height:5px;top:3px;left:4px;border-radius:20% 30% 65% 70%;background:var(--duck-wing)}
+.ct-duck-head{z-index:3;left:16px;top:4px;width:10px;height:12px;background:var(--duck-body);border-radius:55%;transform-origin:4px 10px;transition:transform .25s ease}
+.ct-duck-head::before,.ct-duck-head::after{content:"";position:absolute}
+.ct-duck-head::before{left:6px;top:3px;width:2px;height:2px;border-radius:50%;background:#35232c}
+.ct-duck-head::after{top:6px;left:8px;width:5px;height:3px;border-radius:0 55% 65% 0;background:var(--duck-bill)}
+.ct-duck-foot{left:10px;top:18px;width:5px;height:6px;border-left:2px solid var(--duck-bill);border-bottom:2px solid var(--duck-bill);border-radius:0 0 0 2px;transform-origin:1px 0}
+.ct-duck-foot-back{left:14px}
+.ct-connection-duck[data-state=online] .ct-duck-foot{animation:ct-duck-step .56s ease-in-out infinite alternate}
+.ct-connection-duck[data-state=online] .ct-duck-foot-back{animation-delay:-.56s}
+.ct-connection-duck[data-state=offline] .ct-duck-head{transform:translateY(4px) rotate(48deg)}
+@keyframes ct-duck-step{from{transform:rotate(-24deg)}to{transform:rotate(28deg)}}
+@media(prefers-reduced-motion:reduce){.ct-connection-duck *{animation:none!important;transition:none!important}}
+@media print{.ct-connection-duck{display:none}}

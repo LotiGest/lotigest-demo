@@ -1,3 +1,5 @@
+import {accountCatalogModules} from '../../../account-modules.mjs';
+import {accountModuleAccess} from './module-access.js';
 import {contractMonthlyAgreement} from '../../../contract-intake-core.mjs';
 import {encode,decode,readCollections} from './state-records.js';
 export {encode,decode} from './state-records.js';
@@ -121,10 +123,23 @@ export async function onRequest({request,env}){
  try{
   const user=await actor(request,db);if(!user)return json({error:'La sesión terminó. Vuelve a iniciar sesión; tus cambios se conservan.'},401);
   if(user.role!=='admin'&&(user.role!=='sales'||request.method!=='GET'))return json({error:'Se requiere una cuenta administradora para modificar datos.'},403);
+  if(user.role==='sales')user.modules=await accountModuleAccess(db,user.name);
   if(request.method==='GET'&&new URL(request.url).searchParams.get('revision')==='1'){const meta=await db.prepare('SELECT revision FROM app_meta WHERE id=1').first();return json({revision:meta.revision,user});}
   if(request.method==='GET'&&user.role==='sales'){
+   if(!user.modules.some(module=>accountCatalogModules.includes(module))){
+    const meta=await db.prepare('SELECT revision FROM app_meta WHERE id=1').first();
+    return json({revision:meta.revision,state:null,user});
+   }
    const view=await readCollections(db,['version','created','company','currentResidence','residences','lots'],{revision:true});
-   return json({revision:view.revision,state:sellerCatalog(correctConfirmedBlocks(view.state)),user});
+   const catalog=sellerCatalog(correctConfirmedBlocks(view.state));
+   if(catalog&&user.modules.includes('dashboard')){
+    user.catalogStats={lots:catalog.lots.length,available:catalog.lots.filter(l=>l.status==='available'&&!l.historyRequiresReview).length,review:catalog.lots.filter(l=>l.historyRequiresReview).length,residences:catalog.residences.length};
+   }
+   if(catalog&&!user.modules.some(module=>['arrayan','gps','lots'].includes(module))){
+    catalog.lots=[];
+    catalog.residences=user.modules.includes('residences')?catalog.residences.map(({id,name,location})=>({id,name,location})):[];
+   }
+   return json({revision:view.revision,state:catalog,user});
   }
   if(request.method==='GET'){const s=await snapshot(db);return json({revision:s.revision,state:ensureContractNumbers(correctConfirmedBlocks(decode(s.rows))),user});}
   if(request.method!=='PUT')return json({error:'Método no permitido.'},405);

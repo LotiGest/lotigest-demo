@@ -196,9 +196,21 @@
  setInterval(()=>{void refreshD1Usage();},60000);
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void refreshD1Usage();});
 
+ function paintConnectionDuck(pin,offline){
+  let duck=pin.parentElement.querySelector('.ct-connection-duck');
+  if(!duck){
+   duck=document.createElement('span');duck.className='ct-connection-duck';
+   duck.setAttribute('role','img');
+   duck.innerHTML='<span class="ct-duck-body" aria-hidden="true"></span><span class="ct-duck-head" aria-hidden="true"></span><span class="ct-duck-foot" aria-hidden="true"></span><span class="ct-duck-foot ct-duck-foot-back" aria-hidden="true"></span>';
+   pin.before(duck);
+  }
+  duck.dataset.state=offline?'offline':'online';
+  duck.title=offline?'Sin conexión a internet':'Con conexión a internet';
+  duck.setAttribute('aria-label',duck.title);
+ }
  function paintActivationPin(){
   const old=document.querySelector('.ct-activation-pin'),tools=document.querySelector('.lg-topbar .lg-top-tools');
-  if(!activationAdmin()||!tools){old?.remove();pinCache=null;return;}
+  if(!activationAdmin()||!tools){old?.remove();document.querySelector('.ct-connection-duck')?.remove();pinCache=null;return;}
   if(pinCache?.owner!==cloudUser.name)pinCache=null;
   let el=old;
   if(!el){
@@ -207,6 +219,7 @@
    el.onclick=()=>{void refreshActivationPin(true);};tools.prepend(el);
   }
   const offline=navigator.onLine===false;
+  paintConnectionDuck(el,offline);
   const paused=typeof cloudD1Paused==='function'&&cloudD1Paused();
   const pending=typeof cloudQueue!=='undefined'&&Boolean(cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed));
   const valid=pinCache&&pinCache.deadline>performance.now();

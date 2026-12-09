@@ -342,6 +342,7 @@ function cloudEmpty(){return {version:3,created:dateKey(new Date()),company:{nam
 async function cloudLoad({discardPending=false,preservePage=true,initialRemote=null}={}){
  const previousPage=page;
  const remote=initialRemote??await cloudApi('state');cloudUser=remote.user;
+ if(cloudUser?.role==='sales'){try{const profile=JSON.parse(localStorage.getItem(CLOUD_PROFILE)||'null');if(profile?.username===cloudUser.name){profile.modules=cloudUser.modules;profile.catalogStats=cloudUser.catalogStats;localStorage.setItem(CLOUD_PROFILE,JSON.stringify(profile));}}catch{}}
  let saved=null;if(!discardPending){try{saved=cloudUnpack(localStorage.getItem(CLOUD_CACHE));}catch{throw Object.assign(Error('La copia local pendiente no pudo leerse y se conservó intacta. Descárgala antes de recuperar los datos del servidor.'),{status:422});}}
  if(cloudUser?.role!=='sales'&&!discardPending&&saved&&saved.owner===cloudUser.name&&(saved.pending||saved.latest!==saved.confirmed)){
   cloudQueue=saved;db=readStoredLotigest(saved.latest);cloudReady=true;sessionStorage.setItem(SESSION,'yes');if(page==='dashboard')cloudRestorePage(cloudUser.name);render();await cloudFlush();if(cloudReady&&cloudUser?.role==='admin')setTimeout(refreshClientRequests,250);return;
@@ -418,11 +419,13 @@ document.addEventListener('visibilitychange',()=>{
 window.addEventListener('beforeunload',e=>{if(cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed)){e.preventDefault();e.returnValue='Hay cambios pendientes de guardar.';}});
 setInterval(()=>{if(document.visibilityState!=='hidden'&&cloudReady&&!cloudD1Paused()&&!cloudBlocked&&cloudHasPending())cloudFlush();},5000);
 setInterval(cloudBackgroundRefresh,300000);
-function cloudUsersPage(){return `${header('Cuenta del servidor','Acceso privado conectado a D1.')}<div class="card card-padding"><p>Sesión: <strong>${esc(cloudUser?.name||'')}</strong> · ${cloudUser?.role==='sales'?'Vendedor · catálogo de consulta':'Administrador'}</p>${cloudUser?.role==='admin'?accountCreationForm():''}<form id="cloud-password-form"><label>Contraseña actual<input name="current" type="password" autocomplete="current-password" required></label><label>Nueva contraseña (mínimo 14 caracteres)<input name="password" type="password" minlength="14" maxlength="128" autocomplete="new-password" required></label><label>Confirmar nueva contraseña<input name="confirm" type="password" minlength="14" maxlength="128" autocomplete="new-password" required></label><button class="btn btn-primary">Cambiar contraseña</button><p id="cloud-password-result" role="status"></p></form></div>`;}
+function cloudUsersPage(){return `${header('Cuenta del servidor','Acceso privado conectado a D1.')}<div class="card card-padding"><p>Sesión: <strong>${esc(cloudUser?.name||'')}</strong> · ${cloudUser?.role==='sales'?'Cuenta con permisos de consulta':'Administrador'}</p>${cloudUser?.role==='admin'?accountCreationForm():''}<form id="cloud-password-form"><label>Contraseña actual<input name="current" type="password" autocomplete="current-password" required></label><label>Nueva contraseña (mínimo ${accountPasswordMinimum(cloudUser?.role)} caracteres)<input name="password" type="password" minlength="${accountPasswordMinimum(cloudUser?.role)}" maxlength="128" autocomplete="new-password" required></label><label>Confirmar nueva contraseña<input name="confirm" type="password" minlength="${accountPasswordMinimum(cloudUser?.role)}" maxlength="128" autocomplete="new-password" required></label><button class="btn btn-primary">Cambiar contraseña</button><p id="cloud-password-result" role="status"></p></form></div>`;}
 document.addEventListener('submit',async e=>{
  if(e.target.id!=='cloud-password-form')return;e.preventDefault();const form=e.target,button=form.querySelector('button'),output=form.querySelector('#cloud-password-result');button.disabled=true;
  try{
-  const d=new FormData(form);if(d.get('password')!==d.get('confirm'))throw Error('Las contraseñas no coinciden.');
+  const d=new FormData(form);const password=String(d.get('password')||''),minimum=accountPasswordMinimum(cloudUser.role);
+  if(password.length<minimum||password.length>128)throw Error('Usa de '+minimum+' a 128 caracteres.');
+  if(password!==d.get('confirm'))throw Error('Las contraseñas no coinciden.');
   const current=await lotigestAccess.credential(cloudUser.name,d.get('current'));
   const salt=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
   const token=await derive(d.get('password'),salt),token_hash=hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token)));
@@ -475,14 +478,14 @@ document.addEventListener('click',e=>{if(e.target.closest('#cloud-recovery-copie
 
 const CLOUD_PROFILE='lotigest_offline_profile_v1';
 async function cloudVerifier(credential,nonce){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(credential+':'+nonce));return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');}
-async function cloudRememberLogin(username,salt,credential){const nonce=crypto.randomUUID();localStorage.setItem(CLOUD_PROFILE,JSON.stringify({username,salt,nonce,verifier:await cloudVerifier(credential,nonce),verifiedAt:Date.now(),role:cloudUser?.role||'admin'}));}
+async function cloudRememberLogin(username,salt,credential){const nonce=crypto.randomUUID();localStorage.setItem(CLOUD_PROFILE,JSON.stringify({username,salt,nonce,verifier:await cloudVerifier(credential,nonce),verifiedAt:Date.now(),role:cloudUser?.role||'admin',...(Array.isArray(cloudUser?.modules)?{modules:cloudUser.modules}:{})}));}
 async function cloudOfflineUnlock(username,password){
  let profile;try{profile=JSON.parse(localStorage.getItem(CLOUD_PROFILE)||'null');}catch{}
  if(!profile||profile.username!==username||!['admin','sales'].includes(profile.role)||!Number.isFinite(profile.verifiedAt)||!/^[a-f0-9]{64}$/.test(profile.salt||'')||!/^[a-f0-9]{64}$/.test(profile.verifier||'')||Date.now()-profile.verifiedAt>7*86400000)throw Error('Este equipo no tiene acceso sin conexión vigente. Conéctate e inicia sesión una vez para prepararlo.');
  const credential=await derive(password,profile.salt),actual=await cloudVerifier(credential,profile.nonce);let difference=actual.length^profile.verifier.length;for(let i=0;i<actual.length;i++)difference|=actual.charCodeAt(i)^profile.verifier.charCodeAt(i);
  if(difference)throw Error('Usuario o contraseña incorrectos para la copia sin conexión.');
  const saved=cloudUnpack(localStorage.getItem(CLOUD_CACHE));if(!saved||saved.owner!==username)throw Error('No hay datos guardados de esta cuenta en el equipo.');
- resetCloudSession();cloudQueue=saved;cloudUser={name:username,role:profile.role};cloudCredential=credential;cloudOffline=true;cloudReady=true;cloudBlocked=false;db=readStoredLotigest(saved.latest);sessionStorage.setItem(SESSION,'yes');cloudRestorePage(username);render();cloudStatus('Sin conexión. Puedes trabajar; los cambios se enviarán automáticamente al volver internet.');
+ resetCloudSession();cloudQueue=saved;cloudUser={name:username,role:profile.role,...(validAccountModules(profile.modules)?{modules:profile.modules,catalogStats:profile.catalogStats}:{})};cloudCredential=credential;cloudOffline=true;cloudReady=true;cloudBlocked=false;db=readStoredLotigest(saved.latest);sessionStorage.setItem(SESSION,'yes');cloudRestorePage(username);render();cloudStatus('Sin conexión. Puedes trabajar; los cambios se enviarán automáticamente al volver internet.');
 }
 async function cloudRefresh(){
  if(document.visibilityState==='hidden'||cloudD1Paused())return;
@@ -494,7 +497,8 @@ async function cloudRefresh(){
   if(cloudBlocked||!cloudReady||cloudHasPending())return;
   if(confirmedByThisFlush===true)return;
   let check;try{check=await cloudApi('state?revision=1');}catch(e){if(e.status!==401||!cloudCredential)throw e;await cloudApi('session',{method:'POST',body:JSON.stringify({credential:cloudCredential})});check=await cloudApi('state?revision=1');}
-  if(check.revision!==cloudQueue.revision&&!activeModal)await cloudLoad({preservePage:true});
+  const accessChanged=cloudUser?.role==='sales'&&check.user?.role==='sales'&&JSON.stringify(check.user.modules)!==JSON.stringify(cloudUser.modules);
+  if((accessChanged||check.revision!==cloudQueue.revision)&&!activeModal)await cloudLoad({preservePage:true});
   cloudOffline=false;cloudStatus('Datos sincronizados automáticamente.');
  }catch(e){cloudOffline=!e.status;cloudStatus(e.code==='D1_DAILY_LIMIT'?e.message:e.status===401?'Sesión vencida. Los datos de este equipo se conservan; vuelve a iniciar sesión.':e.status===403?'No se pudo verificar el acceso a Cloudflare. Los datos locales se conservan.':'No se pudo actualizar con Cloudflare. Se conservaron los datos de este equipo; se reintentará automáticamente.');}
  finally{cloudRefreshBusy=false;}

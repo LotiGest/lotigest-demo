@@ -1,1 +1,1 @@
-{"version":"1.0.121","notes":"Estado de sincronización junto a D1, menos consultas repetidas y revisión local de duplicados en Excel."}
+{"version":"1.0.122","notes":"Usuarios manuales y permisos de consulta por módulo, contraseñas más cortas y pato de conexión junto al PIN."}

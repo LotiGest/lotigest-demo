@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import {D1} from './test-d1.mjs';
+import {encode} from '../../functions/api/app/state-records.js';
+import {hash} from '../../functions/api/app/shared.js';
+import {onRequest as users} from '../../functions/api/app/users.js';
+import {onRequest as moduleView} from '../../functions/api/app/module-view.js';
+import {onRequest as state} from '../../functions/api/app/state.js';
+import {onRequest as file} from '../../functions/api/app/file.js';
+import {accountPasswordMinimum} from '../../account-modules.mjs';
+
+async function fixture() {
+ const db=new D1(),env={LOTIGEST_DB:db};
+ const insert=db.db.prepare('INSERT INTO users VALUES(?,?,?)');
+ insert.run('admin','admin','a'.repeat(64));insert.run('legacy','sales','b'.repeat(64));
+ async function actor(name,token){
+  db.db.prepare('INSERT INTO app_sessions(hash,username,expires) VALUES(?,?,?)').run(await hash(token),name,Date.now()+60_000);
+ }
+ const admin='1'.repeat(64),staff='2'.repeat(64),legacy='3'.repeat(64);
+ await actor('admin',admin);await actor('legacy',legacy);
+ const initial={version:3,company:{name:'QA'},residences:[],lots:[],clients:[{id:'C-1',name:'Cliente ficticio',identity:'ID-QA',phone:'123',notes:'Privado'}],
+  sales:[],payments:[{id:'P-1',saleId:'S-1',amount:8,date:'2026-12-01',receiptReference:'F1'}],ownerPayments:[]};
+ const row=db.db.prepare('INSERT INTO app_records VALUES(?,?)');
+ for(const entry of encode(initial))row.run(entry.key,entry.payload);
+ const request=(route,fn,token=admin,method='GET',payload)=>{
+  const headers={Origin:'https://test',Cookie:'lotigest_session='+token};
+  if(payload)headers['Content-Type']='application/json';
+  return fn({env,request:new Request('https://test/api/app/'+route,{method,headers,body:payload?JSON.stringify(payload):undefined})});
+ };
+ return {db,request,actor,staff,legacy,admin};
+}
+
+test('administrador crea cuenta, asigna módulos y los cambios rigen en la sesión activa',async()=>{
+ const f=await fixture();try{
+  const credentials={name:'personal',role:'sales',salt:'d'.repeat(64),token_hash:'c'.repeat(64),modules:['clients']};
+  assert.equal((await f.request('users',users,f.admin,'POST',credentials)).status,201);
+  assert.equal((await f.request('users',users,f.admin,'POST',{...credentials,modules:['payments']})).status,409);
+  await f.actor('personal',f.staff);
+  const self=await (await f.request('state',state,f.staff)).json();
+  assert.deepEqual(self.user.modules,['clients']);assert.equal(self.state,null);
+  const clients=await (await f.request('module-view?module=clients',moduleView,f.staff)).json();
+  assert.deepEqual(clients.rows,[['C-1','Cliente ficticio','ID-QA','123']]);
+  assert.equal((await f.request('module-view?module=payments',moduleView,f.staff)).status,403);
+  assert.equal((await f.request('file?key=plan',file,f.staff)).status,403);
+  assert.equal((await f.request('users',users,f.staff,'PATCH',{name:'personal',modules:['payments']})).status,403);
+  assert.equal((await f.request('users',users,f.admin,'PATCH',{name:'personal',modules:['backup']})).status,400);
+  assert.equal((await f.request('users',users,f.admin,'PATCH',{name:'admin',modules:[]})).status,404);
+  assert.equal((await f.request('users',users,f.admin,'PATCH',{name:'personal',modules:['payments']})).status,200);
+  assert.equal((await f.request('module-view?module=clients',moduleView,f.staff)).status,403);
+  const payments=await (await f.request('module-view?module=payments',moduleView,f.staff)).json();
+  assert.deepEqual(payments.rows,[['F1','2026-12-01',8,'S-1']]);
+  const list=await (await f.request('users',users)).json();
+  assert.deepEqual(list.users.find(row=>row.name==='personal').modules,['payments']);
+ }finally{f.db.db.close();}
+});
+
+test('perfil vendedor anterior conserva su catálogo sin acceso a datos privados',async()=>{
+ const f=await fixture();try{
+  const snapshot=await (await f.request('state',state,f.legacy)).json();
+  assert.ok(snapshot.user.modules.includes('arrayan'));
+  assert.deepEqual(snapshot.state.clients,[]);
+  assert.equal((await f.request('module-view?module=clients',moduleView,f.legacy)).status,403);
+  assert.equal((await f.request('state',state,f.legacy,'PUT',{})).status,403);
+  assert.equal(accountPasswordMinimum('admin'),12);assert.equal(accountPasswordMinimum('sales'),10);
+ }finally{f.db.db.close();}
+});
+
+test('el pato usa el estado de conexión y se coloca al lado del PIN',()=>{
+ const source=readFileSync(new URL('./contracts-dashboard-ui.js',import.meta.url),'utf8');
+ const start=source.indexOf('function paintConnectionDuck('),end=source.indexOf('function paintActivationPin()',start);
+ const duck={dataset:{},setAttribute(name,value){this[name]=value;}};
+ let mounted=null;
+ const pin={parentElement:{querySelector:()=>mounted},before(el){mounted=el;}};
+ const paint=new Function('document',source.slice(start,end)+';return paintConnectionDuck;')({createElement:()=>duck});
+ paint(pin,false);assert.equal(mounted,duck);assert.equal(duck.dataset.state,'online');
+ paint(pin,true);assert.equal(duck.dataset.state,'offline');assert.equal(duck['aria-label'],'Sin conexión a internet');
+ const css=readFileSync(new URL('./contracts-dashboard.css',import.meta.url),'utf8');
+ assert.match(css,/\[data-state=offline\] \.ct-duck-head\{transform:translateY\(4px\) rotate\(48deg\)\}/);
+});

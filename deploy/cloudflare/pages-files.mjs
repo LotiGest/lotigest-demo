@@ -30,7 +30,7 @@ export function buildPagesFiles(html, version, parser, bridge) {
     .replace("case 'logout':sessionStorage.removeItem(SESSION);page='dashboard';render();break;", "case 'logout':cloudLogout();break;")
     .replace(/if\(e.target.id==='login-form'\)\{.*?return\}if\(e.target.matches\('form#modal-form'\)\)/, "if(e.target.id==='login-form'){e.preventDefault();cloudLogin(e.target);return}if(e.target.matches('form#modal-form'))")
     .replace('if(!hasStored)save();render();setTimeout(refreshClientRequests,500);', 'render();setTimeout(cloudBoot,0);')
-    .replace(/<div class="demo-login-hint">[\s\S]*?<\/div>/, '<div class="demo-login-hint">Acceso privado. Los datos se guardan en Cloudflare D1. Usa tu cuenta administradora.</div>')
+    .replace(/<div class="demo-login-hint">[\s\S]*?<\/div>/, '<div class="demo-login-hint">Acceso privado. Los datos se guardan en Cloudflare D1. Usa tu usuario y contraseña.</div>')
     .replace(/function usersPage\(\)\{[\s\S]*?\n\/\* Fase 2/, 'function usersPage(){return cloudUsersPage()}\n/* Fase 2')
     .replace("function handlerAction(action,el){", "function handlerAction(action,el){if(action==='reset-demo'){toast('El reinicio de demostración está desactivado en el servidor.','error');return;}")
     .replace('Descarga o restaura los datos guardados en este navegador.', 'Descarga un respaldo completo o importa datos al servidor D1.')
@@ -130,6 +130,7 @@ export function buildPagesFiles(html, version, parser, bridge) {
     .replace("const next=localStorage.getItem('lotigest-v08-pin-labels-v1')!=='true';",
       "const next=localStorage.getItem('lotigest-v08-pin-labels-v1')==='false';")
     .replace('function render(){', 'function renderBase(){')
+    .replace('${pageContent()}', '${cloudPageContent()}')
     .replace('function openSolarWindow(lotId){', "function openSolarWindow(lotId){if(cloudUser?.role==='sales'){lotClientCard(lotId);return;}")
     .replace('function baseViewLot(id){', "function baseViewLot(id){if(cloudUser?.role==='sales'){lotClientCard(id);return;}")
     .replace('function basePageContent(){', "function basePageContent(){if(cloudUser?.role==='sales'&&page==='dashboard')return sellerDashboard();")

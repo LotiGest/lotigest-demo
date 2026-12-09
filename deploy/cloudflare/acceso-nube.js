@@ -34,8 +34,9 @@ window.lotigestAccess={
   async create(token,form,activate=false) {
     const name=form.get('name').trim().toLowerCase(), role=form.get('role');
     const password=form.get('password');
-    if (password.length<14||password.length>128||password!==form.get('confirm')) {
-      throw new Error('Usa entre 14 y 128 caracteres y confirma la misma contraseña.');
+    const minimum=activate||role==='admin'?12:10;
+    if (password.length<minimum||password.length>128||password!==form.get('confirm')) {
+      throw new Error('Usa entre '+minimum+' y 128 caracteres y confirma la misma contraseña.');
     }
     const salt=hex(crypto.getRandomValues(new Uint8Array(32)));
     const credential=await derive(password,salt);

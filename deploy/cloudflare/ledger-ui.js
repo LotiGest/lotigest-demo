@@ -61,8 +61,16 @@ function officialBackground(r){
  }
  return source;
 }
-const sellerPages=new Set(['dashboard','gps','arrayan','lots','residences','help','users']);
+function sellerCanOpen(module){
+ return module==='help'||module==='users'||(cloudUser?.modules??accountCatalogModules).includes(module);
+}
 const sellerActions=new Set(['logout','menu','close-menu','close-modal','view-lot','solar-open','arrayan-select','arrayan-less','arrayan-more','arrayan-fit','arrayan-download-pdf','residence-pdf','residence-switch','inventory-map','geo-view','geo-home','geo-focus','geo-show-geometry','lot-client-card','check-update']);
+function sellerCanUseAction(action){
+ if(!sellerActions.has(action))return false;
+ if(['view-lot','solar-open','lot-client-card','inventory-map','arrayan-select','arrayan-less','arrayan-more','arrayan-fit','arrayan-download-pdf','residence-pdf','geo-view','geo-home','geo-focus','geo-show-geometry'].includes(action))
+  return ['lots','arrayan','gps'].some(sellerCanOpen);
+ return true;
+}
 function cloudRenderAccountIdentity(){
  if(!cloudUser?.name)return;
  const name=String(cloudUser.name),role=cloudUser.role==='sales'?'Vendedor':'Administrador';
@@ -73,12 +81,93 @@ function cloudRenderAccountIdentity(){
  button.setAttribute('aria-label',name+' · '+role+' · Menú de usuario');
  const title=document.querySelector('#lgUserPopup>strong');if(title)title.textContent=name+' · '+role;
 }
-function render (){if(cloudReady&&cloudUser?.name&&Object.prototype.hasOwnProperty.call(pages,page)){try{localStorage.setItem('lotigest_last_page_v1:'+cloudUser.name.toLowerCase(),page);}catch{}}renderBase();cloudRenderAccountIdentity();if(cloudUser?.role!=='sales')return;document.querySelectorAll('[data-page]').forEach(el=>{if(!sellerPages.has(el.dataset.page))el.style.setProperty('display','none','important');});document.querySelectorAll('[data-action]').forEach(el=>{if(!sellerActions.has(el.dataset.action))el.style.setProperty('display','none','important');});document.querySelectorAll('input[type=file],.leaflet-draw').forEach(el=>el.style.setProperty('display','none','important'));}
-function sellerDashboard(){return header('Catálogo para ventas','Consulta el plano oficial y abre una ficha sin datos personales para mostrársela al cliente.')+`<div class="cards-four">${statCard('Terrenos del catálogo',db.lots.length,'map','blue','Código único por solar')}${statCard('Disponibles',db.lots.filter(l=>l.status==='available'&&!l.historyRequiresReview).length,'map','green','Consulta precio y medidas')}${statCard('Por revisar',db.lots.filter(l=>l.historyRequiresReview).length,'clock','amber','No ofrecer como disponibles')}${statCard('Residenciales',db.residences.length,'home','blue','Plano y ubicación')}</div><div class="card card-padding"><button class="btn btn-primary" data-page="arrayan">Abrir mapa oficial</button> <button class="btn btn-outline" data-page="lots">Ver terrenos y precios</button><p>Esta cuenta es de consulta. No puede ver los datos financieros o personales de los compradores ni registrar ventas o eliminar información.</p></div>`;}
+function render (){if(cloudUser?.role==='sales'&&!sellerCanOpen(page))page=(cloudUser.modules??accountCatalogModules).find(id=>Object.hasOwn(pages,id))||'users';if(cloudReady&&cloudUser?.name&&Object.prototype.hasOwnProperty.call(pages,page)){try{localStorage.setItem('lotigest_last_page_v1:'+cloudUser.name.toLowerCase(),page);}catch{}}renderBase();cloudRenderAccountIdentity();if(cloudUser?.role!=='sales')return;document.querySelectorAll('[data-page]').forEach(el=>{if(!sellerCanOpen(el.dataset.page))el.style.setProperty('display','none','important');});document.querySelectorAll('[data-action]').forEach(el=>{if(!sellerCanUseAction(el.dataset.action))el.style.setProperty('display','none','important');});document.querySelectorAll('input[type=file],.leaflet-draw').forEach(el=>el.style.setProperty('display','none','important'));}
+function sellerDashboard(){
+ const stats=cloudUser.catalogStats??{lots:db.lots.length,available:db.lots.filter(l=>l.status==='available'&&!l.historyRequiresReview).length,review:db.lots.filter(l=>l.historyRequiresReview).length,residences:db.residences.length};
+ return header('Panel de consulta','Accede a los módulos que te asignaron.')+`<div class="cards-four">${statCard('Terrenos',stats.lots,'map','blue','Catálogo')}${statCard('Disponibles',stats.available,'map','green','Estado actual')}${statCard('Por revisar',stats.review,'clock','amber','Pendientes de verificar')}${statCard('Residenciales',stats.residences,'home','blue','Proyectos')}</div><div class="card card-padding">${Object.entries(accountModules).filter(([module])=>module!=='dashboard'&&sellerCanOpen(module)).map(([module,label])=>'<button class="btn btn-outline" data-page="'+module+'">'+esc(label)+'</button>').join(' ')}</div>`;
+}
 function sellerHelpPage(){return header('Guía para el vendedor','Catálogo privado para consultar y presentar terrenos.')+'<div class="card card-padding"><ol><li>Selecciona la residencial y abre Mapa de solares.</li><li>Haz clic en un terreno para ver su código, bloque, número, área, varas cuadradas, cotas y precio.</li><li>Utiliza la ficha para mostrar esos datos al cliente. No se muestran nombres ni pagos de compradores.</li><li>Si el precio o el área dicen por confirmar, solicita su verificación al administrador.</li><li>Abre el programa e inicia sesión con internet una vez en este equipo para preparar la consulta sin red.</li></ol></div>';}
-function accountCreationForm(){return '<section style="margin:18px 0"><h3>Crear usuario</h3><p>Administrador: gestiona el sistema. Vendedor: consulta el catálogo, precios y medidas sin acceso a datos personales ni cobros.</p><form id="cloud-user-create"><label>Usuario<input name="name" autocomplete="off" required minlength="3" maxlength="40" pattern="[a-z0-9][a-z0-9_-]{2,39}"></label><label>Perfil<select name="role"><option value="sales">Vendedor · solo catálogo</option><option value="admin">Administrador</option></select></label><label>Contraseña inicial<input name="password" type="password" minlength="14" maxlength="128" autocomplete="new-password" required></label><label>Confirmar contraseña<input name="confirm" type="password" minlength="14" maxlength="128" autocomplete="new-password" required></label><button class="btn btn-primary">Crear cuenta</button><p id="cloud-user-result" role="status"></p></form></section>';}
-document.addEventListener('submit',async e=>{if(e.target.id!=='cloud-user-create')return;e.preventDefault();const form=e.target,button=form.querySelector('button'),status=$('#cloud-user-result');button.disabled=true;try{const d=new FormData(form),name=String(d.get('name')||'').trim().toLowerCase(),password=String(d.get('password')||'');if(password.length<14||password.length>128||password!==d.get('confirm'))throw Error('Usa entre 14 y 128 caracteres y confirma la misma contraseña.');const salt=hex(crypto.getRandomValues(new Uint8Array(32))),credential=await derive(password,salt),token_hash=hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(credential)));await cloudApi('users',{method:'POST',body:JSON.stringify({name,role:d.get('role'),salt,token_hash})});form.reset();status.textContent='Cuenta creada. La persona puede entrar con ese usuario y cambiar su contraseña desde su cuenta.';}catch(error){status.textContent=error.message;}finally{button.disabled=false;}});
-document.addEventListener('click',e=>{if(cloudUser?.role!=='sales')return;const nav=e.target.closest('[data-page]'),action=e.target.closest('[data-action]');if(nav&&!sellerPages.has(nav.dataset.page)||action&&!sellerActions.has(action.dataset.action)){e.preventDefault();e.stopImmediatePropagation();toast('La cuenta de vendedor es de consulta del catálogo.','error');}},true);
+function accountModuleOptions(selected=[]){
+ return Object.entries(accountModules).map(([key,label])=>'<label class="lg-module-option"><input type="checkbox" name="module" value="'+key+'" '+(selected.includes(key)?'checked':'')+'> '+esc(label)+'</label>').join('');
+}
+function accountCreationForm(){
+ return '<section class="lg-user-access"><h3>Crear usuario</h3><form id="cloud-user-create"><label>Usuario<input name="name" autocomplete="off" required minlength="3" maxlength="40" pattern="[a-z0-9][a-z0-9_-]{2,39}"></label><label>Perfil<select name="role"><option value="sales">Usuario con permisos de consulta</option><option value="admin">Administrador · acceso completo</option></select></label><fieldset class="lg-module-options"><legend>Módulos permitidos</legend>'+accountModuleOptions(accountCatalogModules)+'</fieldset><label>Contraseña inicial <small data-password-min>Desde 10 caracteres</small><input name="password" type="password" minlength="10" maxlength="128" autocomplete="new-password" required></label><label>Confirmar contraseña<input name="confirm" type="password" minlength="10" maxlength="128" autocomplete="new-password" required></label><button class="btn btn-primary">Crear cuenta</button><p id="cloud-user-result" role="status"></p></form><h3>Permisos de usuarios existentes</h3><button class="btn btn-outline" type="button" data-load-user-access>Ver usuarios</button><div id="lg-user-access-list"></div></section>';
+}
+document.addEventListener('change',event=>{
+ const role=event.target;
+ if(!role.matches?.('#cloud-user-create [name=role]'))return;
+ const form=role.form,minimum=accountPasswordMinimum(role.value),modules=form.querySelector('fieldset');
+ modules.hidden=modules.disabled=role.value==='admin';
+ form.elements.password.minLength=form.elements.confirm.minLength=minimum;
+ form.querySelector('[data-password-min]').textContent='Desde '+minimum+' caracteres';
+});
+async function loadAccountAccess(button,after=''){
+ const list=document.getElementById('lg-user-access-list');
+ if(!list||cloudUser?.role!=='admin')return;
+ button.disabled=true;list.textContent='Cargando usuarios…';
+ try{
+  const data=await cloudApi('users'+(after?'?'+new URLSearchParams({after}):''));
+  list.innerHTML=data.users.map(user=>'<details class="lg-user-access-item"><summary>'+esc(user.name)+' · '+(user.role==='admin'?'Administrador':'Consulta')+'</summary>'+
+   (user.role==='admin'?'<p>Acceso completo a todos los módulos.</p>':'<form data-edit-account-access data-username="'+esc(user.name)+'"><fieldset class="lg-module-options"><legend>Módulos permitidos</legend>'+accountModuleOptions(user.modules)+'</fieldset><button class="btn btn-primary">Guardar permisos</button><p role="status"></p></form>')+'</details>').join('')+
+   (data.next?'<button class="btn btn-outline" type="button" data-load-user-access="'+esc(data.next)+'">Siguiente página</button>':'');
+ }catch(error){list.textContent=error.message;}
+ finally{button.disabled=false;}
+}
+document.addEventListener('click',event=>{
+ const button=event.target.closest?.('[data-load-user-access]');
+ if(button)void loadAccountAccess(button,button.dataset.loadUserAccess);
+});
+document.addEventListener('submit',async event=>{
+ const form=event.target,creating=form.id==='cloud-user-create';
+ if((!creating&&!form.hasAttribute('data-edit-account-access'))||cloudUser?.role!=='admin')return;
+ event.preventDefault();
+ const button=form.querySelector('button'),status=form.querySelector('[role=status]'),fields=new FormData(form);
+ button.disabled=true;
+ try{
+  const modules=fields.getAll('module');
+  if(creating){
+   const name=String(fields.get('name')||'').trim().toLowerCase(),role=fields.get('role'),password=String(fields.get('password')||''),minimum=accountPasswordMinimum(role);
+   if(password.length<minimum||password.length>128||password!==fields.get('confirm'))throw Error('Usa entre '+minimum+' y 128 caracteres y confirma la contraseña.');
+   const salt=hex(crypto.getRandomValues(new Uint8Array(32))),credential=await derive(password,salt),token_hash=hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(credential)));
+   await cloudApi('users',{method:'POST',body:JSON.stringify({name,role,salt,token_hash,modules})});
+   form.reset();form.elements.role.dispatchEvent(new Event('change',{bubbles:true}));
+   status.textContent='Cuenta creada. Ya puede iniciar sesión.';
+   const list=document.getElementById('lg-user-access-list');
+   if(list?.children.length)void loadAccountAccess(document.querySelector('[data-load-user-access]'));
+  }else{
+   await cloudApi('users',{method:'PATCH',body:JSON.stringify({name:form.dataset.username,modules})});
+   status.textContent='Permisos guardados.';
+  }
+ }catch(error){status.textContent=error.message;}
+ finally{button.disabled=false;}
+});
+function cloudPageContent(){
+ if(cloudUser?.role==='sales'&&Object.hasOwn(accountModules,page)&&!accountCatalogModules.includes(page))
+  return sellerModulePage(page);
+ return pageContent();
+}
+function sellerModulePage(module){
+ requestAnimationFrame(()=>{
+  const view=document.querySelector('[data-account-module="'+module+'"]');
+  if(view&&view.dataset.loaded!=='yes'){view.dataset.loaded='yes';void loadSellerModule(view,0);}
+ });
+ return header(accountModules[module],'Consulta autorizada para tu cuenta.')+'<div class="card card-padding" data-account-module="'+module+'" aria-live="polite">Cargando datos…</div>';
+}
+async function loadSellerModule(view,offset){
+ const module=view.dataset.accountModule;
+ try{
+  const result=await cloudApi('module-view?'+new URLSearchParams({module,offset}));
+  if(!view.isConnected)return;
+  view.innerHTML=result.rows.length?'<div class="table-scroll"><table><thead><tr>'+result.headers.map(label=>'<th>'+esc(label)+'</th>').join('')+'</tr></thead><tbody>'+
+   result.rows.map(row=>'<tr>'+row.map(value=>'<td>'+esc(String(value))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'<p>Sin registros disponibles.</p>';
+  for(const [label,next] of [[offset?'Anterior':'',offset-100],[result.more?'Siguiente':'',offset+100]]){
+   if(!label)continue;
+   const button=document.createElement('button');button.type='button';button.className='btn btn-outline';button.textContent=label;
+   button.onclick=()=>{for(const control of view.querySelectorAll('button'))control.disabled=true;void loadSellerModule(view,next);};view.append(button);
+  }
+ }catch(error){if(view.isConnected)view.textContent=error.message;}
+}
+document.addEventListener('click',e=>{if(cloudUser?.role!=='sales')return;const nav=e.target.closest('[data-page]'),action=e.target.closest('[data-action]');if(nav&&!sellerCanOpen(nav.dataset.page)||action&&!sellerCanUseAction(action.dataset.action)){e.preventDefault();e.stopImmediatePropagation();toast('Tu cuenta tiene acceso de consulta a los módulos asignados.','error');}},true);
 document.addEventListener('submit',e=>{if(cloudUser?.role!=='sales'||['login-form','cloud-password-form'].includes(e.target.id))return;e.preventDefault();e.stopImmediatePropagation();toast('Solo un administrador puede modificar registros.','error');},true);
 
 function editLot (id){baseEditLot(id);const form=$('#modal-form[data-form="lot"]');if(!form)return;const label=document.createElement('label');label.style.cssText='display:block;margin-top:14px';label.innerHTML='<input type="checkbox" name="areaVerified" '+(getLot(id)?.areaVerified===true?'checked':'')+'> Confirmo que el área ingresada coincide con la documentación del solar.';form.append(label);}
