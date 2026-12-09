@@ -1,1 +1,1 @@
-{"version":"1.0.123","notes":"Impresión carta y media carta sin cerrar el recibo, búsqueda optimizada, sincronización de cuotas y mínimo de seis caracteres para contraseñas nuevas."}
+{"version":"1.0.124","notes":"Administración de usuarios: edición de perfil y permisos, restablecimiento de contraseña y revocación de acceso en línea conservando historial. Contraseñas nuevas desde seis caracteres."}

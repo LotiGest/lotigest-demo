@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 const source=readFileSync(new URL('./app-bridge.js',import.meta.url),'utf8');
-const code=source.slice(source.indexOf('function cloudMergeIndependent('),source.indexOf('function cloudDownload('));
+const code=source.slice(source.indexOf('function cloudMergeIndependent('),source.indexOf('function cloudDownload('))+'\nfunction cloudPaintSync(){}';
 const merge=new Function(code+';return cloudMergeIndependent;')();
 const blank=()=>({version:3,company:{name:'PRUEBA'},clients:[],lots:[],sales:[],payments:[],residences:[{id:'R',records:{}}]});
 function change(base,n){
