@@ -1,1 +1,1 @@
-{"version":"1.0.120","notes":"Modo local durante interrupciones de D1, recuperación conciliada, espejo IndexedDB y control de consumo."}
+{"version":"1.0.121","notes":"Estado de sincronización junto a D1, menos consultas repetidas y revisión local de duplicados en Excel."}

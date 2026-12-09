@@ -94,17 +94,37 @@ export async function publishMap({request,env}){
   return json({path:'/seleccionar-solar.html?map='+slug,slug});
  }catch(e){return failure(e);}
 }
+// Public geometry is safe to cache, but lot availability must be revalidated.
+const publicMapCacheControl='public, max-age=0, must-revalidate';
+async function readPublicMapHead(db,slug){
+ try{
+  return await db.prepare(`SELECT p.*,m.revision,m.mutation,
+      (SELECT payload FROM app_read_cache WHERE id=0) AS stamp
+    FROM public_lot_maps p LEFT JOIN app_meta m ON m.id=1 WHERE p.slug=?`).bind(slug).first();
+ }catch(error){
+  if(!missingReadCache(error))throw error;
+  return db.prepare('SELECT * FROM public_lot_maps WHERE slug=?').bind(slug).first();
+ }
+}
+function matchesTag(header,tag){
+ return header?.split(',').some(value=>{const token=value.trim();return (token.startsWith('W/')?token.slice(2):token)===tag})??false;
+}
 export async function getPublicMap({request,env,params}){
  const db=env.LOTIGEST_DB;if(!db)return json({error:'Sin base de datos.'},503);
  try{
   if(request.method!=='GET')return json({error:'Método no permitido.'},405);
   const slug=String(params.slug||'');
   if(!/^[a-f0-9]{24}$/.test(slug))err('Enlace inválido.',404);
-  const map=await db.prepare('SELECT * FROM public_lot_maps WHERE slug=?').bind(slug).first();
+  const map=await readPublicMapHead(db,slug);
   if(!map)return json({error:'El mapa no está publicado.'},404);
+  const etag=map.revision!=null&&map.stamp===marker(map.revision,map.mutation)
+   ? '"public-map-v1-'+await hash(JSON.stringify([map.slug,map.residence_id,map.geometry_json,map.published_at,map.stamp]))+'"' : null;
+  if(etag&&matchesTag(request.headers.get('If-None-Match'),etag))
+   return new Response(null,{status:304,headers:{'Cache-Control':publicMapCacheControl,ETag:etag}});
   const state=await currentState(db);
   const publicData=sanitizedMap(state||{},map,JSON.parse(map.geometry_json));
-  return publicData?json({map:publicData}):json({error:'La residencial no está disponible.'},404);
+  return publicData?json({map:publicData},200,etag?{'Cache-Control':publicMapCacheControl,ETag:etag}:{})
+   :json({error:'La residencial no está disponible.'},404);
  }catch(e){return failure(e);}
 }
 export async function postPublicRequest({request,env,params}){

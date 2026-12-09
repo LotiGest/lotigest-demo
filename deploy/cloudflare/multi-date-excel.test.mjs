@@ -45,3 +45,8 @@ test('Excel acepta K3501 como texto, distinto de 3501 y rechaza k0003501 duplica
  assert.deepEqual(rows.map(x=>x.receiptRef),['3501','K3501']);
  assert.throws(()=>parse(sheet([['2024-01-01',1000,'K3501'],['2024-01-02',1000,'k0003501']]),context()),/repetido/);
 });
+
+test('valida correlativos repetidos en el Excel antes de consultar correlativos guardados',()=>{
+ const duplicate=sheet([['2026-11-01',1000,'09001'],['2026-11-02',1000,'9001']]);
+ assert.throws(()=>parse(duplicate,{...context(),exists:()=>assert.fail('Consulta anticipada')}),/repetido/);
+});

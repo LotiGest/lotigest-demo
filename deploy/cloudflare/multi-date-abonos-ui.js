@@ -25,7 +25,7 @@ function mdExcelDraftRows(sheets,context){
  const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
  const aliases={date:['fecha','fechadepago','fechadelpago'],amount:['monto','montol','montolempiras','importe','valor'],ref:['correlativo','recibo','norecibo','numeroderecibo','nrecibo','folio'],client:['cliente','nombre','nombrecliente','nombredelcliente','nombrecompleto','nombrecompletodelcliente'],type:['tipo','tipodepago'],solar:['solar','solares'],block:['bloque'],stage:['etapa']};
  const normalizeRef=v=>String(v).trim().toUpperCase().replace(/^(K?)0+(?=\d)/,'$1');
- const used=new Set(context.draftRefs.map(normalizeRef)),out=[];let found=false;
+ const used=new Set(context.draftRefs.map(normalizeRef)),out=[],locations=[];let found=false;
  for(const sheet of sheets){
   const rows=sheet.rows||[];let index=-1,columns={};
   for(let i=0;i<Math.min(rows.length,25);i++){
@@ -52,13 +52,14 @@ function mdExcelDraftRows(sheets,context){
    if(value===null)fail('monto inválido en la columna Monto (L): «'+String(get('amount')).slice(0,60)+'». Debe ser positivo y tener centavos válidos.');
    const rawRef=get('ref'),ref=String(rawRef).trim();
    if(ref.length>80||!/^K?\d+$/i.test(ref)||typeof rawRef==='number'&&!Number.isSafeInteger(rawRef))fail('correlativo inválido; usa números o K seguida de números en formato de texto en Excel.');
-   const key=normalizeRef(ref);if(used.has(key)||context.exists(ref))fail('correlativo '+ref+' repetido o ya registrado.');
-   used.add(key);out.push({date,amount:value,receiptRef:ref,paymentType});
+   const key=normalizeRef(ref);if(used.has(key))fail('correlativo '+ref+' repetido en el archivo o borrador.');
+   used.add(key);out.push({date,amount:value,receiptRef:ref,paymentType});locations.push((sheet.sheet||'Excel')+' · fila '+(i+1));
    if(out.length+context.draftCount>200)fail('se permiten hasta 200 abonos por importación.');
   }
  }
  if(!found)throw Error('El archivo necesita las columnas Fecha, Monto (L) y Correlativo.');
  if(!out.length)throw Error('El archivo no contiene abonos.');
+ for(const [i,row] of out.entries())if(context.exists(row.receiptRef))throw Error(locations[i]+': correlativo '+row.receiptRef+' ya registrado.');
  return out;
 }
 // Only first imports or newly discovered earlier receipts establish the start.
@@ -710,8 +711,7 @@ function mdBatchBalanceDiagnostic(state,saleIds,rows){
    mdState=null;
    // Actualizar tarjetas y saldo antes de volver a presentar los recibos.
    if(confirmed)mdReturnToAbonos();else mdShowSaved();
-   if(!confirmed)toast('Los abonos quedaron en este dispositivo pendientes de sincronización. No compartas comprobantes hasta confirmar el guardado en Cloudflare.','error');
-   else toast(saved.length+' abonos individuales guardados en Cloudflare.');
+   if(confirmed)toast(saved.length+' abonos individuales guardados en Cloudflare.');
   }catch(e){mdError(e.message||'No se pudieron guardar los abonos.');}
   finally{mdSaving=false;if(btn?.isConnected){btn.disabled=false;btn.textContent=mdState?.importedBatch?'Guardar todos los pagos':'Guardar abonos';}}
  }

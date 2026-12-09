@@ -116,7 +116,7 @@ function renderMap(){
 async function load(){
  if(!isSlug){status('Este enlace es incorrecto. Solicita un enlace nuevo a la lotificadora.',true);return;}
  try{
-  const response=await fetch('/api/client-sales/maps/'+slug,{cache:'no-store'});
+  const response=await fetch('/api/client-sales/maps/'+slug,{cache:'no-cache'});
   const result=await response.json();
   if(!response.ok)throw Error(result.error||'No se pudo consultar el mapa.');
   mapData=result.map;

@@ -218,6 +218,7 @@
   el.title=message+'. Pulsa para verificar el PIN.';
   el.setAttribute('aria-label','PIN del administrador. '+message);
   paintD1Usage();
+  cloudPaintSync();
  }
  async function refreshActivationPin(manual=false){
   paintActivationPin();
