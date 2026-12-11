@@ -386,7 +386,7 @@
   state.page=Math.min(Math.max(state.page,1),pages);
   const start=(state.page-1)*perPage,subset=list.slice(start,start+perPage);
   const count=s=>all.filter(r=>r.status===s).length;
-  const toolbar='<button type="button" class="btn btn-primary" data-contract-intake-open>'+ic('plus')+' Nuevo contrato</button>'+
+  const contractActions='<button type="button" class="btn btn-primary" data-contract-intake-open>'+ic('plus')+' Nuevo contrato</button>'+
     '<button type="button" class="btn btn-outline" data-ct-print>'+ic('printer')+' Imprimir</button>'+
     '<button type="button" class="btn btn-outline" data-ct-export>'+ic('download')+' Exportar Excel</button>'+
     (activationAdmin()?'<button type="button" class="btn btn-outline" data-action="manual-history-picker">Registrar prima / abono histórico</button><button type="button" class="btn btn-outline" data-action="ledger-review">Revisar historial Excel</button><button type="button" class="btn btn-outline" data-legacy-owner-cards>Fichas históricas</button>':'');
@@ -430,58 +430,13 @@
     '<button type="button" class="btn btn-outline" data-lot-uncontracted-open>Revisar compras sin contrato</button></div>'+
     '<p class="sm muted">Requiere revisar la selección, descargar respaldo y confirmar. No elimina solares, medidas ni contratos vigentes.</p></section>':'';
   return '<div class="ct-module">'+
-    header('Contratos','Gestión de fichas, documentos y terrenos vinculados.',toolbar)+
+    '<details class="lg-panel-fold ct-contract-actions"><summary>Acciones de contratos</summary>'+
+    '<div class="head-actions">'+contractActions+(typeof importHubButton==='function'?importHubButton():'')+'</div></details>'+
     cards+releaseTools+filters+table+tools+'</div>';
  };
- // En Contratos, aprovechar la barra superior del sistema en lugar de repetir
- // cabecera, selector de residencial y botones dentro del área de trabajo.
- function contractToolbarInTopbar(){
-  const root=document.getElementById('app');
-  const bar=root?.querySelector('.lg-topbar');
-  const content=root?.querySelector('.ct-module');
-  const head=content?.querySelector('.page-head');
-  const buttons=head?.querySelector('.head-actions');
-  if(!bar||!content||!head||!buttons||bar.querySelector('.ct-top-actions'))return;
-  const toolbar=document.createElement('div');
-  toolbar.className='ct-top-actions';
-  toolbar.setAttribute('aria-label','Residencial y acciones de contratos');
-  const label=document.createElement('label');
-  label.className='ct-top-residence';
-  label.htmlFor='ct-top-residence-select';
-  const name=document.createElement('span');
-  name.textContent='Residencial';
-  const select=document.createElement('select');
-  select.id='ct-top-residence-select';
-  select.setAttribute('data-residence-picker','');
-  select.setAttribute('aria-label','Seleccionar residencial para contratos');
-  const current=residence().id;
-  for(const r of db.residences.filter(r=>!r.hidden||r.id===current)){
-   const opt=document.createElement('option');
-   opt.value=r.id;opt.textContent=r.name;
-   opt.selected=r.id===current;
-   select.appendChild(opt);
-  }
-  label.append(name,select);
-  toolbar.appendChild(label);
-  // Mover los botones reales: se conservan sus data-action y permisos existentes.
-  while(buttons.firstChild)toolbar.appendChild(buttons.firstChild);
-  bar.insertBefore(toolbar,bar.querySelector('.lg-top-tools'));
-  bar.classList.add('ct-topbar');
-  head.remove();
-  // Proteger esta vista frente a otros adaptadores que añadieran otro selector.
-  content.querySelectorAll('[data-residence-picker]').forEach(el=>{
-   const wrapper=el.closest('.card');
-   if(wrapper&&wrapper.querySelectorAll('[data-residence-picker]').length===1){
-    wrapper.remove();
-   }else{
-    el.closest('label')?.remove();
-   }
-  });
- }
  const contractDashboardPreviousRender=render;
  render=function(){
   const result=contractDashboardPreviousRender.apply(this,arguments);
-  if(page==='contracts')contractToolbarInTopbar();
   paintActivationPin();void refreshActivationPin();
   return result;
  };

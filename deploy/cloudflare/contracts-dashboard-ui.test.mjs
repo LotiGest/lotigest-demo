@@ -25,14 +25,15 @@ function boot(){
  w.getSale=id=>sales.find(s=>s.id===id);
  let currentResidence='R';
  w.residence=()=>w.db.residences.find(r=>r.id===currentResidence);
- w.residencePicker=()=>'<div id="residence-picker">Residencial</div>';
+ w.residencePicker=()=>'<label>Residencial<select id="residence-picker" data-residence-picker>'+
+  w.db.residences.map(r=>'<option value="'+r.id+'" '+(r.id===currentResidence?'selected':'')+'>'+r.name+'</option>').join('')+'</select></label>';
  w.header=(t,s,actions)=>'<div class="page-head"><h1>'+t+'</h1><div class="head-actions">'+actions+'</div></div>';
  w.esc=x=>String(x??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
  w.ic=()=>'';w.money=n=>'L '+Number(n).toFixed(2);w.fmtDate=x=>x;
  w.downloadExcel=(...args)=>reports.push(args);
  w.contractIntakeOpen=()=>{};
  w.page='contracts';
- w.render=()=>{w.document.body.innerHTML='<div id="app" class="lotigest-shell"><header class="lg-topbar"><div class="lg-top-title"><span>GRUPO H / LOTIGEST</span><strong>'+w.page+'</strong></div><div class="lg-top-tools"></div></header><main class="workspace-inner">'+(w.page==='contracts'?w.contractsPage():'<h1>Clientes</h1>')+'</main></div>';};
+ w.render=()=>{w.document.body.innerHTML='<div id="app" class="lotigest-shell"><header class="lg-topbar"><div class="lg-top-title"><span>GRUPO H / LOTIGEST</span><strong>'+w.page+'</strong></div><div class="lg-top-tools"></div></header><main class="workspace-inner">'+(w.page==='contracts'?w.residencePicker()+w.contractsPage():'<h1>Clientes</h1>')+'</main></div>';};
  w.document.addEventListener('change',event=>{if(event.target.matches('[data-residence-picker]')){currentResidence=event.target.value;w.render();}});
  try{w.eval(releaseCore);w.eval(code);w.render();}catch(error){w.close();throw error;}
  return {w,reports,dialogs,close:()=>w.close()};
@@ -92,27 +93,26 @@ test('Contratos: vinculación de varios solares aparece en la ubicación',()=>{
  }finally{close();}
 });
 
-test('Contratos: cabecera única mueve residencial, crear, imprimir y exportar a la barra superior',()=>{
+test('Contratos: las acciones quedan dentro del panel, plegadas y con un solo selector de residencial',()=>{
  const {w,close}=boot();
  try{
-  const topbar=w.document.querySelector('.lg-topbar.ct-topbar');
-  assert.ok(topbar,'La cabecera de Contratos utiliza la barra existente de LOTIGEST');
-  assert.equal(w.document.querySelectorAll('[data-residence-picker]').length,1,'Residencial aparece una sola vez');
-  assert.equal(topbar.querySelector('[data-residence-picker]').value,'R');
-  assert.equal(topbar.querySelector('[data-contract-intake-open]')?.textContent.includes('Nuevo contrato'),true);
-  assert.ok(topbar.querySelector('[data-ct-print]'));
-  assert.ok(topbar.querySelector('[data-ct-export]'));
-  assert.equal(w.document.querySelector('.ct-module .page-head'),null,'No ocupa una segunda fila de título');
-  assert.equal(w.document.querySelector('.ct-module [data-residence-picker]'),null);
-  select(w,'ct-top-residence-select','R2');
+  const topbar=w.document.querySelector('.lg-topbar');
+  const menu=w.document.querySelector('.ct-module .ct-contract-actions');
+  assert.equal(menu.open,false);
+  assert.equal(topbar.querySelector('[data-residence-picker], [data-contract-intake-open], [data-ct-print], [data-ct-export]'),null);
+  menu.querySelector('summary').click();
+  assert.equal(menu.open,true);
+  assert.ok(menu.querySelector('[data-contract-intake-open]'));
+  assert.ok(menu.querySelector('[data-ct-print]'));
+  assert.ok(menu.querySelector('[data-ct-export]'));
   assert.equal(w.document.querySelectorAll('[data-residence-picker]').length,1);
+  select(w,'residence-picker','R2');
   assert.equal(w.document.querySelector('[data-residence-picker]').value,'R2');
   assert.equal(rows(w).length,0,'Cambiar residencial actualiza las fichas visibles');
   w.page='clients';w.render();
-  assert.equal(w.document.querySelector('.ct-topbar'),null,'No altera las demás páginas');
+  assert.equal(w.document.querySelector('.ct-contract-actions'),null);
  }finally{close();}
 });
-
 
 test('Al tocar Anulados se filtra la lista, sin ocultarla por búsquedas anteriores',()=>{
  const {w,close}=boot();

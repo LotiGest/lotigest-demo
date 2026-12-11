@@ -3,11 +3,26 @@ import assert from 'node:assert/strict';
 import {setup,boot,until,saved,login} from './test-ui.mjs';
 
 test('todos los paneles originales abren, la guía está disponible y Configuración explica el guardado real',async()=>{
- const server=await setup(),app=boot(server);try{await login(app,server);const panels=[...app.d.querySelectorAll('.nav-btn[data-page]')].map(x=>x.dataset.page);assert.ok(panels.includes('help'));for(const page of panels){app.click(`.nav-btn[data-page="${page}"]`);assert.ok(app.d.querySelector('.page-head')||(page==='contracts'&&app.d.querySelector('.ct-module .ct-table')&&app.d.querySelector('.ct-top-actions')),page);}
+ const server=await setup(),app=boot(server);try{await login(app,server);const panels=[...app.d.querySelectorAll('.nav-btn[data-page]')].map(x=>x.dataset.page);assert.ok(panels.includes('help'));for(const page of panels){app.click(`.nav-btn[data-page="${page}"]`);assert.ok(app.d.querySelector('.page-head')||(page==='contracts'&&app.d.querySelector('.ct-module .ct-table')&&app.d.querySelector('.ct-contract-actions')),page);}
  app.click('[data-page=settings]');assert.ok(!app.d.body.textContent.includes('Este prototipo guarda datos en el navegador utilizado'));assert.ok(app.d.body.textContent.includes('Cloudflare D1'));assert.deepEqual(server.errors,[]);
  }finally{app.close();}
 });
 
+test('Contratos conserva el centro de importaciones en el menú dentro del panel',async()=>{
+ const server=await setup(),app=boot(server);
+ try{
+  await login(app,server);
+  app.click('.lg-nav [data-page=contracts]');
+  assert.equal(app.d.querySelector('.lg-topbar [data-contract-intake-open],.lg-topbar [data-import-hub-open]'),null);
+  const menu=app.d.querySelector('.ct-contract-actions');
+  assert.equal(menu.open,false);
+  app.click('.ct-contract-actions summary');
+  app.click('.ct-contract-actions [data-import-hub-open]');
+  assert.match(app.d.querySelector('#modal-root h2').textContent,/Centro de importaciones/);
+  assert.equal(app.d.querySelector('[data-import-hub-mode=contracts]').getAttribute('aria-pressed'),'true');
+  assert.deepEqual(server.errors,[]);
+ }finally{app.close();}
+});
 test('crear usuario permite mostrar ambas contraseñas y reutilizar el nombre eliminado',async()=>{
  const server=await setup(),app=boot(server);
  try{
