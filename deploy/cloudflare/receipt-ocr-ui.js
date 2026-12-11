@@ -9,18 +9,22 @@ function nextReceiptSuggestion(state){
  for(const [rows,kind] of [[state.payments||[],'sale'],[state.ownerPayments||[],'owner'],[state.historicalPayments||[],'history']]){
   for(const p of rows){
    const raw=String(p.receiptReference||p.receiptReferenceNormalized||p.receiptRef||p.originalReceiptRef||p.sourceRaw?.receiptRef||p.sourceRaw?.folio||'').trim();
-   if(!/^\d{1,80}$/.test(raw))continue;
-   const n=BigInt(raw);used.add(n.toString());
+   const match=/^([a-z]*)([0-9]+)$/i.exec(raw);
+   if(!match||raw.length>80)continue;
+   const prefix=match[1].toUpperCase(),n=BigInt(match[2]);
+   used.add(prefix+n.toString());
+   if(prefix&&config.mode==='consecutive')continue;
    if(kind==='history'||inactive(p)||(kind==='sale'&&inactive(sales.get(p.saleId)||{})))continue;
-   if(n>maximum)maximum=n;
+   if(!prefix&&n>maximum)maximum=n;
    const stamp=String(p.recordedAt||p.createdAt||'');
    if(stamp&&(!config.start||!config.since||stamp>config.since)){
-    if(!latest||stamp>latest.stamp||(stamp===latest.stamp&&n>latest.n))latest={stamp,n};
+    if(!latest||stamp>latest.stamp||(stamp===latest.stamp&&prefix===latest.prefix&&n>latest.n))latest={stamp,n,prefix};
     if(n>sequenceMax)sequenceMax=n;
    }
   }
  }
  let candidate;
+ const prefix=config.mode==='book'?latest?.prefix||'':'';
  if(config.mode==='consecutive'){
   const floor=BigInt(config.start||'1');
   candidate=sequenceMax>=floor?sequenceMax+1n:floor;
@@ -29,8 +33,9 @@ function nextReceiptSuggestion(state){
  }else{
   const last=latest?.n??maximum;if(last===0n)return '';candidate=last+1n;
  }
- while(used.has(candidate.toString()))candidate++;
- return candidate.toString().length<=80?candidate.toString():'';
+ while(used.has(prefix+candidate.toString()))candidate++;
+ const next=prefix+candidate.toString();
+ return next.length<=80?next:'';
 }
 function suggestReceiptField(input){
  if(!input||typeof db==='undefined'||(input.value&&input.dataset?.lgSuggestedReceipt!==input.value))return;
@@ -57,7 +62,7 @@ function receiptMethodField(){
  return `<label>Método de pago<select name="method" required><option value="Efectivo" selected>Efectivo</option><option value="Transferencia">Transferencia</option><option value="Tarjeta">Tarjeta</option></select></label>`;
 }
 function receiptReferenceField(){
- return `<label class="pm-correlativo-field pm-span-2"><span class="pm-correlativo-label">Correlativo de pago *</span><span class="pm-correlativo-control"><span class="pm-correlativo-hash" aria-hidden="true">#</span><input name="receiptRef" inputmode="text" autocapitalize="characters" pattern="[Kk]?[0-9]+" maxlength="80" autocomplete="off" placeholder="Ej. 00006159" required aria-describedby="pm-correlativo-help"><span class="pm-correlativo-check" aria-hidden="true">✓</span></span><small id="pm-correlativo-help" class="pm-correlativo-help">Correlativo único del recibo de caja. Los ceros iniciales no se toman en cuenta. Si otro recibo real tiene el mismo número, puedes identificarlo con K (ej. K3501).</small><small data-correlativo-message class="pm-correlativo-message" role="alert" aria-live="polite"></small></label>`;
+ return `<label class="pm-correlativo-field pm-span-2"><span class="pm-correlativo-label">Correlativo de pago *</span><span class="pm-correlativo-control"><span class="pm-correlativo-hash" aria-hidden="true">#</span><input name="receiptRef" inputmode="text" autocapitalize="characters" pattern="[A-Za-z]*[0-9]+" maxlength="80" autocomplete="off" placeholder="Ej. AB06159" required aria-describedby="pm-correlativo-help"><span class="pm-correlativo-check" aria-hidden="true">✓</span></span><small id="pm-correlativo-help" class="pm-correlativo-help">Correlativo único del recibo de caja. Los ceros iniciales no se toman en cuenta. Puedes usar letras al inicio, por ejemplo AB3501.</small><small data-correlativo-message class="pm-correlativo-message" role="alert" aria-live="polite"></small></label>`;
 }
 const legacyBaseNewPayment=baseNewPayment;
 baseNewPayment=function(saleId,useOcr=false){
@@ -93,7 +98,7 @@ function receiptCorrelativoFeedback(input){
  const api=window.lotigestOwnerPayments;
  let error='',normalized=api?.normalizeReceiptCorrelativo(raw);
  if(!raw)error='Debes ingresar el correlativo del pago.';
- else if(raw.length>80||normalized===null)error='Usa números o K seguida de números, por ejemplo K3501.';
+ else if(raw.length>80||normalized===null)error='Usa números con letras opcionales al inicio, por ejemplo AB3501.';
  else if(typeof db!=='undefined'&&api?.findReceiptCorrelativo(db,raw))
   error=api.receiptCorrelativoMessage(db,raw);
  if(input.setCustomValidity)input.setCustomValidity(error);

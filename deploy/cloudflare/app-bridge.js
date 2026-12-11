@@ -157,7 +157,7 @@ function cloudMergeIndependent(base,local,remote){
    if(r.contractId){token('contract',r.contractId);const contract=lookup(state,'historicalContracts',r.contractId);token('client',contract?.clientId);token('lot',contract?.lotId);}
    if(k==='historicalContracts')token('contract',r.id);
    if(k==='payments'||k==='ownerPayments'){
-    const raw=String(r.receiptReference||r.receiptRef||r.originalReceiptRef||'').trim().toUpperCase().replace(/^(K?)0+(?=\d)/,'$1');
+    const raw=String(r.receiptReference||r.receiptRef||r.originalReceiptRef||r.receiptReferenceNormalized||'').trim().toUpperCase().replace(/^([A-Z]*)0+(?=\d+$)/,'$1');
     token('receipt',raw);token('receipt-group',r.groupId);
    }
    for(const ref of r.references||[])token('lot',ref?.lotId);

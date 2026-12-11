@@ -79,3 +79,7 @@ test('tolera confusiones OCR en cifras de la etiqueta Nº sin tocar el correlati
  assert.equal(parsed.reference,'00006159');
  assert.equal(parsed.date,'2026-10-21');
 });
+
+test('OCR conserva las letras iniciales del folio tal como se leyeron',()=>{
+ assert.equal(extractPaperReceipt('Por Lps. 500.00\nNº Ab0003501').reference,'Ab0003501');
+});

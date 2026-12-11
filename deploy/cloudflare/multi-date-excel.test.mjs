@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {normalizeReceiptCorrelativo} from '../../owner-payments.mjs';
 const source=readFileSync(new URL('./multi-date-abonos-ui.js',import.meta.url),'utf8');
-const parse=new Function(source.slice(0,source.indexOf('(function installLotigestMultiDateAbonos'))+';return mdExcelDraftRows;')();
+const parse=new Function('lotigestOwnerPayments',source.slice(0,source.indexOf('(function installLotigestMultiDateAbonos'))+';return mdExcelDraftRows;')({normalizeReceiptCorrelativo});
 const context=()=>({clientName:'Ana López',today:'2026-11-29',parseDate:v=>/^\d{4}-\d{2}-\d{2}$/.test(v)?v:null,draftRefs:[],draftCount:0,lots:[{stage:1,block:'A',solar:'12'}],exists:()=>false});
 const sheet=rows=>[{sheet:'Pagos',rows:[['Fecha de pago','Monto (L)','Correlativo','Cliente','Etapa','Bloque','Solar','Tipo'],...rows]}];
 test('Excel reconoce encabezados, montos, fechas numéricas y conserva correlativos de texto',()=>{
@@ -40,10 +41,10 @@ test('importa centavos de Excel sin perder precisión y conserva los correlativo
  for(const value of ['8653.031','8653.035','1.001','12,34,56','0','-1','NaN','Infinity','1e-10'])assert.throws(()=>parse(sheet([['2023-12-28',value,'00001152']]),context()),/monto inválido/);
 });
 
-test('Excel acepta K3501 como texto, distinto de 3501 y rechaza k0003501 duplicado',()=>{
- const rows=parse(sheet([['2024-01-01',1000,'3501'],['2024-01-02',1000,'K3501']]),context());
- assert.deepEqual(rows.map(x=>x.receiptRef),['3501','K3501']);
- assert.throws(()=>parse(sheet([['2024-01-01',1000,'K3501'],['2024-01-02',1000,'k0003501']]),context()),/repetido/);
+test('Excel acepta AB3501 como texto, distinto de 3501 y rechaza ab0003501 duplicado',()=>{
+ const rows=parse(sheet([['2024-01-01',1000,'3501'],['2024-01-02',1000,'AB3501']]),context());
+ assert.deepEqual(rows.map(x=>x.receiptRef),['3501','AB3501']);
+ assert.throws(()=>parse(sheet([['2024-01-01',1000,'AB3501'],['2024-01-02',1000,'ab0003501']]),context()),/repetido/);
 });
 
 test('valida correlativos repetidos en el Excel antes de consultar correlativos guardados',()=>{

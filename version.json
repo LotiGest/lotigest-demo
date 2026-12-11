@@ -1,1 +1,1 @@
-{"version":"1.0.129","notes":"Guardar y registrar otro conserva el cliente y muestra el saldo después del pago en Abonos."}
+{"version":"1.0.130","notes":"Los correlativos de recibos aceptan letras al inicio y conservan la detección de duplicados."}

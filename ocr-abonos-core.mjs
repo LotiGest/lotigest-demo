@@ -35,9 +35,12 @@ export function matchOcrReceipt(state,receipt,rawText,residenceId){
 }
 export function receiptDuplicate(state,receipt,residenceId,clientId=null,lotIds=[]){
  const folio=normOcr(receipt.reference).replace(/ /g,'');
- const normalizeNumeric=x=>{const s=String(x??'').trim();return /^[0-9]+$/.test(s)?s.replace(/^0+(?=\d)/,''):null;};
- const numeric=normalizeNumeric(receipt.reference);
- const matchingFolio=x=>numeric!==null?normalizeNumeric(x)===numeric:Boolean(folio)&&normOcr(x||'').replace(/ /g,'')===folio;
+ const normalizeReference=value=>{
+  const text=String(value??'').trim(),match=/^([a-z]*)([0-9]+)$/i.exec(text);
+  return match&&text.length<=80?match[1].toUpperCase()+match[2].replace(/^0+(?=\d)/,''):null;
+ };
+ const key=normalizeReference(receipt.reference);
+ const matchingFolio=x=>key!==null?normalizeReference(x)===key:Boolean(folio)&&normOcr(x||'').replace(/ /g,'')===folio;
  if(folio){
    for(const p of state.ownerPayments||[])if(matchingFolio(p.receiptReference||p.originalReceiptRef))return {duplicate:true,reason:'El número de recibo ya está registrado como abono de propietario.'};
    for(const p of state.payments||[]){

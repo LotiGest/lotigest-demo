@@ -86,7 +86,7 @@ export function reconcileInstallments(sales,payments,asOf,installmentCents,addMo
    // Cada centavo debe estar respaldado por el importe real del recibo.
    // No acreditar una prima ni un recibo sin correlativo en la vista verificada.
    const reference=String(payment.receiptReference||payment.receiptRef||payment.originalReceiptRef||payment.receiptReferenceNormalized||'').trim();
-   if(requireReference&&allocations.length&&!/^K?\d+$/i.test(reference)){
+   if(requireReference&&allocations.length&&(reference.length>80||!/^[a-z]*[0-9]+$/i.test(reference))){
     unmatched.push({saleId:sale.id,paymentId:payment.id,reason:'recibo sin correlativo numérico verificable'});continue;
    }
    const primaOnly=payment.paymentApplication==='prima'||primaType||(/^prima\b/i.test(String(payment.concept||''))&&(!Array.isArray(saved)||repairExplicitAbonos));

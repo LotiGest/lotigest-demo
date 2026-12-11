@@ -5,8 +5,9 @@ function pmHistoryReference(p){
  return String(p.receiptReference||p.receiptRef||p.originalReceiptRef||p.receiptReferenceNormalized||'').trim();
 }
 function pmHistoryMatches(p,q){
+ const reference=window.lotigestOwnerPayments.normalizeReceiptCorrelativo(q);
  return !q||[p.id,p.reference,p.concept,p.kind,...(p.parts||[]),...(p.lots||[])].join(' ').toLowerCase().includes(q)||
-  (/^K?\d+$/i.test(q)&&String(p.reference||'').toUpperCase().replace(/^(K?)0+(?=\d)/,'$1')===q.toUpperCase().replace(/^(K?)0+(?=\d)/,'$1'));
+  (reference!==null&&window.lotigestOwnerPayments.normalizeReceiptCorrelativo(p.reference)===reference);
 }
 // Consulta de créditos sin saldo: nunca crea un borrador de pago.
 function pmConsultationSales(clientId,rid,saleIds=null){
