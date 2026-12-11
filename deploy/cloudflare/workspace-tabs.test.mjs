@@ -75,8 +75,11 @@ test('Abonos, Abonos varios y Contratos conservan borradores independientes por 
   app.click(closeAna);
   app.w.confirm=()=>false;
   assert.equal(app.d.querySelector(closeAna),null);
-  add('Contratos');
+  // The top-bar shortcut must park pending payments rather than replace them.
+  app.click('[data-ct-new-contract]');
   assert.equal(app.d.querySelector('.lg-nav .active').dataset.page,'contracts');
+  assert.ok(app.d.querySelector('#contract-intake-form'));
+  app.click('#modal-root .modal-close');
   assert.equal(app.d.querySelector('#md-abonos-form,#multi-payment-form'),null);
   assert.equal(server.writes,writes);
 

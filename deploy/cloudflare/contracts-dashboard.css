@@ -172,6 +172,13 @@ button.ct-activation-pin{cursor:pointer;font:inherit}button.ct-activation-pin:fo
 .lg-user-access-item{padding:8px 0;border-bottom:1px solid var(--line)}
 .lg-user-access-item summary{cursor:pointer;font-weight:650}
 
+.ct-new-contract{display:inline-grid;place-items:center;flex:none;width:32px;height:32px;padding:0;border:1px solid #5e9666;border-radius:9px;background:#e1f3e4;color:#22552c;cursor:pointer}
+.ct-new-contract:hover{background:#d0ebd5}
+.ct-new-contract:focus-visible{outline:2px solid #439551;outline-offset:2px}
+.ct-new-contract .icon{width:18px;height:18px}
+.lotigest-dark .ct-new-contract{background:#214a34;color:#d5f6dc}
+.lotigest-dark .ct-new-contract:hover{background:#306243}
+@media print{.ct-new-contract{display:none}}
 .ct-connection-duck{--duck-body:#ffce55;--duck-wing:#eb9e24;--duck-bill:#ee872a;position:relative;display:inline-block;width:29px;height:26px;flex:0 0 29px}
 .ct-connection-duck[data-state=offline]{--duck-body:#b77379;--duck-wing:#92545d;--duck-bill:#8a3d48}
 .ct-duck-body,.ct-duck-head,.ct-duck-foot{position:absolute;display:block}

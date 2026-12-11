@@ -207,10 +207,25 @@
   duck.dataset.state=offline?'offline':'online';
   duck.title=offline?'Sin conexión a internet':'Con conexión a internet';
   duck.setAttribute('aria-label',duck.title);
+  const tools=pin.parentElement;
+  if(tools.querySelector('[data-ct-new-contract]'))return;
+  const shortcut=document.createElement('button');
+  shortcut.type='button';
+  shortcut.className='ct-new-contract';
+  shortcut.dataset.ctNewContract='';
+  shortcut.title='Nuevo contrato';
+  shortcut.setAttribute('aria-label','Nuevo contrato');
+  shortcut.innerHTML=ic('fileCheck');
+  shortcut.addEventListener('click',()=>{
+   if(!activationAdmin()||document.getElementById('contract-intake-form'))return;
+   if(page!=='contracts')document.querySelector('.lg-nav [data-page="contracts"]')?.click();
+   if(page==='contracts'&&!activeModal)contractIntakeOpen('','manual');
+  });
+  duck.before(shortcut);
  }
  function paintActivationPin(){
   const old=document.querySelector('.ct-activation-pin'),tools=document.querySelector('.lg-topbar .lg-top-tools');
-  if(!activationAdmin()||!tools){old?.remove();document.querySelector('.ct-connection-duck')?.remove();pinCache=null;return;}
+  if(!activationAdmin()||!tools){old?.remove();document.querySelector('.ct-connection-duck')?.remove();document.querySelector('[data-ct-new-contract]')?.remove();pinCache=null;return;}
   if(pinCache?.owner!==cloudUser.name)pinCache=null;
   let el=old;
   if(!el){
