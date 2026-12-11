@@ -1,1 +1,1 @@
-{"version":"1.0.130","notes":"Los correlativos de recibos aceptan letras al inicio y conservan la detección de duplicados."}
+{"version":"1.0.131","notes":"Observaciones reúne alertas de abonos y correlativos, revisión del historial y comparación del recibo con su PDF."}

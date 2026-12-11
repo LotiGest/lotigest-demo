@@ -28,7 +28,7 @@ export function validate(state){
   if(!Array.isArray(state[key])||state[key].length>100000)invalid('Colección incompatible: '+key);
   const ids=new Set();for(const row of state[key]){if(!row||typeof row.id!=='string'||!row.id||row.id.length>150||ids.has(row.id))invalid('Código duplicado o inválido en '+key);ids.add(row.id);}
  }
- for(const key of ['cashEntries','contractTexts','residences','historicalPayments','historicalContracts','ledgerImportBatches','ownershipStatements'])if(state[key]!==undefined&&!Array.isArray(state[key]))invalid('Colección incompatible: '+key);
+ for(const key of ['cashEntries','contractTexts','residences','historicalPayments','historicalContracts','ledgerImportBatches','ownershipStatements','paymentObservationEvidence','paymentObservationReviews'])if(state[key]!==undefined&&!Array.isArray(state[key]))invalid('Colección incompatible: '+key);
  const lots=new Map(state.lots.map(r=>[r.id,r])),clients=new Set(state.clients.map(r=>r.id)),sales=new Map(state.sales.map(r=>[r.id,r])),saleByLot=new Map(state.sales.map(r=>[r.lotId,r])),sold=new Set(),identities=new Set(),totals=new Map(),prices=new Map();
  for(const c of state.clients){
   if(typeof c.name!=='string'||!c.name.trim()||c.name.length>200)invalid('Nombre de cliente inválido.');
