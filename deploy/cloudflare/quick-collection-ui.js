@@ -5,7 +5,7 @@
   if(!out)return;
   const sales=pmSales(),remaining=sales.reduce((n,s)=>n+Math.round(balance(s)*100),0);
   const amount=sales.reduce((n,s)=>n+Math.round(Number(paymentDraft?.amounts?.[s.id]||0)*100),0);
-  out.textContent=!sales.length?'Selecciona un cliente':!Number.isFinite(amount)||amount<0||amount>remaining?'Revisa el monto recibido':money((remaining-amount)/100);
+  out.textContent=!sales.length&&!paymentDraft?.clientId?'Selecciona un cliente':!Number.isFinite(amount)||amount<0||amount>remaining?'Revisa el monto recibido':money((remaining-amount)/100);
  }
  function decorate(){
   const modal=document.querySelector('.pm-reference-payment');

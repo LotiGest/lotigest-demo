@@ -16,7 +16,7 @@ function pmBatchRender(){
   const button=document.createElement('button');
   button.type='submit';button.className='btn pm-batch-continue';
   button.dataset.pmBatchContinue='true';button.setAttribute('form',form.id);
-  button.textContent='Guardar y registrar otro abono';
+  button.textContent='Guardar y registrar otro';
   footer.append(button);
  }
  const shell=form.querySelector('.pm-shell');
@@ -26,15 +26,20 @@ function pmBatchRender(){
   panel=document.createElement('section');panel.id='pm-batch-receipts';
   panel.className='pm-batch-receipts';
   const toolbar=shell.querySelector('.pm-history-toolbar');
-  if(toolbar)toolbar.after(panel);else shell.prepend(panel);
+  const entry=shell.querySelector('.pm-reference-entry .pm-reference-actions');
+  if(entry)entry.before(panel);else if(toolbar)toolbar.after(panel);else shell.prepend(panel);
  }
  const records=pmBatchReceipts.filter(p=>p.kind===active.kind&&p.clientId===active.clientId&&p.residenceId===active.residenceId&&(p.kind!=='sale'||p.purchaseKey===active.purchaseKey));
  panel.replaceChildren();
  if(!records.length){panel.hidden=true;return;}
  panel.hidden=false;
  const title=document.createElement('strong');
- title.textContent='Abonos guardados consecutivamente · '+records.length+' comprobante(s)';
- panel.append(title);
+ title.textContent='Último abono registrado';
+ const balance=document.createElement('div');
+ balance.setAttribute('role','status');
+ balance.dataset.pmBatchBalance='';
+ balance.textContent='Saldo después del pago: '+(records[0].balanceAfter??'Por confirmar');
+ panel.append(title,balance);
  const help=document.createElement('small');
  help.textContent='Cada abono tiene su propia fecha y número de recibo. El PDF es opcional y no es una factura fiscal.';
  panel.append(help);
@@ -50,8 +55,8 @@ function pmBatchRender(){
   row.append(detail,download,print);panel.append(row);
  }
 }
-function pmBatchRemember(kind,clientId,residenceId,id,reference,date,amount){
- pmBatchReceipts.unshift({kind,clientId,residenceId,id,reference,date,amount,purchaseKey:kind==='sale'?purchasePaymentKey(db,pmPurchaseAnchor()):null});
+function pmBatchRemember(kind,clientId,residenceId,id,reference,date,amount,balanceAfter){
+ pmBatchReceipts.unshift({kind,clientId,residenceId,id,reference,date,amount,balanceAfter,purchaseKey:kind==='sale'?purchasePaymentKey(db,pmPurchaseAnchor()):null});
  if(pmBatchReceipts.length>30)pmBatchReceipts.length=30;
 }
 const pmBatchPreviousShowModal=showModal;
@@ -61,8 +66,6 @@ showModal=function(...args){
  return result;
 };
 document.addEventListener('click',event=>{
- if(event.target.closest?.('[data-pm-batch-continue]'))pmBatchContinue=true;
- else if(event.target.closest?.('[type="submit"]'))pmBatchContinue=false;
  const pdf=event.target.closest?.('[data-pm-batch-pdf]');
  if(!pdf)return;
  event.preventDefault();event.stopImmediatePropagation();
@@ -71,7 +74,7 @@ document.addEventListener('click',event=>{
 },true);
 document.addEventListener('submit',event=>{
  if(!event.target.matches?.('#multi-payment-form,#owner-abono-form'))return;
- if(event.submitter)pmBatchContinue=Boolean(event.submitter.hasAttribute('data-pm-batch-continue'));
+ pmBatchContinue=Boolean(event.submitter?.hasAttribute('data-pm-batch-continue'));
 },true);
 
 const pmBatchOriginalSubmitMultiPayment=submitMultiPayment;
@@ -99,8 +102,9 @@ submitMultiPayment=function(form){
   db=next;
   draft.snapshot=JSON.stringify(db);
   draft.stored=localStorage.getItem(STORAGE);
-  draft.amounts=Object.fromEntries(Object.keys(draft.amounts)
-   .filter(id=>{const sale=getSale(id);return sale&&balance(sale)>.009;}).map(id=>[id,'']));
+  const sales=Object.keys(draft.amounts).map(getSale).filter(Boolean);
+  const balanceAfter=money(sales.reduce((total,sale)=>total+Math.max(0,Math.round(balance(sale)*100)),0)/100);
+  draft.amounts=Object.fromEntries(sales.filter(sale=>balance(sale)>.009).map(sale=>[sale.id,'']));
   paymentDraft=draft;
   form.elements.date.value=businessToday();
   if(form.elements.receiptRef){form.elements.receiptRef.value='';if(typeof suggestReceiptField==='function')suggestReceiptField(form.elements.receiptRef);form.elements.receiptRef.dispatchEvent(new Event('input',{bubbles:true}));}
@@ -108,10 +112,9 @@ submitMultiPayment=function(form){
   if(form.elements.concept)form.elements.concept.value='Abono a crédito';
   if(error)error.textContent='';
   pmBatchRemember('sale',draft.clientId,draft.residenceId,payments[0].id,originalRef,d.date,
-   money(rows.reduce((sum,row)=>sum+row.amount,0)));
+   money(rows.reduce((sum,row)=>sum+row.amount,0)),balanceAfter);
   renderPaymentSelected();
   renderPaymentResults();
-  pmRepaintSales();
   pmBatchRender();
   toast('Abono guardado. Puedes registrar otro con distinta fecha o descargar su comprobante.');
  }catch(e){
@@ -146,9 +149,14 @@ submitOwnerAbono=async function(form){
   partialAttachOwner(result,form);cloudWrite(JSON.stringify(result.state));
   db=result.state;
   const clientId=draft.clientId,residenceId=draft.residenceId,receipt=result.receipt;
+  const statementIds=new Set(receipt.allocations.map(row=>row.statementId));
+  const balances=(db.ownershipStatements||[]).filter(row=>statementIds.has(row.id))
+   .map(row=>lotigestOwnerPayments.ownerStatementBalance(db,row));
+  const balanceAfter=balances.length===statementIds.size&&balances.every(value=>value!=null)?
+   money(balances.reduce((sum,value)=>sum+value,0)/100):null;
   ownerPaymentDraft=null;
   pmBatchRemember('owner',clientId,residenceId,receipt.id,receipt.receiptReference||receipt.id,receipt.date,
-   money(receipt.amountCents/100));
+   money(receipt.amountCents/100),balanceAfter);
   // Reconstruir el formulario en la misma ventana, con el mismo cliente y sus solares.
   // Se reinician importes, fecha y comprobante; no se altera el recibo previo.
   openOwnerAbono(clientId,residenceId);

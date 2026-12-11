@@ -286,7 +286,7 @@ function pmAddOcrFooter(modal){
 }
 function pmFooter(modal,formId){
  const footer=modal.querySelector('.modal-footer');if(!footer)return;
- footer.innerHTML='<button type="button" class="btn btn-soft pm-cancel" data-action="close-modal">✕ Cancelar</button><button type="submit" class="btn pm-receipt" data-pm-save-mode="receipt" form="'+formId+'">▤ Generar recibo</button><button type="submit" class="btn pm-save" data-pm-save-mode="save" form="'+formId+'">✓ Guardar pago</button>';
+ footer.innerHTML='<button type="button" class="btn btn-soft pm-cancel" data-action="close-modal">Cerrar abonos</button><button type="submit" class="btn pm-receipt" data-pm-save-mode="receipt" form="'+formId+'">▤ Generar recibo</button><button type="submit" class="btn pm-save" data-pm-save-mode="save" form="'+formId+'">✓ Guardar pago</button>';
  pmAddOcrFooter(modal);
 }
 // En pagos de venta el widget OCR se agrega DESPUÉS de showModal, cuando pmFooter
@@ -401,7 +401,7 @@ function pmRepaintSales(){
  const form=document.querySelector('#multi-payment-form');
  if(!form||pmActive!=='sale'||!form.closest('.lg-payment-modern'))return;
  pmIncludeClientSales();
- const sales=pmSales(),single=sales.length===1,client=sales.length?getClient(sales[0].clientId):null;
+ const sales=pmSales(),single=sales.length===1,client=getClient(paymentDraft?.clientId);
  const name=document.getElementById('pm-client-name'),identity=document.getElementById('pm-client-id'),tags=document.getElementById('pm-lot-tags');
  if(name)name.textContent=client?.name||'Selecciona un cliente';
  pmHeaderClient(form.closest('.lg-payment-modern'),client);
@@ -410,7 +410,7 @@ function pmRepaintSales(){
  const summary=document.getElementById('pm-summary');
  if(summary){
   summary.replaceChildren();
-  if(!sales.length)summary.append(pmNode('p','pm-help','Selecciona un cliente y sus solares para ver los valores reales de su contrato.'));
+  if(!sales.length)summary.append(pmNode('p','pm-help',client?'Esta selección está liquidada.':'Selecciona un cliente y sus solares para ver los valores reales de su contrato.'));
   else{
    const price=sales.reduce((a,s)=>a+Number(s.price||0),0),agreed=sales.reduce((a,s)=>a+Number(s.downPayment||0),0),paid=sales.reduce((a,s)=>a+paidAmount(s.id),0);
    const paidPrima=sales.reduce((a,s)=>a+Math.min(Number(s.downPayment||0),paidAmount(s.id)),0);
@@ -465,7 +465,7 @@ function pmRepaintSales(){
    // Mantener los controles originales para el guardado, sin pedir un importe por solar.
    if(selected)for(const input of selected.querySelectorAll('[data-payment-amount]')){input.readOnly=true;input.required=false;}
    if(selected)for(const input of selected.querySelectorAll('[data-pm-currency]'))input.required=false;
-  }else slot.append(pmNode('p','pm-help','Selecciona un cliente para ingresar un pago.'));
+  }else slot.append(pmNode('p','pm-help',client?'Esta selección está liquidada.':'Selecciona un cliente para ingresar un pago.'));
  }
  const application=document.getElementById('pm-apply');
  if(application){
