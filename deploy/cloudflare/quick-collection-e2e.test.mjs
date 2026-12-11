@@ -65,7 +65,7 @@ test('Guardar y registrar otro deja abierto al cliente, muestra el saldo real y 
   app.input('#multi-payment-search',name);
   app.click('[data-action=multi-payment-add][data-id="'+sale.id+'"]');
   app.input('#pm-amount-slot .pm-currency-visible','1700');
-  app.input('[name=receiptRef]','91601');
+  app.input('[name=receiptRef]','AB91601');
   app.click('[data-pm-batch-continue]');
   await until(()=>app.d.querySelector('.lg-partial-dialog'),'confirmar abono parcial');
   app.click('[data-partial-apply]');
@@ -77,17 +77,20 @@ test('Guardar y registrar otro deja abierto al cliente, muestra el saldo real y 
   assert.match(app.d.querySelector('[data-pm-batch-balance]').textContent,/88,300\.00/);
   assert.equal(app.d.querySelector('#owner-payment-search,.qc-saved'),null);
 
+  assert.equal(app.d.querySelector('[name=receiptRef]').value,'AB91602');
+  app.input('[name=receiptRef]','ab00091601');
+  assert.match(app.d.querySelector('[name=receiptRef]').validationMessage,/AB91601|91601/i);
   app.click('[data-pm-settlement]');
-  app.input('[name=receiptRef]','91602');
+  app.input('[name=receiptRef]','AB91602');
   app.click('[data-pm-batch-continue]');
   await saved(app);
   assert.equal(app.d.querySelector('#multi-payment-form'),form);
   assert.equal(app.d.querySelector('#pm-client-name').textContent,name);
   assert.match(app.d.querySelector('[data-pm-batch-balance]').textContent,/L\.?\s*0\.00/);
-  const receipts=(await server.read()).state.payments.filter(row=>['91601','91602'].includes(row.receiptReference));
+  const receipts=(await server.read()).state.payments.filter(row=>['AB91601','AB91602'].includes(row.receiptReference));
   assert.deepEqual(receipts.map(row=>[row.receiptReference,row.saleId,row.amount]).sort(),
-   [['91601',sale.id,1700],['91602',sale.id,sale.price-prior-1700]]);
-  assert.equal(receipts.find(row=>row.receiptReference==='91601').partialPaymentConfirmation.amountCents,170000);
+   [['AB91601',sale.id,1700],['AB91602',sale.id,sale.price-prior-1700]]);
+  assert.equal(receipts.find(row=>row.receiptReference==='AB91601').partialPaymentConfirmation.amountCents,170000);
   assert.equal(app.d.querySelector('[data-action=close-modal].pm-cancel').textContent,'Cerrar abonos');
   app.click('.pm-cancel[data-action=close-modal]');
   assert.equal(app.d.querySelector('#multi-payment-form,#owner-payment-search'),null);

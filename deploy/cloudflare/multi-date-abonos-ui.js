@@ -24,7 +24,7 @@ function mdExcelAmountValue(raw){
 function mdExcelDraftRows(sheets,context){
  const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
  const aliases={date:['fecha','fechadepago','fechadelpago'],amount:['monto','montol','montolempiras','importe','valor'],ref:['correlativo','recibo','norecibo','numeroderecibo','nrecibo','folio'],client:['cliente','nombre','nombrecliente','nombredelcliente','nombrecompleto','nombrecompletodelcliente'],type:['tipo','tipodepago'],solar:['solar','solares'],block:['bloque'],stage:['etapa']};
- const normalizeRef=v=>String(v).trim().toUpperCase().replace(/^(K?)0+(?=\d)/,'$1');
+ const normalizeRef=lotigestOwnerPayments.normalizeReceiptCorrelativo;
  const used=new Set(context.draftRefs.map(normalizeRef)),out=[],locations=[];let found=false;
  for(const sheet of sheets){
   const rows=sheet.rows||[];let index=-1,columns={};
@@ -51,8 +51,9 @@ function mdExcelDraftRows(sheets,context){
    const value=mdExcelAmountValue(get('amount'));
    if(value===null)fail('monto inválido en la columna Monto (L): «'+String(get('amount')).slice(0,60)+'». Debe ser positivo y tener centavos válidos.');
    const rawRef=get('ref'),ref=String(rawRef).trim();
-   if(ref.length>80||!/^K?\d+$/i.test(ref)||typeof rawRef==='number'&&!Number.isSafeInteger(rawRef))fail('correlativo inválido; usa números o K seguida de números en formato de texto en Excel.');
-   const key=normalizeRef(ref);if(used.has(key))fail('correlativo '+ref+' repetido en el archivo o borrador.');
+   const key=normalizeRef(ref);
+   if(key===null||typeof rawRef==='number'&&!Number.isSafeInteger(rawRef))fail('correlativo inválido; usa números con letras opcionales al inicio y guarda la columna como texto en Excel.');
+   if(used.has(key))fail('correlativo '+ref+' repetido en el archivo o borrador.');
    used.add(key);out.push({date,amount:value,receiptRef:ref,paymentType});locations.push((sheet.sheet||'Excel')+' · fila '+(i+1));
    if(out.length+context.draftCount>200)fail('se permiten hasta 200 abonos por importación.');
   }
@@ -261,7 +262,7 @@ function mdBatchBalanceDiagnostic(state,saleIds,rows){
    '<div class="md-manual-head"><span>Escribe la fecha del recibo · Enter avanza al siguiente abono.</span></div>'+
    '<div class="md-fields"><label class="md-date-label">Fecha del pago *<span class="md-date-control"><input type="text" inputmode="numeric" autocomplete="off" spellcheck="false" data-md-field="date" data-md-id="'+mdSafe(row.id)+'" value="'+mdSafe(row.dateText??mdHumanDate(row.date))+'" placeholder="DD/MM/AA · sin /" enterkeyhint="next" aria-label="Escribe los seis números de la fecha sin plecas; ejemplo 251125 es 25 de noviembre de 2025" required><button type="button" class="md-date-calendar" data-md-open-picker="'+mdSafe(row.id)+'" aria-label="Elegir fecha en calendario">▦</button><input type="date" class="md-native-date" data-md-picker="'+mdSafe(row.id)+'" aria-label="Calendario de fecha" value="'+mdSafe(row.date||'')+'" max="'+mdSafe(mdToday())+'" tabindex="-1"></span></label>'+
    '<label class="md-amount-label">Monto (L) *<span class="md-money-control"><span class="md-money-symbol" aria-hidden="true">L</span><input type="text" inputmode="decimal" autocomplete="off" data-md-field="amount" data-md-id="'+mdSafe(row.id)+'" value="'+mdSafe(mdMoneyText(row.amount))+'" placeholder="Ej. 12,000.00" enterkeyhint="next" aria-label="Escribir monto manual del abono en lempiras" required></span></label>'+
-   '<label class="md-ref-label">Correlativo *<span class="md-ref-line"><span aria-hidden="true" class="md-ref-symbol">#</span><input type="text" inputmode="text" autocapitalize="characters" maxlength="80" pattern="[Kk]?[0-9]+" data-md-field="receiptRef" data-md-id="'+mdSafe(row.id)+'" value="'+mdSafe(row.receiptRef)+'" placeholder="Ej. 00006159" enterkeyhint="done" aria-label="Correlativo editable. Enter propone el siguiente correlativo y avanza al siguiente abono" required></span></label></div>'+
+   '<label class="md-ref-label">Correlativo *<span class="md-ref-line"><span aria-hidden="true" class="md-ref-symbol">#</span><input type="text" inputmode="text" autocapitalize="characters" maxlength="80" pattern="[A-Za-z]*[0-9]+" data-md-field="receiptRef" data-md-id="'+mdSafe(row.id)+'" value="'+mdSafe(row.receiptRef)+'" placeholder="Ej. 00006159" enterkeyhint="done" aria-label="Correlativo editable. Enter propone el siguiente correlativo y avanza al siguiente abono" required></span></label></div>'+
    '<div class="md-photo-row"><label class="md-scan-icon" title="Escanear o seleccionar foto" aria-label="Escanear recibo"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 3H5a2 2 0 0 0-2 2v2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="8" width="10" height="9" rx="2"/><circle cx="12" cy="12.5" r="1.7"/></svg><span class="md-scan-caption">Escanear recibo</span><input type="file" accept="image/jpeg,image/png,image/webp" data-md-photo="'+mdSafe(row.id)+'" hidden></label>'+
    (row.preview?'<img src="'+mdSafe(row.preview)+'" class="md-photo-preview" alt="Recibo de este abono">':'')+
    '<span class="md-photo-status" data-md-photo-status="'+mdSafe(row.id)+'">'+mdSafe(row.status||(row.photo?'Recibo adjunto':'OCR opcional · escribe los datos manualmente o escanea'))+'</span>'+(row.photo?'<button type="button" class="md-ocr-retry" data-md-retry="'+mdSafe(row.id)+'" aria-label="Reintentar lectura OCR del recibo">Reintentar OCR</button>':'')+'</div>'+
@@ -421,7 +422,7 @@ function mdBatchBalanceDiagnostic(state,saleIds,rows){
    const el=document.querySelector('[data-md-feedback="'+r.id+'"]');
    if(!el)continue;
    let warning='';
-   if(ref&&key===null)warning='Usa números o K seguida de números, por ejemplo K3501.';
+   if(ref&&key===null)warning='Usa números con letras opcionales al inicio, por ejemplo AB3501.';
    else if(ref&&references.get(key)>1)warning='Correlativo '+key+' repetido entre estas fechas.';
    else if(ref&&window.lotigestOwnerPayments?.findReceiptCorrelativo(db,ref))warning=mdDuplicateMessage(db,ref);
    el.textContent=warning||(ref?(r.refSuggested?'Correlativo sugerido (editable): ':'Se comprobará como ')+key:'');
@@ -845,9 +846,10 @@ function mdBatchBalanceDiagnostic(state,saleIds,rows){
  }
  // BigInt evita perder dígitos de correlativos largos. Nunca saltar números sin confirmación.
  function mdNextCorrelativo(raw){
-  const digits=String(raw??'').trim();
-  if(!/^\d{1,80}$/.test(digits)||BigInt(digits)<=0n)return '';
-  const next=String(BigInt(digits)+1n);
+  const value=String(raw??'').trim();
+  const match=/^([a-z]*)([0-9]+)$/i.exec(value);
+  if(!match||value.length>80||BigInt(match[2])<=0n)return '';
+  const next=match[1].toUpperCase()+String(BigInt(match[2])+1n);
   return next.length<=80?next:'';
  }
  function mdSuggestNextReference(previous,next){

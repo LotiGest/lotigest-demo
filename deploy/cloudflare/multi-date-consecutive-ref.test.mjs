@@ -19,6 +19,7 @@ test('correlativo editable consecutivo y salto por recibo anulado',()=>{
 });
 test('sin ceros iniciales, precisión entera y sin sobrescribir OCR o edición',()=>{
  assert.equal(mdNextCorrelativo('0004408'),'4409');
+ assert.equal(mdNextCorrelativo('Ab0004408'),'AB4409');
  assert.equal(mdNextCorrelativo('99999999999999999999'),'100000000000000000000');
  assert.equal(mdNextCorrelativo('abc'),'');
  assert.equal(mdNextCorrelativo('0'),'');

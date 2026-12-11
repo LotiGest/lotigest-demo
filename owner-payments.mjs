@@ -6,18 +6,19 @@ function ownerDate(value){if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.tes
 export function ownerStatementBalance(state,statement){const rows=statement.documentedBalances||[],last=rows.length?rows[rows.length-1]:null;const initial=last?last.amountCents:statement.documentedOpeningBalanceCents;if(!Number.isSafeInteger(initial)||initial<0)return null;const paid=(state.ownerPayments||[]).reduce((n,p)=>n+p.allocations.filter(a=>a.statementId===statement.id).reduce((x,a)=>x+a.amountCents,0),0);return initial-paid;}
 export function ownerAllocationReferences(state,statement,index){const refs=index==null?statement.references:[statement.references[index]];if(!refs?.length||refs.some(r=>!r))throw Error('Confirma primero el bloque y solar de esta ficha.');return refs.map(r=>{const l=r.lotId?state.lots.find(l=>l.id===r.lotId):null,block=String(r.block||l?.block||''),solar=String(r.lot||l?.sourceNumber||'');if(!block||!solar)throw Error('Confirma primero el bloque y solar de esta ficha.');return {stage:r.stage||l?.stage||null,block,solar,lotId:r.lotId||null,mapAssignmentPending:!r.lotId};});}
 
-// Correlativo numérico del recibo físico: el texto visible conserva los ceros,
+// Correlativo del recibo físico: el texto visible conserva los ceros,
 // pero los duplicados se comparan sin ceros iniciales, sin convertir a Number.
 export function normalizeReceiptCorrelativo(raw){
  const value=String(raw??'').trim();
- const m=/^(K?)(\d+)$/i.exec(value);
+ const m=/^([a-z]*)([0-9]+)$/i.exec(value);
  return m&&value.length<=80?m[1].toUpperCase()+m[2].replace(/^0+(?=\d)/,''):null;
 }
 export function requireReceiptCorrelativo(raw){
  const value=String(raw??'').trim();
  if(!value)throw Error('Debes ingresar el correlativo del pago.');
- if(value.length>80||!/^K?[0-9]+$/i.test(value))throw Error('El correlativo debe contener solamente números o K seguida de números (hasta 80 caracteres).');
- return normalizeReceiptCorrelativo(value);
+ const normalized=normalizeReceiptCorrelativo(value);
+ if(normalized===null)throw Error('El correlativo debe llevar números, con letras opcionales al inicio (hasta 80 caracteres).');
+ return normalized;
 }
 export function findReceiptCorrelativo(state,raw){
  const key=normalizeReceiptCorrelativo(raw);if(key===null)return null;

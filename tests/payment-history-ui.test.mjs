@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {normalizeReceiptCorrelativo} from '../owner-payments.mjs';
 const historySource=readFileSync(new URL('../deploy/cloudflare/payment-history-ui.js',import.meta.url),'utf8');
 const modalSource=readFileSync(new URL('../deploy/cloudflare/payment-modal-ui.js',import.meta.url),'utf8');
 const buildSource=readFileSync(new URL('../deploy/cloudflare/build.mjs',import.meta.url),'utf8');
@@ -12,7 +13,7 @@ function model(extra={}){
   {id:'P-2',groupId:'RC-7',receiptReference:'00006159',saleId:'S-2',date:'2026-04-20',amount:2000,method:'Efectivo',concept:'Abono',receiptInfo:{allocations:[{number:3,month:'2026-05',amount:2000}]}},
   {id:'PR-1',saleId:'S-1',date:'2026-01-20',amount:30000,concept:'Prima',receiptInfo:{allocations:[{label:'Prima inicial',amount:30000}]}}
  ];
- const ctx={document:{getElementById:()=>null},pmActive:'sale',pmSales:()=>[{id:'S-1',lotId:'L-1'},{id:'S-2',lotId:'L-2'}],
+ const ctx={window:{lotigestOwnerPayments:{normalizeReceiptCorrelativo}},document:{getElementById:()=>null},pmActive:'sale',pmSales:()=>[{id:'S-1',lotId:'L-1'},{id:'S-2',lotId:'L-2'}],
    getLot:id=>({id,stage:1,block:'A',sourceNumber:id==='L-1'?'1':'2'}),
    db:{payments,ownerPayments:[],historicalPayments:[]},money:n=>'L '+Number(n).toFixed(2),
    ownerPaymentDraft:{clientId:'C-1',residenceId:'arrayan'},...extra};
@@ -31,6 +32,7 @@ test('recibo compartido entre dos solares se agrupa una sola vez y ordena por fe
  assert.equal(vm.runInContext("pmHistoryMatches(pmHistoryRows()[0],'6159')",ctx),true);
  assert.equal(vm.runInContext("pmHistoryMatches(pmHistoryRows()[0],'00006159')",ctx),true);
  assert.equal(vm.runInContext("pmHistoryMatches(pmHistoryRows()[1],'6159')",ctx),false);
+ assert.equal(vm.runInContext("pmHistoryMatches({reference:'AB0006159'},'ab6159')",ctx),true);
  assert.ok(rows[0].parts.join(' ').includes('adelantada'));
  assert.equal(rows[1].amountCents,3000000);
  assert.equal(rows[1].date,'2026-01-20');

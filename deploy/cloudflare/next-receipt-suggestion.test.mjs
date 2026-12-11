@@ -104,3 +104,10 @@ test('nuevo talonario configurado continúa desde su número real y conserva los
  const state={company:{receiptSequence:{mode:'book',start:'5527',since:'2026-11-28T10:00:00Z'}},payments:[{receiptReference:'7155',recordedAt:'2026-11-27T10:00:00Z'}]};
  assert.equal(nextReceiptSuggestion(state),'5527');state.payments.push({receiptReference:'5527',recordedAt:'2026-11-28T10:01:00Z'});assert.equal(nextReceiptSuggestion(state),'5528');
 });
+
+test('el talonario continúa el prefijo de caja y omite sus folios ocupados',()=>{
+ const state={payments:[{receiptReference:'ab0003501',recordedAt:'2026-11-28T10:00:00Z'}],historicalPayments:[{receiptReference:'AB3502'},{receiptReference:'3503'}]};
+ assert.equal(nextReceiptSuggestion(state),'AB3503');
+ state.company={receiptSequence:{mode:'consecutive',start:'1'}};
+ assert.equal(nextReceiptSuggestion(state),'1');
+});

@@ -42,10 +42,19 @@ export function extractPaperReceipt(original){
  let reference=null;
  // Impreso rojo junto a «RECIBO DE CAJA»: Nº 00006159.
  // El OCR puede confundir cero con O y uno con I/l; solo corregir en la zona numérica.
- const folio=text.match(/(?:N\s*[°ºoO.]|N[oú]m(?:ero)?\.?|Folio\s*[:#]|Recibo\s*N\s*[°ºoO.]|No\.)\s*[:#-]?\s*([0-9OoIl|][0-9OoIl|\s]{3,16})\b/i);
- if(folio){
-  const digits=folio[1].replace(/[Oo]/g,'0').replace(/[Il|]/g,'1').replace(/\s/g,'');
-  if(/^\d{4,12}$/.test(digits))reference=digits;
+ const label=/(?:N\s*[°ºoO.]|N[oú]m(?:ero)?\.?|Folio\s*[:#]|Recibo\s*N\s*[°ºoO.]|No\.)\s*[:#-]?\s*/gi;
+ for(const candidate of text.matchAll(label)){
+  const tail=text.slice(candidate.index+candidate[0].length);
+  const prefixed=/^([A-Z]+)([0-9]+)\b/i.exec(tail);
+  if(prefixed&&prefixed[0].length<=80&&/[^OIl]/i.test(prefixed[1]))reference=prefixed[0];
+  else{
+   const folio=/^([0-9OoIl|][0-9OoIl|\s]{3,16})\b/.exec(tail);
+   if(folio){
+    const digits=folio[1].replace(/[Oo]/g,'0').replace(/[Il|]/g,'1').replace(/\s/g,'');
+    if(/^\d{4,12}$/.test(digits))reference=digits;
+   }
+  }
+  if(reference)break;
  }
  let name=null;
  const nm=text.match(/Recib[ií1]\s+de\s*[:=]?\s*([^\n]{3,120})/i);

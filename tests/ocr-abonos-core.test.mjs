@@ -30,6 +30,9 @@ test('reconoce duplicados de folio entre pagos de propietario y ventas',()=>{
  s.ownerPayments=[];s.sales.push({id:'S1',lotId:'L1',clientId:'C1',type:'credit',price:9000,downPayment:1000,months:4,firstDueDate:'2024-01-15',date:'2023-12-15'});
  s.payments.push({id:'P1',saleId:'S1',receiptReference:'00000123',date:'2024-02-15',amount:500});
  assert.equal(receiptDuplicate(s,{reference:'00000123'},'arrayan').duplicate,true);
+ s.payments[0].receiptReference='AB000123';
+ assert.equal(receiptDuplicate(s,{reference:'ab123'},'arrayan').duplicate,true);
+ assert.equal(receiptDuplicate(s,{reference:'123'},'arrayan').duplicate,false);
 });
 test('rojo solo para mensualidades verificadas y vencidas, verde para cubiertas',()=>{
  const s=fixture();

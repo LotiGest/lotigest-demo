@@ -12,7 +12,7 @@ test('los ceros iniciales no cambian el correlativo y se conserva la escritura f
  assert.equal(normalizeReceiptCorrelativo('000000'),'0');
  assert.equal(normalizeReceiptCorrelativo('6A159'),null);
  assert.throws(()=>requireReceiptCorrelativo(''),/correlativo/);
- assert.throws(()=>requireReceiptCorrelativo('6159A'),/solamente números/);
+ assert.throws(()=>requireReceiptCorrelativo('6159A'),/letras opcionales/);
  const r=createOwnerPayment(base(),draft());
  assert.equal(r.receipt.receiptReference,'00006159');
  assert.equal(r.receipt.receiptReferenceNormalized,'6159');
@@ -37,11 +37,13 @@ test('la comparación de los pagos nuevos rechaza duplicados de otras sesiones s
  assert.throws(()=>validateNewReceiptCorrelativos(oldFromAnotherResidence,next),/correlativo/);
 });
 
-test('K es una excepción distinta del número normal y conserva unicidad entre mayúsculas y ceros',()=>{
+test('los prefijos conservan unicidad entre mayúsculas y ceros',()=>{
  assert.equal(requireReceiptCorrelativo('K3501'),'K3501');
  assert.equal(requireReceiptCorrelativo('k0003501'),'K3501');
  assert.equal(requireReceiptCorrelativo('0003501'),'3501');
- for(const value of ['A3501','3501K','KK3501','K','K-3501','K 3501'])assert.throws(()=>requireReceiptCorrelativo(value));
+ assert.equal(requireReceiptCorrelativo('aB0003501'),'AB3501');
+ assert.equal(requireReceiptCorrelativo('Z3501'),'Z3501');
+ for(const value of ['3501K','K','K-3501','K 3501','1AB2','A'.repeat(80)+'1'])assert.throws(()=>requireReceiptCorrelativo(value));
  const before={payments:[{id:'P',receiptReference:'3501'}],ownerPayments:[],historicalPayments:[]};
  const p={id:'Q',groupId:'RC-K',receiptReference:'K3501',receiptReferenceNormalized:'K3501'};
  const next={...before,payments:[...before.payments,p]};
