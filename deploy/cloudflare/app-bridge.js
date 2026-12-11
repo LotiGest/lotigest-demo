@@ -76,7 +76,7 @@ document.addEventListener('keydown',event=>{
   cloudSetSyncDetails(panel,false);document.getElementById('lotigest-sync-indicator').focus();
  }
 });
-function cloudStatus(message,error=false){
+function cloudStatus(message,error=false,{dismiss=false}={}){
  cloudSyncMessage=message;cloudSyncError=error;
  let el=document.getElementById('lotigest-cloud-status');
  if(!el){el=document.createElement('aside');el.id='lotigest-cloud-status';el.hidden=true;el.setAttribute('aria-label','Sincronización de datos');document.body.append(el);}
@@ -84,11 +84,12 @@ function cloudStatus(message,error=false){
  const close=document.createElement('button');close.type='button';close.textContent='×';close.className='cloud-notice-close';close.setAttribute('aria-label','Cerrar detalle');close.onclick=()=>cloudSetSyncDetails(el,false);el.append(close);
  if(cloudReady){
   const actions=cloudDataPending()||cloudBlocked?[['Sincronizar ahora',cloudRetryPending],['Descargar mi copia',cloudDownload],['Usar datos del servidor',cloudReload]]:
-   cloudAttachmentCount>0?[['Sincronizar ahora',cloudRetryPending]]:[['Actualizar datos',cloudRefresh]];
+   cloudAttachmentCount>0?[['Sincronizar ahora',cloudRetryPending]]:[];
   for(const [label,run] of actions){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=run;el.append(b);}
  }
  if(error&&!cloudReady&&localStorage.getItem(CLOUD_CACHE)){const b=document.createElement('button');b.textContent='Descargar copia local';b.onclick=()=>download('LOTIGEST_copia_local_original.json',localStorage.getItem(CLOUD_CACHE),'application/json');el.append(b);const restore=document.createElement('button');restore.textContent='Recuperar del servidor';restore.onclick=async()=>{if(!confirm('¿Recuperar los datos del servidor? Se descargará primero la copia local original para conservarla.'))return;b.click();try{await cloudLoad({discardPending:true});}catch(e){cloudStatus(e.message,true);}};el.append(restore);}
  if(!cloudReady)cloudSetSyncDetails(el,error);
+ else if(dismiss)cloudSetSyncDetails(el,false);
  cloudPaintSync();
 }
 const CLOUD_D1_PAUSE='lotigest_d1_pause_v1';
@@ -268,7 +269,7 @@ function cloudWrite(raw){
  if(raw===old)return;
  cloudQueue.latest=raw;
  try{cloudPersist();}catch(e){cloudQueue.latest=old;cloudStatus('No hay espacio para conservar cambios. Descarga un respaldo.',true);throw e;}
- cloudStatus('Pendiente de guardar en D1…');clearTimeout(cloudTimer);cloudTimer=setTimeout(cloudFlush,80);
+ cloudStatus('Guardado en este equipo. Envío pendiente.',false,{dismiss:true});clearTimeout(cloudTimer);cloudTimer=setTimeout(cloudFlush,80);
 }
 let cloudFlushFlight=null,cloudRetryDelay=0,cloudNextWrite=0;
 function cloudFlush(manual=false){
@@ -284,7 +285,7 @@ async function cloudFlushRun(){
   let rebases=0,mergedRemote=false,confirmedWrite=false;
   while(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed){
    if(!cloudQueue.pending){cloudQueue.pending={raw:cloudQueue.latest,mutation:crypto.randomUUID(),revision:cloudQueue.revision};cloudPersist();}
-   const p=cloudQueue.pending;cloudStatus('Guardando en Cloudflare D1…');
+   const p=cloudQueue.pending;cloudStatus('Guardando cambios…');
    // p.raw is already the exact persisted JSON snapshot. Avoid parsing and
    // serializing the entire database again on every payment or cancellation.
    const payload={method:'PUT',body:'{"state":'+p.raw+',"revision":'+JSON.stringify(p.revision)+',"mutation":'+JSON.stringify(p.mutation)+'}'};
@@ -308,7 +309,7 @@ async function cloudFlushRun(){
    if(typeof window!=='undefined'&&window.lotigestLocalQueue)void window.lotigestLocalQueue.log(cloudQueue.owner,{revision:result.revision,at:new Date().toISOString()}).catch(()=>{});
   }
   if(mergedRemote&&!activeModal)render();
-  if(confirmedWrite||confirmedFiles){cloudRetryDelay=0;cloudNextWrite=0;cloudOffline=false;cloudStatus('Guardado en Cloudflare D1 · revisión '+cloudQueue.revision);}
+  if(confirmedWrite||confirmedFiles){cloudRetryDelay=0;cloudNextWrite=0;cloudOffline=false;cloudStatus('Cambios guardados. La sincronización es automática.',false,{dismiss:true});}
   return confirmedWrite;
  }catch(e){if(!e.status||e.status>=500||e.status===429){cloudRetryDelay=Math.min((cloudRetryDelay||5000)*2,300000);cloudNextWrite=Date.now()+cloudRetryDelay;}
   cloudOffline=!e.status;if(e.status===401){cloudReady=false;sessionStorage.removeItem(SESSION);render();}if([409,413,400,403].includes(e.status))cloudBlocked=true;cloudStatus(e.message||'Sin conexión. Cambios pendientes conservados en este equipo.',cloudBlocked||e.status===401||e.status>=500||e.status===429);}
@@ -356,7 +357,7 @@ async function cloudLoad({discardPending=false,preservePage=true,initialRemote=n
  cloudPersist();cloudReady=true;sessionStorage.setItem(SESSION,'yes');page=preservePage?previousPage:'dashboard';if(page==='dashboard')cloudRestorePage(cloudUser.name);cloudOffline=false;render();
  // render may initialize the built-in inventory; persist the resulting state.
  cloudWrite(JSON.stringify(db));await cloudFlush();
- if(cloudReady&&!cloudBlocked&&!cloudOffline&&!cloudD1Paused()&&!cloudHasPending()&&!cloudSyncError)cloudStatus('Datos sincronizados con Cloudflare · revisión '+cloudQueue.revision);
+ if(cloudReady&&!cloudBlocked&&!cloudOffline&&!cloudD1Paused()&&!cloudHasPending()&&!cloudSyncError)cloudStatus('Datos al día. La sincronización es automática.');
  if(cloudUser?.role==='admin')setTimeout(refreshClientRequests,250);
  /* Las copias antiguas se revisan solo desde Respaldo. */
 }
@@ -439,7 +440,7 @@ for(const event of ['submit','change'])document.addEventListener(event,e=>{if(!c
 document.addEventListener('click',e=>{if(!cloudBlocked)return;const action=e.target.closest('[data-action]');if(!action||['close-modal','print-doc','backup-export','menu','close-menu'].includes(action.dataset.action))return;e.preventDefault();e.stopImmediatePropagation();toast('Resuelve el guardado pendiente antes de modificar datos.','error');},true);
 async function cloudPdfStore(mode,operation){
  let result;
- const store={put(file,key){result=(async()=>{if(file.size>12*1024*1024)throw Error('El PDF supera 12 MB. Reduce su tamaño antes de adjuntarlo.');if(!window.lotigestFiles)throw Error('El almacenamiento de documentos no está disponible.');await lotigestFiles.queue(key,file);cloudStatus('Documento conservado en este equipo; pendiente de sincronizar.');return key;})();return {};},get(key){result=(async()=>{const local=await window.lotigestFiles?.get(key);if(local)return local;const r=await fetch('/api/app/file?'+new URLSearchParams({key}),{cache:'no-store'});if(!r.ok){const msg=await r.json();throw Error(msg.error);}const file=await r.blob();await window.lotigestFiles?.cache(key,file);return file;})();return {};},delete(){result=Promise.resolve();return {};}};
+ const store={put(file,key){result=(async()=>{if(file.size>12*1024*1024)throw Error('El PDF supera 12 MB. Reduce su tamaño antes de adjuntarlo.');if(!window.lotigestFiles)throw Error('El almacenamiento de documentos no está disponible.');await lotigestFiles.queue(key,file);cloudStatus('Documento conservado en este equipo. Envío pendiente.',false,{dismiss:true});return key;})();return {};},get(key){result=(async()=>{const local=await window.lotigestFiles?.get(key);if(local)return local;const r=await fetch('/api/app/file?'+new URLSearchParams({key}),{cache:'no-store'});if(!r.ok){const msg=await r.json();throw Error(msg.error);}const file=await r.blob();await window.lotigestFiles?.cache(key,file);return file;})();return {};},delete(){result=Promise.resolve();return {};}};
  operation(store);return result;
 }
 async function cloudFlushFiles(){
@@ -501,7 +502,7 @@ async function cloudRefresh(){
   let check;try{check=await cloudApi('state?revision=1');}catch(e){if(e.status!==401||!cloudCredential)throw e;await cloudApi('session',{method:'POST',body:JSON.stringify({credential:cloudCredential})});check=await cloudApi('state?revision=1');}
   const accessChanged=cloudUser?.role==='sales'&&check.user?.role==='sales'&&JSON.stringify(check.user.modules)!==JSON.stringify(cloudUser.modules);
   if((accessChanged||check.revision!==cloudQueue.revision)&&!activeModal)await cloudLoad({preservePage:true});
-  cloudOffline=false;cloudStatus('Datos sincronizados automáticamente.');
+  cloudOffline=false;cloudStatus('Datos al día. La sincronización es automática.');
  }catch(e){cloudOffline=!e.status;cloudStatus(e.code==='D1_DAILY_LIMIT'?e.message:e.status===401?'Sesión vencida. Los datos de este equipo se conservan; vuelve a iniciar sesión.':e.status===403?'No se pudo verificar el acceso a Cloudflare. Los datos locales se conservan.':'No se pudo actualizar con Cloudflare. Se conservaron los datos de este equipo; se reintentará automáticamente.');}
  finally{cloudRefreshBusy=false;}
 }
