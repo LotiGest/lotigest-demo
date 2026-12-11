@@ -601,6 +601,7 @@ function mdBatchBalanceDiagnostic(state,saleIds,rows){
  function mdValidate(){
   if(!mdState||!mdState.rows.length)throw Error('Agrega al menos un abono.');
   if(!cloudReady||cloudUser?.role!=='admin'||((cloudBlocked||cloudBusy||cloudQueue?.pending||cloudQueue?.latest!==cloudQueue?.confirmed)&&!(typeof cloudLocalWorkAllowed==='function'&&cloudLocalWorkAllowed())))throw Error('Sincroniza la aplicación antes de registrar varios abonos.');
+  if(typeof refreshWorkspaceDraft==='function')refreshWorkspaceDraft(mdState);
   if(JSON.stringify(db)!==mdState.snapshot)throw Error('Los datos cambiaron. Vuelve a abrir el formulario para evitar duplicaciones.');
   const existingKeys=new Set(),result=[];
   const lastFilled=mdState.rows.findLastIndex(mdRowHasPayment);
@@ -824,7 +825,12 @@ function mdBatchBalanceDiagnostic(state,saleIds,rows){
   repaint('');
   document.getElementById('md-shortcut-search')?.addEventListener('input',e=>repaint(e.target.value));
  }
- window.lotigestMultiDate={openSale:mdStartSale,openOwner:mdStartOwner,openSingle:mdOpenOneWithShortcut,openMulti:mdOpenManyWithShortcut};
+ window.lotigestMultiDate={openSale:mdStartSale,openOwner:mdStartOwner,openSingle:mdOpenOneWithShortcut,openMulti:mdOpenManyWithShortcut,
+  tabState:()=>({state:mdState,target:mdLastPaymentTarget,stage:mdStage,reviewedKey:mdReviewedKey}),
+  tabBusy:()=>mdSaving||Boolean(mdState?.rows.some(row=>row.scanOriginal||row.ocrBusy)),
+  tabDirty:tab=>Boolean(tab.state?.rows.some(mdRowHasPayment)),
+  restoreTab:tab=>{mdState=tab.state;mdLastPaymentTarget=tab.target;mdStage=tab.stage;mdReviewedKey=tab.reviewedKey;mdSaved=null;}
+ };
 
 
  // Atajos para captura rápida. Enter no registra pagos: solo avanza entre campos

@@ -31,13 +31,14 @@ test('Terrenos y Abonos buscan por nombre o cédula y mantienen los datos de D1'
   assert.match(results.textContent,/JOSÉ ÁNGEL BÚSQUEDA/,'búsqueda tolera tildes');
   app.input('#name-id-lots','0001234567000');
   assert.doesNotMatch(results.textContent,/JOSÉ ÁNGEL BÚSQUEDA/,'sin coincidencias falsas');
-  for(const panel of ['payments','receipts']){
-   app.click('[data-page='+panel+']');
-   const input='#name-id-'+panel;
-   assert.ok(app.d.querySelector(input),'campo visible en '+panel);
-   app.input(input,'0001 2345 67890');
-   assert.match(app.d.querySelector('#name-id-results-'+panel).textContent,/JOSÉ ÁNGEL BÚSQUEDA/);
-  }
+  app.click('[data-page=payments]');
+  assert.ok(app.d.querySelector('#owner-payment-search'),'buscador del panel unificado de Abonos');
+  app.input('#owner-payment-search','0001 2345 67890');
+  assert.match(app.d.querySelector('#owner-payment-customers').textContent,/JOSÉ ÁNGEL BÚSQUEDA/);
+  app.click('[data-page=receipts]');
+  assert.ok(app.d.querySelector('#name-id-receipts'));
+  app.input('#name-id-receipts','0001 2345 67890');
+  assert.match(app.d.querySelector('#name-id-results-receipts').textContent,/JOSÉ ÁNGEL BÚSQUEDA/);
   app.click('[data-page=collections]');assert.ok(app.d.querySelector('#cc-search'));app.input('#cc-search','0001 2345 67890');assert.match(app.d.querySelector('.cc-list').textContent,/JOSÉ ÁNGEL BÚSQUEDA/);assert.doesNotMatch(app.d.querySelector('.cc-list').textContent,/MARÍA ELENA/);app.input('#cc-search','0001234567000');assert.doesNotMatch(app.d.querySelector('.cc-list').textContent,/JOSÉ ÁNGEL BÚSQUEDA/);
   app.click('[data-page=receipts]');
   app.click('[data-action=new-payment]');

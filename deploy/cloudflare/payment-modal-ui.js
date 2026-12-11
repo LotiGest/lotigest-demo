@@ -13,19 +13,22 @@ function pmModal(title,subtitle){
  return modal;
 }
 function pmCanLeave(modal,message){
-   const form=modal.querySelector('#multi-payment-form,#owner-abono-form');if(!form)return false;
-   if(modal.querySelector('[type="submit"]:disabled')||document.querySelector('.pm-history-layer'))return false;
-   // No trasladar fechas, correlativos, importes ni fotografías de un cliente a otro.
-   const dirty=[...form.querySelectorAll('input,textarea,select')].some(el=>{
-    if(el.type==='file')return Boolean(el.files?.length);
-    if(el.type==='checkbox'||el.type==='radio')return el.checked!==el.defaultChecked;
-    if(el.matches('[name="receiptRef"]')&&el.dataset.lgSuggestedReceipt===el.value)return false;
-    if(el.matches('[data-payment-amount],[data-owner-statement],#pm-client-total,[name="receiptRef"]'))return Boolean(String(el.value||'').trim());
-    if(el.matches('#multi-payment-search,[type="search"],[type="hidden"]'))return false;
-    return el.tagName==='SELECT'?el.selectedIndex>0:el.value!==el.defaultValue;
-   });
-   return !dirty||window.confirm(message);
-  }
+ const form=modal.querySelector('#multi-payment-form,#owner-abono-form');
+ if(!form||modal.querySelector('[type="submit"]:disabled')||document.querySelector('.pm-history-layer'))return false;
+ return !pmHasUnsaved(form)||window.confirm(message);
+}
+function pmHasUnsaved(form){
+ if(!form)return false;
+ // No trasladar fechas, correlativos, importes ni fotografías a otro cliente.
+ return [...form.querySelectorAll('input,textarea,select')].some(el=>{
+  if(el.type==='file')return Boolean(el.files?.length);
+  if(el.type==='checkbox'||el.type==='radio')return el.checked!==el.defaultChecked;
+  if(el.matches('[name="receiptRef"]')&&el.dataset.lgSuggestedReceipt===el.value)return false;
+  if(el.matches('[data-payment-amount],[data-owner-statement],#pm-client-total,[name="receiptRef"]'))return Boolean(String(el.value||'').trim());
+  if(el.matches('#multi-payment-search,[type="search"],[type="hidden"]'))return false;
+  return el.tagName==='SELECT'?el.selectedIndex>0:el.value!==el.defaultValue;
+ });
+}
 function pmSwitchPaymentClient(saleId=null){
  const modal=document.querySelector('#modal-root .lg-payment-modern');
  if(!modal||!pmCanLeave(modal,'Hay datos de un abono sin guardar. ¿Descartarlos y cambiar de cliente?'))return false;
