@@ -35,8 +35,8 @@ function manualScenario(){
    return {saleId,amount:Number(amount)};
   }),
   uid:prefix=>prefix+'-'+(++serial),getSale:id=>db.sales.find(s=>s.id===id),
-  paidAmount:id=>db.payments.filter(p=>p.saleId===id).reduce((t,p)=>t+p.amount,0)+50000,
-  balance:s=>s.price-(db.payments.filter(p=>p.saleId===s.id).reduce((t,p)=>t+p.amount,0)+50000),
+  paidAmount:id=>(cloudSnapshots.at(-1)||db).payments.filter(p=>p.saleId===id).reduce((t,p)=>t+p.amount,0)+50000,
+  balance:s=>s.price-((cloudSnapshots.at(-1)||db).payments.filter(p=>p.saleId===s.id).reduce((t,p)=>t+p.amount,0)+50000),
   buildReceiptInfo:(payment,previous)=>({allocations:[{label:'Cuota 1',number:1,amount:payment.amount}],previous}),
   cloudWrite:s=>cloudSnapshots.push(JSON.parse(s)),businessToday:()=> '2026-11-20',
   renderPaymentSelected:()=>{},renderPaymentResults:()=>{},pmRepaintSales:()=>{},
@@ -58,6 +58,7 @@ test('sin salir, registra pagos sucesivos con fechas distintas y folios únicos'
  assert.equal(api.getDraft().amounts.S1,'');
  assert.equal(form.elements.date.value,'2026-11-20');
  assert.equal(api.receipts().length,1);
+ assert.equal(api.receipts()[0].balanceAfter,'L 80500.00');
  const first=api.getPayments()[0].id;
  api.getDraft().amounts.S1='2500';
  form.fakeData.date='2026-11-19';

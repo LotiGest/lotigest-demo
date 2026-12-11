@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {JSDOM} from 'jsdom';
 const source=readFileSync(new URL('./payment-desktop-ui.js',import.meta.url),'utf8');
 function fixture(desktop){
- const dom=new JSDOM(`<div id="modal-root"><div class="pm-reference-payment"><div class="modal-header"></div><form id="multi-payment-form"><div class="pm-reference-client"><div class="pm-card-body"></div></div><div class="pm-reference-entry"><div class="pm-fields"><div id="pm-amount-slot"><input data-payment-amount value="3400"></div><details class="pm-payment-options"><summary>Opciones</summary><div class="field-group"><label for="concept">Observación</label><input id="concept" name="concept" value="Abono a crédito"></div></details><input name="receiptRef" value="4421"></div><div class="pm-reference-actions"></div></div><div id="pm-calendar-body"><div class="pm-progress">Conciliación</div><div class="pm-current-date">Hoy</div><button data-pm-month="2026-11"></button></div></form></div></div>`,{runScripts:'outside-only'});
+ const dom=new JSDOM(`<div id="modal-root"><div class="pm-reference-payment"><div class="modal-header"></div><form id="multi-payment-form"><div class="pm-reference-client"><div class="pm-card-body"></div></div><div class="pm-reference-entry"><div class="pm-fields"><div id="pm-amount-slot"><input data-payment-amount value="3400"></div><details class="pm-payment-options"><summary>Opciones</summary><div class="field-group"><label for="concept">Observación</label><input id="concept" name="concept" value="Abono a crédito"></div></details><input name="receiptRef" value="4421"></div><div class="pm-reference-actions"><button data-pm-batch-continue>Guardar y registrar otro</button></div></div><div id="pm-calendar-body"><div class="pm-progress">Conciliación</div><div class="pm-current-date">Hoy</div><button data-pm-month="2026-11"></button></div></form></div></div>`,{runScripts:'outside-only'});
  const w=dom.window;
  w.eval(`var page='payments';var desktopMedia={matches:${desktop},listeners:[],addEventListener(type,fn){this.listeners.push(fn)},change(){for(const fn of this.listeners)fn()}};window.matchMedia=()=>desktopMedia;
  function pmNode(t,c='',text){const el=document.createElement(t);el.className=c;if(text)el.textContent=text;return el;}
@@ -33,7 +33,7 @@ test('PC usa controles reales, muestra importe de cuota y conserva el borrador a
  assert.equal(amount.value,'3400');assert.equal(d.querySelector('[name=receiptRef]').value,'4421');
  assert.equal(d.querySelector('#pm-calendar-body>.pm-progress').textContent,'Conciliación');
  w.desktopMedia.matches=true;w.desktopMedia.change();
- assert.equal(d.querySelector('[data-pd-clear]'),null);assert.equal(d.querySelector('[data-pd-another]').textContent,'Guardar y registrar otro');assert.equal(d.querySelector('.pd-toolbar').hidden,true);
+ assert.equal(d.querySelector('[data-pd-clear]'),null);assert.equal(d.querySelector('[data-pm-batch-continue]').hidden,false);assert.equal(d.querySelector('.pd-toolbar').hidden,true);
  assert.equal(w.db.payments.length,1);assert.equal(d.querySelectorAll('.pd-toolbar').length,1);
  dom.window.close();
 });
