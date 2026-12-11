@@ -137,7 +137,7 @@ function cloudMergeIndependent(base,local,remote){
  const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
  const conflict=()=>{throw Object.assign(Error('Coinciden cambios sobre un mismo cliente, solar, contrato o configuración. Tus datos pendientes se conservan; revisa antes de continuar.'),{status:409});};
  if(!base||!local||!remote||base.version!==3||local.version!==3||remote.version!==3)conflict();
- const known=new Set(['clients','lots','sales','payments','reservations','historicalContracts','historicalPayments','ownershipStatements','ownerPayments','cashEntries','residences','contractTexts','ledgerImportBatches']);
+ const known=new Set(['clients','lots','sales','payments','reservations','historicalContracts','historicalPayments','ownershipStatements','ownerPayments','cashEntries','residences','contractTexts','ledgerImportBatches','paymentObservationEvidence','paymentObservationReviews']);
  const map=rows=>{
   if(!Array.isArray(rows)||rows.some(r=>!r||typeof r.id!=='string'||!r.id)||new Set(rows.map(r=>r.id)).size!==rows.length)conflict();
   return new Map(rows.map(r=>[r.id,r]));
