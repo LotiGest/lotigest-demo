@@ -68,7 +68,7 @@
   if(!shell){document.querySelector('.cp-dock')?.remove();document.body.classList.remove('cp-inline-payment');return;}
   // The dashboard's generic Registrar pago used to open a modal while
   // page was still dashboard, bypassing the full Abonos layout.
-  if(page==='dashboard')for(const button of shell.querySelectorAll('.workspace-inner [data-action="new-payment"]:not([data-id])')){
+  if(page==='dashboard'||page==='payments')for(const button of shell.querySelectorAll('.workspace-inner [data-action="new-payment"]:not([data-id]),.workspace-inner [data-action="payment-options"]:not([data-id])')){
    button.removeAttribute('data-action');button.dataset.page='payments';
   }
   let dock=document.querySelector('.cp-dock');
@@ -126,13 +126,23 @@
  let renderPaymentTotals=null;
  if(typeof paidAmount==='function'){
   const originalPaidAmount=paidAmount;
+  // Only optimize the verified base implementation. Any other rules keep their original path.
+  const baseAmountSource="functionpaidAmount(saleId){return(Number(getSale(saleId)?.openingPaid)||0)+sum(db.payments.filter(p=>p.saleId===saleId),p=>p.amount)}";
+  const simplePaidAmount=String(originalPaidAmount).replace(/\s+/g,'')===baseAmountSource;
+  const groupedPaymentRows=new WeakMap();
+  function cpGroupPaymentRows(rows){const groups=new Map();for(const p of rows){let group=groups.get(p.saleId);if(!group){group=[];groups.set(p.saleId,group);}group.push(p);}return groups;}
   paidAmount=function(id){
    if(!renderPaymentTotals)return originalPaidAmount.apply(this,arguments);
    let payments=renderPaymentTotals.get(db.payments);
    if(!payments){payments=new Map();renderPaymentTotals.set(db.payments,payments);}
    let sales=payments.get(db.sales);
    if(!sales){sales=new Map();payments.set(db.sales,sales);}
-   if(!sales.has(id))sales.set(id,originalPaidAmount.apply(this,arguments));
+   if(!sales.has(id)){
+    if(simplePaidAmount&&typeof id==='string'){
+     let groups=groupedPaymentRows.get(payments);if(!groups){groups=cpGroupPaymentRows(db.payments);groupedPaymentRows.set(payments,groups);}
+     sales.set(id,(Number(getSale(id)?.openingPaid)||0)+sum(groups.get(id)||[],p=>p.amount));
+    }else sales.set(id,originalPaidAmount.apply(this,arguments));
+   }
    return sales.get(id);
   };
  }
@@ -163,11 +173,23 @@
    return {data,lot,status,rs};
   };
  }
+ // Reuse lookups only during a synchronous read/render. Never retain across payments.
+ function cpReadPass(run){
+  if(renderLookups)return run();
+  const previous=renderLookups,previousTotals=renderPaymentTotals,previousSchedules=renderSchedules;
+  renderLookups=new Map();renderPaymentTotals=new Map();renderSchedules=new Map();
+  try{return run();}finally{renderLookups=previous;renderPaymentTotals=previousTotals;renderSchedules=previousSchedules;}
+ }
  const lookupRender=render;
- render=function(){
-  const previous=renderLookups,previousTotals=renderPaymentTotals,previousSchedules=renderSchedules;renderLookups=new Map();renderPaymentTotals=new Map();renderSchedules=new Map();
-  try{return lookupRender.apply(this,arguments);}finally{renderLookups=previous;renderPaymentTotals=previousTotals;renderSchedules=previousSchedules;}
- };
+ render=function(...args){return cpReadPass(()=>lookupRender.apply(this,args));};
+ if(typeof renderOwnerCustomers==='function'){
+  const basePicker=renderOwnerCustomers;
+  renderOwnerCustomers=function(...args){return cpReadPass(()=>basePicker.apply(this,args));};
+ }
+ if(typeof renderPaymentResults==='function'){
+  const baseResults=renderPaymentResults;
+  renderPaymentResults=function(...args){return cpReadPass(()=>baseResults.apply(this,args));};
+ }
   const oldRender=render;let lastPage=page;render=function(){const root=document.getElementById('modal-root');if(root?.closest('#app'))document.body.append(root);if(lastPage==='payments'&&page!=='payments'&&document.querySelector('#modal-root .lg-payment-modern'))closeModal();oldRender();refreshMessageBell();if(page!=='payments')cpPaymentSummary=false;if(page==='payments'&&!cpPaymentSummary&&!document.querySelector('#modal-root .modal-cover')&&document.querySelector('.lotigest-shell'))newPayment(null,false);lastPage=page;decorate();if(page==='payments'&&document.querySelector('#modal-root .lg-payment-modern')&&(!matchMedia('(max-width:700px)').matches||root?.querySelector('.pm-reference-payment'))){if(matchMedia('(max-width:700px)').matches)document.body.prepend(root);else document.querySelector('.workspace')?.append(root);}};
   document.addEventListener('click',e=>{const b=e.target.closest('[data-cp-tab],[data-cp-template],[data-cp-preview],[data-cp-confirm-sent],[data-cp-open-message]');if(!b)return;
    if(b.dataset.cpConfirmSent){const row=drafts().find(r=>r.id===b.dataset.cpConfirmSent);if(!row||row.status!=='whatsapp-opened')return;try{putMessage({...row,status:'sent-manual',sentAt:new Date().toISOString()});closeModal();render();toast('Envío confirmado por el usuario.');}catch(err){toast(err.message,'error');}return;}
@@ -196,7 +218,14 @@
    const row={id:crypto.randomUUID(),clientId:client.id,clientName:client.name,phone:client.phone||'',contract,type:values.get('type'),body,date:new Date().toISOString(),status:'draft'};
    db.messageDrafts=[...drafts(),row];save();preview=body;closeModal();render();
   });
-  new MutationObserver(decorate).observe(document.getElementById('modal-root'),{childList:true,subtree:true});
+  // Refresh the dock only when the mounted modal or its layout changes.
+  // Keystrokes and receipt previews do not need to rebuild navigation.
+  let observedModal=null,observedReference=false;
+  new MutationObserver(()=>{
+   const modal=document.querySelector('#modal-root .lg-payment-modern'),reference=Boolean(modal?.matches('.pm-reference-payment'));
+   if(modal===observedModal&&reference===observedReference)return;
+   observedModal=modal;observedReference=reference;decorate();
+  }).observe(document.getElementById('modal-root'),{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
   window.addEventListener('resize',decorate);
   render();
  }

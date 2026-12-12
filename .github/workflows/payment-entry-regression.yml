@@ -18,4 +18,4 @@ jobs:
           node-version: '22'
       - run: npm ci
       - run: npm run build
-      - run: node --test --test-force-exit deploy/cloudflare/control-panels-ui.test.mjs deploy/cloudflare/quick-collection-ui.test.mjs deploy/cloudflare/quick-collection-e2e.test.mjs tests/collections-performance.test.mjs deploy/cloudflare/receipt-one-page.test.mjs deploy/cloudflare/receipt-saved-actions.test.mjs deploy/cloudflare/clients-search-fast-ui.test.mjs deploy/cloudflare/client-name-identity-search-ui.test.mjs deploy/cloudflare/account-modules.test.mjs
+      - run: node --test --test-force-exit deploy/cloudflare/control-panels-ui.test.mjs deploy/cloudflare/quick-collection-ui.test.mjs deploy/cloudflare/quick-collection-e2e.test.mjs tests/collections-performance.test.mjs deploy/cloudflare/receipt-one-page.test.mjs deploy/cloudflare/receipt-saved-actions.test.mjs deploy/cloudflare/clients-search-fast-ui.test.mjs deploy/cloudflare/client-name-identity-search-ui.test.mjs deploy/cloudflare/account-modules.test.mjs deploy/cloudflare/workspace-tabs.test.mjs deploy/cloudflare/navigation-reads.test.mjs deploy/cloudflare/dashboard-solar-preview.test.mjs

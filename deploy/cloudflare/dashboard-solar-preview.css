@@ -1,0 +1,10 @@
+
+.lg-dashboard-solar{min-width:0;overflow:hidden}
+.lg-dashboard-solar .card-header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.lg-dashboard-solar .card-header .btn{white-space:normal;min-height:42px}
+.lg-dashboard-solar-plan{margin:0 12px 10px;overflow:hidden;border-radius:12px;background:#e6efe1;display:grid;place-items:center}
+#lg-dashboard-solar-preview{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;height:clamp(250px,45vw,440px)!important;pointer-events:none}
+.lg-dashboard-solar-legend{display:flex;flex-wrap:wrap;gap:9px 14px;padding:0 14px 14px;font-size:12px}
+.lg-dashboard-solar-legend span{display:inline-flex;align-items:center;gap:5px}
+.lg-dashboard-solar-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid #7775}
+@media(max-width:700px){.lg-dashboard-solar .card-header{align-items:flex-start}.lg-dashboard-solar .card-header .btn{flex:0 1 auto}#lg-dashboard-solar-preview{height:clamp(280px,100vw,430px)!important}}
