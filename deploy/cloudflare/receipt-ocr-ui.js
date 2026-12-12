@@ -99,7 +99,7 @@ function receiptCorrelativoFeedback(input){
  let error='',normalized=api?.normalizeReceiptCorrelativo(raw);
  if(!raw)error='Debes ingresar el correlativo del pago.';
  else if(raw.length>80||normalized===null)error='Usa números con letras opcionales al inicio, por ejemplo AB3501.';
- else if(typeof db!=='undefined'&&api?.findReceiptCorrelativo(db,raw))
+ else if(typeof db!=='undefined'&&api?.receiptCorrelativoMessage)
   error=api.receiptCorrelativoMessage(db,raw);
  if(input.setCustomValidity)input.setCustomValidity(error);
  input.setAttribute('aria-invalid',String(Boolean(error)));

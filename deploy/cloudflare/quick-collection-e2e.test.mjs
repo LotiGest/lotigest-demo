@@ -64,8 +64,11 @@ test('Guardar y registrar otro deja abierto al cliente, muestra el saldo real y 
   }
   app.input('#multi-payment-search',name);
   app.click('[data-action=multi-payment-add][data-id="'+sale.id+'"]');
+  const monthly=app.d.querySelector('[data-monthly-banner] strong');
+  assert.ok(monthly);
   app.input('#pm-amount-slot .pm-currency-visible','1700');
   app.input('[name=receiptRef]','AB91601');
+  assert.equal(app.d.querySelector('[data-monthly-banner] strong'),monthly,'escribir monto y correlativo no recalcula ni reemplaza la cuota fija');
   app.click('[data-pm-batch-continue]');
   await until(()=>app.d.querySelector('.lg-partial-dialog'),'confirmar abono parcial');
   app.click('[data-partial-apply]');

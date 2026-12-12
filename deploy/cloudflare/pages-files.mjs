@@ -108,6 +108,14 @@ export function buildPagesFiles(html, version, parser, bridge) {
       "return {blob:receiptLetterPdf(parts,db.company.name||'Lotificadora Henríquez',ref,'receipt',receiptQrUrl('payment',id)),")
     .replace("next.payments.unshift({id:uid('R'),saleId:sale.id,amount:cents/100,date,concept:String(data.concept||'').trim()||'Abono'});",
       "next.payments.unshift({id:uid('R'),saleId:sale.id,amount:cents/100,date,concept:String(data.concept||'').trim()||'Abono',...(partialApprovedFor(form,'sale:'+sale.id)?{partialPaymentConfirmation:partialApprovedFor(form,'sale:'+sale.id)}:{})});")
+    // Reutilizar la copia que pasó la verificación de concurrencia. No se omite ningún control.
+    .replace('if(JSON.stringify(db)!==paymentDraft.snapshot||localStorage.getItem(STORAGE)!==paymentDraft.stored)',
+      'const previous=JSON.stringify(db);if(previous!==paymentDraft.snapshot||localStorage.getItem(STORAGE)!==paymentDraft.stored)')
+    .replace("const groupId=uid('RC'),next=JSON.parse(JSON.stringify(db)),stamp=new Date().toISOString();",
+      "const groupId=uid('RC'),next=JSON.parse(previous),stamp=new Date().toISOString();")
+    // No generar fechas ni etiquetas de meses que no intervienen en este comprobante.
+    .replace('const due=installmentDueCents(sale,j);const date=dateKey(addMonths(sale.firstDueDate||sale.date,sale.firstDueDate?j-1:j));',
+      'const due=installmentDueCents(sale,j);if(offset>=end)break;if(offset+due<=prior){offset+=due;continue;}const date=dateKey(addMonths(sale.firstDueDate||sale.date,sale.firstDueDate?j-1:j));')
     // No salir de Cuotas y pagos al registrar recibos; el comprobante abre sobre el panel actual.
     .replace("paymentDraft=null;closeModal();filter='';page='receipts';render();paymentReceiptPreview(payments[0].id);",
       "paymentDraft=null;closeModal();filter='';render();receiptSavedOptions('sale',payments[0].id);")

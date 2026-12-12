@@ -6,7 +6,8 @@ import {splitClientPayment,purchasePaymentKey,purchasePaymentSales} from '../mon
 const source=readFileSync(new URL('../deploy/cloudflare/payment-modal-ui.js',import.meta.url),'utf8');
 const historySource=readFileSync(new URL('../deploy/cloudflare/payment-history-ui.js',import.meta.url),'utf8');
 const creditButtons=historySource.slice(historySource.indexOf('function pmCreditTotalButtons('),historySource.indexOf('function pmCreditTotalButtons(')+historySource.slice(historySource.indexOf('function pmCreditTotalButtons(')).indexOf('\n}')+2);
-const helpers=creditButtons+'\n'+source.slice(source.indexOf('function pmPurchaseAnchor('),source.indexOf('function pmSalesDecorate('));
+const readPass=source.slice(source.indexOf(' let pmLedgerPass=null;'),source.indexOf(' function pmReconciled(sales)'));
+const helpers=readPass+'\n'+creditButtons+'\n'+source.slice(source.indexOf('function pmPurchaseAnchor('),source.indexOf('function pmSalesDecorate('));
 test('abono normal incluye los 2 solares, un total y ningún botón Agregar',()=>{
  const dom=new JSDOM('<div class="lg-payment-modern"><form id="multi-payment-form"><div id="pm-lot-tags"></div><div id="pm-amount-slot"></div><div id="multi-payment-selected"></div><div id="multi-payment-error"></div></form></div>');
  const document=dom.window.document,paymentDraft={clientId:'C',residenceId:'R',amounts:{S2:''}};

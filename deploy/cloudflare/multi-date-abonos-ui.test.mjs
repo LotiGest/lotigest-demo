@@ -152,3 +152,58 @@ test('D1 agotado: dos tandas consecutivas locales, respaldo y sincronización ú
   assert.deepEqual(server.errors,[]);
  }finally{app.close();}
 });
+
+test('30 abonos: conserva las tarjetas y no recorre el historial por cada tecla; guarda cada recibo una sola vez',async t=>{
+ const server=await setup(),app=boot(server);
+ try{
+  await login(app,server);
+  app.click('[data-page=clients]');app.click('[data-action=new-client]');
+  app.submit('#modal-form',{name:'QA LOTE 30 ABONOS',identity:'0801199000999',phone:'99999999'});await saved(app);
+  const client=(await server.read()).state.clients[0];
+  app.click('[data-page=lots]');app.click('[data-action=new-lot]');
+  app.submit('#modal-form',{id:'QA-30',block:'Q',areaMode:'manual',area:'200',price:'400000',status:'available'});await saved(app);
+  app.click('[data-page=sales]');app.click('[data-action=new-sale]');
+  app.submit('#modal-form',{clientId:client.id,lotId:'QA-30',type:'credit',downPayment:'40000',months:'36',date:'2023-01-15'});await saved(app);
+  const before=(await server.read()).state,sale=before.sales.find(s=>s.lotId==='QA-30');
+  app.click('[data-page=collections]');await app.w.lotigestMultiDate.openSale(sale.id);
+  const align=app.d.getElementById('md-align-first-due');align.checked=false;align.dispatchEvent(new app.w.Event('change',{bubbles:true}));
+  const originalFind=app.w.lotigestOwnerPayments.findReceiptCorrelativo;
+  let searches=0;
+  app.w.lotigestOwnerPayments.findReceiptCorrelativo=(...args)=>{searches++;return originalFind(...args);};
+  const first=app.d.querySelector('[data-md-row]');
+  const start=performance.now();
+  for(let i=0;i<30;i++){
+   const card=app.d.querySelector('[data-md-row]:not([hidden])');
+   const field=key=>card.querySelector('[data-md-field="'+key+'"]');
+   const data={date:'15'+String(i%12+1).padStart(2,'0')+String(23+Math.floor(i/12)),amount:'10000',receiptRef:'QA'+String(73000+i)};
+   for(const [key,value] of Object.entries(data)){const input=field(key);input.value=value;input.dispatchEvent(new app.w.Event('input',{bubbles:true}));}
+   if(i===1){
+    const current=field('receiptRef');current.value='qa073000';current.dispatchEvent(new app.w.Event('input',{bubbles:true}));
+    assert.match(first.querySelector('[data-md-feedback]').textContent,/repetido/);
+    assert.match(card.querySelector('[data-md-feedback]').textContent,/repetido/);
+    current.value=data.receiptRef;current.dispatchEvent(new app.w.Event('input',{bubbles:true}));
+    assert.doesNotMatch(first.querySelector('[data-md-feedback]').textContent,/repetido/);
+   }
+   if(i<29)field('receiptRef').dispatchEvent(new app.w.KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+  }
+  t.diagnostic('30 filas: '+Math.round(performance.now()-start)+' ms en JSDOM; '+searches+' verificaciones directas del historial (una por cada Enter, ninguna por tecla).');
+  assert.equal(app.d.querySelector('[data-md-row]'),first,'No reconstruye tarjetas al avanzar');
+  assert.equal(app.d.querySelectorAll('[data-md-row]').length,30);
+  assert.equal(searches,29,'Solo se consulta el historial de forma directa al confirmar cada correlativo con Enter');
+  assert.match(app.d.querySelector('[data-md-total]').textContent,/300,000/);
+  app.click('[data-md-review]');assert.equal(app.d.querySelectorAll('#md-review tbody tr').length,30);
+  const writes=server.writes;
+  app.d.getElementById('md-review-confirm').checked=true;app.click('[data-md-save]');
+  // Simulate an impatient second tap. A save must never be queued twice.
+  app.d.querySelector('[data-md-save]')?.dispatchEvent(new app.w.MouseEvent('click',{bubbles:true,cancelable:true}));
+  await until(()=>app.d.querySelector('.md-result-banner'),'30 recibos confirmados');
+  assert.equal(server.writes-writes,1,'Un solo guardado para todo el lote');
+  const after=(await server.read()).state;
+  const payments=after.payments.filter(x=>x.saleId===sale.id&&String(x.receiptReference).startsWith('QA'));
+  assert.equal(payments.length,30);
+  assert.equal(new Set(payments.map(x=>x.receiptReference)).size,30);
+  assert.equal(payments.reduce((n,p)=>n+p.amount,0),300000);
+  for(const existing of before.payments)assert.deepEqual(after.payments.find(x=>x.id===existing.id),existing);
+  assert.deepEqual(server.errors,[]);
+ }finally{app.close();}
+});
