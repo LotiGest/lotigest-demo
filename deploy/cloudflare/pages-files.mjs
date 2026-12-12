@@ -12,7 +12,23 @@ export function buildPagesFiles(html, version, parser, bridge) {
     throw new Error('El HTML y version.json deben declarar la misma versión.');
   }
   const sidebarCollapseCss = "/* El menú solamente se expande al pulsar el botón, no por el :hover persistente de Android. */\nbody .lotigest-shell .lotigest-sidebar:not(.pinned),\nbody[data-panel-theme] .lotigest-shell .lotigest-sidebar:not(.pinned),\nbody.sidebar-collapsed[data-panel-theme] .lotigest-shell .lotigest-sidebar:not(.pinned){\n width:var(--lg-side-small)!important;flex-basis:var(--lg-side-small)!important\n}\nbody .lotigest-shell .lotigest-sidebar:not(.pinned) .lg-side-label,\nbody .lotigest-shell .lotigest-sidebar:not(.pinned) .lg-nav .nav-btn em,\nbody .lotigest-shell .lotigest-sidebar:not(.pinned) .lg-product small{\n display:none!important;opacity:0!important\n}\nbody .lotigest-shell .lotigest-sidebar:not(.pinned) .lg-company{gap:0!important}\nbody .lotigest-shell .lotigest-sidebar:not(.pinned) .lg-company-icon{\n width:29px!important;height:29px!important;flex-basis:29px!important;font-size:15px!important\n}\nbody .lotigest-shell .lotigest-sidebar:not(.pinned) .lg-side-head{gap:2px!important}\nbody .lotigest-shell .lotigest-sidebar:not(.pinned) .lg-nav .nav-btn{\n justify-content:center!important;padding:0!important;gap:0!important\n}\nbody .lotigest-shell .lotigest-sidebar .lg-pin{\n display:grid!important;place-items:center!important;opacity:1!important;pointer-events:auto!important;\n min-width:25px;width:25px;height:27px;padding:0!important;cursor:pointer;touch-action:manipulation;\n font-size:15px;line-height:1;flex:none!important\n}\nbody .lotigest-shell .lotigest-sidebar:not(.pinned) .lg-pin{\n min-width:19px!important;width:19px!important;height:24px!important;font-size:12px\n}\nbody .lotigest-shell .lotigest-sidebar .lg-pin:focus-visible{outline:2px solid #baff58;outline-offset:2px}";
-  const demo = html
+  // El día de Honduras y los datos de cliente/solar no cambian entre cuotas de un mismo cálculo.
+  const scheduleStart = html.indexOf('function schedule(){');
+  const scheduleEnd = html.indexOf('\nconst lotCounts', scheduleStart);
+  const scheduleSource = html.slice(scheduleStart, scheduleEnd);
+  const scheduleFast = scheduleSource
+    .replace('let rows=[];', 'let rows=[];const today=businessToday();')
+    .replace('let capital=s.price-s.downPayment;', 'const client=getClient(s.clientId),lot=getLot(s.lotId);')
+    .replace('dueDate<businessToday()', 'dueDate<today')
+    .replace('client:getClient(s.clientId),lot:getLot(s.lotId)', 'client,lot');
+  if (scheduleStart < 0 || scheduleEnd < 0 || !scheduleFast.includes('const today=businessToday();') ||
+      !scheduleFast.includes('dueDate<today') || !scheduleFast.includes('client,lot,number:j')) {
+    throw new Error('El cálculo de vencimientos cambió. Revisa la optimización de Pages.');
+  }
+  const demo = html.replace(scheduleSource, scheduleFast)
+    // Formatear no debe construir un objeto Intl por cada recibo o fila de reporte.
+    .replace("const fmtDate=d=>new Intl.DateTimeFormat('es-HN',{day:'2-digit',month:'short',year:'numeric'}).format(toDate(d));",
+      "const lgDateFormatter=new Intl.DateTimeFormat('es-HN',{day:'2-digit',month:'short',year:'numeric'});const fmtDate=d=>lgDateFormatter.format(toDate(d));")
     .replaceAll('db.residences.map(r=>', 'db.residences.filter(r=>!r.hidden).map(r=>')
     .replace(title, '<title>LOTIGEST PRO · GRUPO H</title>')
     .replaceAll('GRUPO H / LOTIGEST','GRUPO H / LOTIGEST PRO')
@@ -68,7 +84,9 @@ export function buildPagesFiles(html, version, parser, bridge) {
     .replace("l.status==='available'&&Number(l.price)>0&&Number(l.area)>0", "l.status==='available'&&!l.historyRequiresReview&&Number(l.price)>0&&Number(l.area)>0")
     .replace("L.control.layers({'Calles", "if(cfg.referencePoint)L.marker(cfg.referencePoint).addTo(geoMap).bindPopup('El Arrayán · Referencia de ubicación. Los límites GPS no están georreferenciados por este punto.');L.control.layers({'Calles")
     .replace('function newPayment(saleId, useOcr=false){', 'function baseNewPayment(saleId, useOcr=false){')
-    .replace('function receiptsPage(){', 'function baseReceiptsPage(){')
+    .replace("function receiptsPage(){let p=db.payments.slice().sort((a,b)=>b.date.localeCompare(a.date));",
+      "function baseReceiptsPage(){const subset=lgReceiptWindow(db.payments,'client',x=>getClient(getSale(x.saleId)?.clientId)?.name);const p=subset.rows;")
+    .replace('${p.length} movimientos</span></div><div class="table-scroll"', '${subset.total} movimientos</span></div>${subset.pager}<div class="table-scroll"')
     // Conservar folio del recibo original y proteger contra importación duplicada.
     .replace("const groupId=uid('RC'),next=JSON.parse(JSON.stringify(db)),stamp=new Date().toISOString();",
       "const originalRef=String(d.receiptRef||'').trim();const normalizedRef=lotigestOwnerPayments.requireReceiptCorrelativo(originalRef);if(lotigestOwnerPayments.findReceiptCorrelativo(db,originalRef))throw Error('El correlativo '+normalizedRef+' ya está registrado en otro pago.');const groupId=uid('RC'),next=JSON.parse(JSON.stringify(db)),stamp=new Date().toISOString();")

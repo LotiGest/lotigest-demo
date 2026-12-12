@@ -1,5 +1,34 @@
 // Orden alfabético exclusivamente visual: nunca cambia el inventario ni los abonos en D1.
 // Instalado al final de los adaptadores, para conservar sus búsquedas y acciones.
+const lgReceiptPageSize=50,lgReceiptPosition={client:0,owner:0};
+let lgReceiptOrder='default';
+function lgReceiptWindow(records,type,nameFor){
+ const sorted=records.slice().sort((a,b)=>b.date.localeCompare(a.date));
+ if(lgReceiptOrder!=='default'){
+  const compare=new Intl.Collator('es-HN',{sensitivity:'base',numeric:true});
+  const ranked=sorted.map(record=>({record,name:String(nameFor(record)||'').trim()}));
+  ranked.sort((a,b)=>!a.name?Number(Boolean(b.name)):!b.name?-1:compare.compare(a.name,b.name)*(lgReceiptOrder==='za'?-1:1));
+  ranked.forEach(({record},i)=>{sorted[i]=record;});
+ }
+ const total=sorted.length,index=Math.max(0,Math.min(lgReceiptPosition[type],Math.ceil(total/lgReceiptPageSize)-1));
+ lgReceiptPosition[type]=index;
+ const from=index*lgReceiptPageSize,to=Math.min(total,from+lgReceiptPageSize);
+ const pager=total<=lgReceiptPageSize?'':'<nav aria-label="Páginas de recibos" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 16px">'+
+  '<button type="button" class="btn btn-outline btn-sm" data-lg-receipt-page="'+type+'" data-lg-step="-1" '+(index===0?'disabled':'')+'>Anterior</button>'+
+  '<small role="status">'+(from+1)+'–'+to+' de '+total+'</small>'+
+  '<button type="button" class="btn btn-outline btn-sm" data-lg-receipt-page="'+type+'" data-lg-step="1" '+(to===total?'disabled':'')+'>Siguiente</button></nav>';
+ return {rows:sorted.slice(from,to),total,pager};
+}
+document.addEventListener('click',event=>{
+ const button=event.target.closest?.('[data-lg-receipt-page]');
+ if(!button||page!=='receipts'||button.disabled)return;
+ const type=button.dataset.lgReceiptPage,step=Number(button.dataset.lgStep);
+ if(!Object.hasOwn(lgReceiptPosition,type)||![-1,1].includes(step))return;
+ lgReceiptPosition[type]+=step;
+ render();
+ const siblings=[...document.querySelectorAll('[data-lg-receipt-page="'+type+'"]:not(:disabled)')];
+ (siblings.find(item=>Number(item.dataset.lgStep)===step)||siblings[0])?.focus();
+});
 (function installAlphabeticalListingSort(){
   const collator=new Intl.Collator('es-HN',{sensitivity:'base',numeric:true});
   const order={clients:'az',lots:'default',payments:'default',receipts:'default',collections:'default'};
@@ -81,10 +110,6 @@
       if(type==='clients'&&headers[0]==='nombre completo')nameFor=row=>row.cells[0]?.textContent||'';
       else if(type==='lots'&&headers.includes('comprador / compra'))nameFor=mode.startsWith('block-')?blockName:buyerName;
       else if(type==='payments'&&headers[0]==='cliente')nameFor=row=>row.cells[0]?.textContent||'';
-      else if(type==='receipts'){
-        const idx=headers.findIndex(h=>h==='cliente'||h==='persona');
-        if(idx>=0)nameFor=row=>row.cells[idx]?.textContent||'';
-      }
       if(nameFor)reorder(tbody,Array.from(tbody.rows),nameFor,mode);
     }
   }
@@ -122,6 +147,12 @@
     const valid=['default','az','za',...(type==='lots'?['block-az','block-za']:[])];
     if(!valid.includes(select.value))return;
     order[type]=select.value;
+    if(type==='receipts'){
+      lgReceiptOrder=select.value;lgReceiptPosition.client=0;lgReceiptPosition.owner=0;
+      render();
+      document.querySelector('[data-alphabetical-order="receipts"]')?.focus();
+      return;
+    }
     if(select.value==='default'){render();return;}
     sortVisible();
   });

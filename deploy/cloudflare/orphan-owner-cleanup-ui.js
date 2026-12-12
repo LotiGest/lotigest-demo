@@ -100,19 +100,6 @@
  viewLot=function(lotId){const result=cleanupViewLotBase(lotId);inlineSolarCleanup(lotId);return result;};
  const cleanupSolarWindowBase=openSolarWindow;
  openSolarWindow=function(lotId){const result=cleanupSolarWindowBase(lotId);inlineSolarCleanup(lotId);return result;};
- const original=contractsPage;
- contractsPage=function(){
-  const result=original();
-  if(cloudUser?.role!=='admin')return result;
-  const audit=auditOrphanOwnerLinks(db,residence().id,true);
-  const section='<section class="card owner-cleanup-card">'+
-   '<h3>Revisar solares sin contrato</h3>'+
-   '<p class="sm">Contratos es la referencia para identificar los solares correctos. Hay <b>'+audit.candidates.length+
-   '</b> asociaciones provisionales sin contrato que pueden revisarse, y <b>'+audit.protectedLinks.length+
-   '</b> protegidas por documentos o movimientos. No afecta el inventario ni los recibos.</p>'+
-   '<button type="button" class="btn btn-outline" data-owner-cleanup-open>Revisar y desvincular</button> <button type="button" class="btn btn-primary" data-owner-cleanup-bulk>Liberar todos los solares sin contrato</button></section>';
-  return section+result;
- };
  document.addEventListener('click',event=>{
   const el=event.target.closest?.('[data-owner-cleanup-single],[data-owner-cleanup-open],[data-owner-cleanup-bulk],[data-owner-cleanup-save],[data-owner-cleanup-select-all],[data-owner-cleanup-all],[data-owner-cleanup-global],[data-owner-cleanup-clear],[data-owner-cleanup-backup],[data-owner-cleanup-protected]');
   if(!el)return;

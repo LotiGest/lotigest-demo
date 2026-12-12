@@ -12,7 +12,7 @@ function table(headers,rows){
   return '<div class="table-scroll"><table><thead><tr>'+headers.map(h=>tag('th',h)).join('')+
     '</tr></thead><tbody>'+rows+'</tbody></table></div>';
 }
-function boot(page){
+function boot(page,receiptCount=3){
   const dom=new JSDOM('<!doctype html><html><body><div id="app"></div></body></html>',{runScripts:'outside-only'});
   const w=dom.window;
   const people=[{id:'c1',name:'Zoé'},{id:'c2',name:'Ángela'},{id:'c3',name:'Benito'}];
@@ -31,8 +31,12 @@ function boot(page){
       rowsOf(lots,l=>'<tr><td>'+l.id+'</td><td>'+l.block+'</td><td></td><td></td><td></td><td></td><td>'+w.getClient(l.ownerClientId).name+'</td><td><button data-action="view-lot" data-id="'+l.id+'">Ver</button></td></tr>'));
   w.paymentsPage=()=>'<div class="toolbar"><input data-filter="search"></div>'+
     table(['Cliente','Lote'],rowsOf(people,c=>'<tr><td>'+c.name+'</td><td>A</td></tr>'));
-  w.receiptsPage=()=>table(['Recibo','Fecha','Cliente'],rowsOf(people,c=>'<tr><td>R</td><td>2026-11-20</td><td>'+c.name+'</td></tr>'))+
-    table(['Recibo / fecha','Persona'],rowsOf(people,c=>'<tr><td>R</td><td>'+c.name+'</td></tr>'));
+  const receipts=Array.from({length:receiptCount},(_,i)=>({id:'R-'+i,date:new Date(Date.UTC(2026,10,20-i)).toISOString().slice(0,10),name:people[i%people.length].name}));
+  w.receiptsPage=()=>{
+    const main=w.lgReceiptWindow(receipts,'client',c=>c.name),legacy=w.lgReceiptWindow(receipts,'owner',c=>c.name);
+    return main.pager+table(['Recibo','Fecha','Cliente'],rowsOf(main.rows,c=>'<tr><td>'+c.id+'</td><td>'+c.date+'</td><td>'+c.name+'</td></tr>'))+
+      legacy.pager+table(['Recibo / fecha','Persona'],rowsOf(legacy.rows,c=>'<tr><td>'+c.id+'</td><td>'+c.name+'</td></tr>'));
+  };
   w.collectionPage=()=>'<label>Mes de consulta<input type="month"></label><div>'+
     rowsOf(people,c=>'<article class="card"><p class="sm"><strong>'+c.name+'</strong></p></article>')+'</div>';
   w.render=()=>{w.document.querySelector('#app').innerHTML=w[(w.page==='collections'?'collection':w.page)+'Page']();};
@@ -91,5 +95,27 @@ test('Residenciales y cobros: organiza fichas sin quitar el filtro por mes',()=>
   changeOrder(w,'az');
   assert.deepEqual(list(w,'article.card strong'),['Ángela','Benito','Zoé']);
   assert.ok(w.document.querySelector('input[type="month"]'));
+  w.close();
+});
+
+
+test('Recibos: paginar ambos registros conserva movimientos y orden global',()=>{
+  const w=boot('receipts',123);
+  const client=()=>[...w.document.querySelector('tbody').rows].map(r=>[r.cells[0].textContent,r.cells[2].textContent]);
+  const next=()=>w.document.querySelector('[data-lg-receipt-page=client][data-lg-step="1"]');
+  assert.equal(client().length,50);
+  assert.equal(client()[0][0],'R-0');
+  next().click();
+  assert.equal(client()[0][0],'R-50');
+  assert.equal(w.document.querySelectorAll('tbody')[1].rows[0].cells[0].textContent,'R-0','cada registro pagina por separado');
+  changeOrder(w,'az');
+  const indexed=[];
+  for(let i=0;i<3;i++){indexed.push(...client());if(i<2)next().click();}
+  assert.equal(new Set(indexed.map(r=>r[0])).size,123);
+  const compare=new Intl.Collator('es-HN',{sensitivity:'base',numeric:true}).compare;
+  assert.deepEqual(indexed.map(r=>r[1]),indexed.map(r=>r[1]).sort(compare));
+  assert.ok(next().disabled);
+  changeOrder(w,'default');
+  assert.equal(client()[0][0],'R-0');
   w.close();
 });
