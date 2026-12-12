@@ -12,7 +12,39 @@
   panel.hidden=true;button.setAttribute('aria-expanded','false');
   if(returnFocus)button.focus();
  }
+ // Navegación premium: reorganiza solamente los botones ya autorizados por el sistema.
+ const primaryOrder=['dashboard','lots','arrayan','clients','contracts','collections','payments','reports','accounting','users','settings'];
+ const primaryLabels={dashboard:'Inicio',lots:'Lotes y terrenos',arrayan:'Mapa de solares',collections:'Cobros',payments:'Abonos'};
+ let moreOpen=false;
+ function organizeNavigation(){
+  const nav=find('.lg-nav');if(!nav||nav.dataset.lgPremiumNav)return;
+  const buttons=[...nav.children].filter(node=>node.matches('button[data-page]'));
+  // Si otra extensión creó una estructura diferente, no intervenir.
+  if(!buttons.length||buttons.length!==nav.children.length)return;
+  nav.dataset.lgPremiumNav='true';
+  const primary=primaryOrder.flatMap(id=>buttons.filter(b=>b.dataset.page===id));
+  const secondary=buttons.filter(b=>!primary.includes(b));
+  for(const button of primary){
+   const label=primaryLabels[button.dataset.page];
+   if(label){button.title=label;button.setAttribute('aria-label',label);const em=button.querySelector('em');if(em)em.textContent=label;}
+   if(button.classList.contains('active'))button.setAttribute('aria-current','page');
+   nav.append(button);
+  }
+  if(secondary.length){
+   const more=document.createElement('details');more.className='lg-premium-more';
+   const summary=document.createElement('summary');summary.title='Más opciones';summary.setAttribute('aria-label','Más opciones');
+   const icon=document.createElement('span');icon.className='lg-more-icon';icon.setAttribute('aria-hidden','true');icon.textContent='⋯';
+   const label=document.createElement('span');label.className='lg-more-label';label.textContent='Más opciones';
+   summary.append(icon,label);more.append(summary);
+   const active=secondary.some(b=>b.classList.contains('active'));
+   more.open=moreOpen||active;
+   for(const button of secondary){if(button.classList.contains('active'))button.setAttribute('aria-current','page');more.append(button);}
+   more.addEventListener('toggle',()=>{if(more.isConnected)moreOpen=more.open;});
+   nav.append(more);
+  }
+ }
  function decorate(){
+  organizeNavigation();
   const bar=find('.lg-topbar');if(!bar||bar.hasAttribute('data-lg-compact-header'))return;
   const title=find('.lg-top-title',bar),account=find('#lgUserPopup',bar),search=find('.lg-search',bar);
   const input=find('#lgModuleSearch',bar),results=find('#lgSearchResults',bar);

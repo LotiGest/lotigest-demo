@@ -17,12 +17,13 @@
   const root=document.querySelector('.workspace-inner');
   if(!root||typeof page==='undefined'||mapPages.has(page)||root.dataset.compactReady)return;
   root.dataset.compactReady='true';
+  root.dataset.lgPremiumPage=page;
   const prefix=page+':';
   for(const head of root.querySelectorAll('.page-head')){
    const desc=head.querySelector(':scope > div:first-child > p');
    if(desc&&page!=='help'){desc.hidden=true;desc.style.display='none';}
    const actions=head.querySelector('.head-actions');
-   if(actions&&actions.querySelectorAll('button,a').length>1)fold(actions,'Acciones y reportes',prefix+'actions');
+   if(actions&&actions.querySelectorAll('button,a').length>3)fold(actions,'Más acciones',prefix+'actions',true);
   }
   const note=root.querySelector('[data-contract-collection-source]');
   if(note){
@@ -33,7 +34,7 @@
   for(const node of root.querySelectorAll('.cards-four,.fn-kpis,.report-metric')){
    const group=node.matches('.report-metric')?node.parentElement:node;
    if(used.has(group)||group.closest('details'))continue;used.add(group);
-   fold(group,group.classList.contains('money-row')?'Resumen financiero':'Resumen de indicadores',prefix+'metrics'+used.size);
+   fold(group,group.classList.contains('money-row')?'Resumen financiero':'Resumen de indicadores',prefix+'metrics'+used.size,true);
   }
   const filterGroups=new Set();
   for(const input of root.querySelectorAll('#debt-month,#debt-residence,#debt-filter,#debt-overdue-months,#inventory-status,#inventory-kind,#inventory-block,[data-fn-scope]')){
@@ -46,7 +47,7 @@
   const cards=[...root.querySelectorAll('.card,.settings-card')].filter(node=>!node.parentElement?.closest('.card,.settings-card'));
   let index=0;
   for(const node of cards){
-   if(node.closest('details')||node.matches('[data-name-id-widget],.notice-card,.empty,.stat-card,.fn-kpi')||node.querySelector('[data-name-id-search],#geoMap,#geo-map,[data-residence-picker],[role="alert"]')||safeMap(node))continue;
+   if(node.closest('details')||node.matches('[data-name-id-widget],.notice-card,.empty,.stat-card,.fn-kpi')||node.querySelector('[data-name-id-search],#geoMap,#geo-map,[data-residence-picker],[role="alert"]')||safeMap(node)||node.querySelector('form,input,select,textarea, [role="alert"]'))continue;
    const heading=node.querySelector('h2,h3,h4,.card-title');
    const title=tidy(heading?.textContent);
    if(!title||title.length>100)continue;

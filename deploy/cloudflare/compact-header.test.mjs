@@ -40,3 +40,31 @@ test('barra compacta: conserva buscador, perfil, tema, D1, sincronización y acc
   assert.deepEqual(server.errors,[]);
  }finally{app.close();}
 });
+
+
+test('menú premium: orden principal, módulos secundarios accesibles y navegación sin escrituras',async()=>{
+ const server=await setup(),app=boot(server);
+ try{
+  await login(app,server);
+  const q=s=>app.d.querySelector(s);
+  const nav=q('.lg-nav');
+  assert.ok(nav.hasAttribute('data-lg-premium-nav'));
+  const primary=[...nav.children].filter(n=>n.matches('button[data-page]')).map(n=>n.dataset.page);
+  const expected=['dashboard','lots','arrayan','clients','contracts','collections','payments','reports','accounting','users','settings'];
+  assert.deepEqual(primary,expected.filter(id=>primary.includes(id)));
+  for(const id of ['dashboard','lots','clients','contracts','payments','reports','accounting'])assert.ok(primary.includes(id),id);
+  const secondary=q('.lg-premium-more');
+  assert.ok(secondary);
+  assert.equal(secondary.open,false);
+  assert.ok(secondary.querySelector('[data-page="receipts"]'));
+  assert.ok(secondary.querySelector('[data-page="backup"]'));
+  const writes=server.writes;
+  app.click('.lg-nav [data-page="clients"]');
+  assert.ok(q('.lg-nav [data-page="clients"].active'));
+  app.click('.lg-nav [data-page="contracts"]');
+  assert.ok(q('.lg-nav [data-page="contracts"].active'));
+  app.click('.lg-nav [data-page="dashboard"]');
+  assert.equal(server.writes,writes,'navegar no debe guardar ni eliminar registros');
+  assert.deepEqual(server.errors,[]);
+ }finally{app.close();}
+});

@@ -376,7 +376,14 @@ function pmLotBalancePreview(){
  section.append(pmSummaryRow('Saldo anterior total',value(beforeTotal)),pmSummaryRow('Abono total',money(amountTotal/100)),pmSummaryRow('Saldo restante total',value(afterTotal),'pm-good'));
  summary.append(section);
 }
-if(typeof document!=='undefined')document.addEventListener('input',event=>{if(event.target.matches('[data-payment-amount]'))queueMicrotask(pmLotBalancePreview);});
+// Agrupa únicamente el repintado de vista previa; el importe y el guardado siguen siendo inmediatos.
+let pmBalancePreviewQueued=false;
+function pmQueueBalancePreview(){
+ if(pmBalancePreviewQueued)return;
+ pmBalancePreviewQueued=true;
+ queueMicrotask(()=>{pmBalancePreviewQueued=false;if(paymentDraft&&document.getElementById('pm-summary'))pmLotBalancePreview();});
+}
+if(typeof document!=='undefined')document.addEventListener('input',event=>{if(event.target.matches('[data-payment-amount]'))pmQueueBalancePreview();});
 function pmApplyClientTotal(raw){
  const total=String(raw??'').replace(/,/g,'').trim(),sales=pmSales();
  try{

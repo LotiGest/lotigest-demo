@@ -100,3 +100,54 @@ test('Registrar pago en el panel principal dirige al mismo módulo y no a otro f
   assert.equal(buttons[1].dataset.action,'new-payment');assert.equal(buttons[1].dataset.id,'S1');
  }finally{dom.window.close();}
 });
+
+
+test('premium: los indicadores y formularios quedan visibles y la presentación no muta datos',async()=>{
+ const dom=new JSDOM('<main class="workspace-inner"><div class="page-head"><div><h1>Contratos</h1></div><div class="head-actions"><button>Nuevo</button><button>Exportar</button></div></div><div class="cards-four"><div>Indicador</div></div><div class="card"><h3>Formulario</h3><form><input name="amount" value="100"></form></div><div class="card"><h3>Ayuda</h3><p>Texto</p></div></main>',{runScripts:'outside-only'});
+ try{
+  const w=dom.window,d=w.document;
+  w.eval('var page="contracts",db={payments:[{id:"P1",amount:100}]};function render(){}');
+  const before=JSON.stringify(w.db);
+  w.eval(await readFile(new URL('./compact-panels-ui.js',import.meta.url),'utf8'));
+  assert.equal(d.querySelector('.cards-four').closest('details').open,true);
+  assert.equal(d.querySelector('.head-actions').closest('details'),null);
+  assert.equal(d.querySelector('form').closest('details'),null);
+  assert.equal(d.querySelector('input').value,'100');
+  assert.equal(JSON.stringify(w.db),before);
+ }finally{dom.window.close();}
+});
+test('premium: el repintado de saldo se agrupa sin alterar el importe del borrador',async()=>{
+ const modal=await readFile(new URL('./payment-modal-ui.js',import.meta.url),'utf8');
+ const start=modal.indexOf('let pmBalancePreviewQueued=false;'),end=modal.indexOf('function pmApplyClientTotal',start);
+ assert.ok(start>=0&&end>start);
+ const dom=new JSDOM('<div id="pm-summary"></div><input data-payment-amount value="100">',{runScripts:'outside-only'});
+ try{
+  const w=dom.window;
+  w.eval('var paymentDraft={amounts:{S1:100}},paints=0;function pmLotBalancePreview(){paints++}'+modal.slice(start,end));
+  const input=w.document.querySelector('input');
+  for(let i=0;i<8;i++)input.dispatchEvent(new w.Event('input',{bubbles:true}));
+  await Promise.resolve();
+  assert.equal(w.paints,1);
+  assert.equal(w.paymentDraft.amounts.S1,100);
+ }finally{dom.window.close();}
+});
+
+
+test('abonos varios: el índice visual encuentra la tarjeta nueva después de reconstruir filas',async()=>{
+ const source=await readFile(new URL('./multi-date-abonos-ui.js',import.meta.url),'utf8');
+ const start=source.indexOf('const mdCardCache=new WeakMap();'),end=source.indexOf('const mdText=',start);
+ assert.ok(start>=0&&end>start);
+ const dom=new JSDOM('<div id="md-abonos-list"><div data-md-row="r1">Original</div></div>',{runScripts:'outside-only'});
+ try{
+  const w=dom.window,d=w.document;
+  const api=w.eval(source.slice(start,end)+';({mdCard,mdCardCache})');
+  const row={id:'r1'},list=d.getElementById('md-abonos-list');
+  const first=api.mdCard(row,list);
+  assert.equal(api.mdCard(row,list),first);
+  list.innerHTML='<div data-md-row="r1">Nuevo</div>';
+  assert.notEqual(api.mdCard(row,list),first);
+  assert.equal(api.mdCard(row,list).textContent,'Nuevo');
+  list.replaceChildren();
+  assert.equal(api.mdCard(row,list),null);
+ }finally{dom.window.close();}
+});

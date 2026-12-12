@@ -33,3 +33,46 @@ html body #app .lotigest-shell .lg-topbar[data-lg-compact-header] #lgSearchPanel
  .lg-topbar[data-lg-compact-header] .lg-top-tools > .ct-new-contract{display:none!important}
  .lg-topbar[data-lg-compact-header]:has(.lg-top-tools > .ct-new-contract) .lg-account-new-contract{display:block}
 }
+
+
+/* LOTIGEST premium: colores sobrios, menú fijo y superficies livianas. */
+body:not(.lotigest-dark)[data-panel-theme]{
+ --canvas:#f5f2e9;--card:#fffdf8;--ink:#183629;--green:#276044;--green-dark:#174330;--green-soft:#e9f1e6;--line:#e4dfd1;
+}
+body:not(.lotigest-dark) .lotigest-shell{background:#f5f2e9}
+body[data-panel-theme] .lotigest-shell .lotigest-sidebar{
+ background:linear-gradient(155deg,#214c36,#102f22)!important;
+ border-color:#42604b!important;box-shadow:0 5px 14px #193b251c!important;
+ backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+body[data-panel-theme] .lotigest-shell .lg-nav .nav-btn.active{
+ background:linear-gradient(110deg,#9b7731,#71551e)!important;
+ border-color:#c6a65f!important;color:#fff!important;
+}
+body[data-panel-theme] .lotigest-shell .lg-nav .nav-btn:not(.active):hover{background:#ffffff16!important;color:#fff}
+body:not(.lotigest-dark)[data-panel-theme] .lotigest-shell .lg-topbar{
+ background:#fffdf8!important;border-color:#e4dfd1!important;box-shadow:0 2px 8px #42381a0a!important;
+ backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+body:not(.lotigest-dark) .workspace-inner :is(.card,.stat-card,.fn-kpi){
+ background:#fffdf8;border-color:#e4dfd1;box-shadow:0 2px 8px #42381a0a;
+}
+body:not(.lotigest-dark) .workspace-inner .page-head h1{color:#1a3828}
+.lg-premium-more{min-width:0;border-top:1px solid #ffffff25;margin-top:8px;padding-top:7px}
+.lg-premium-more>summary{
+ list-style:none;display:flex;align-items:center;gap:12px;min-height:44px;padding:0 12px;border-radius:10px;
+ color:#e4eae1;cursor:pointer;font-size:12px;font-weight:700;
+}
+.lg-premium-more>summary::-webkit-details-marker{display:none}
+.lg-premium-more>summary:focus-visible{outline:2px solid #e4c785;outline-offset:-2px}
+.lg-premium-more>summary:hover{background:#ffffff12}
+.lg-more-icon{flex:0 0 20px;font-size:24px;text-align:center;line-height:1}
+.lg-premium-more[open] .lg-more-icon{color:#e4c785}
+.lotigest-sidebar:not(.pinned) .lg-premium-more>summary{justify-content:center;padding:0}
+.lotigest-sidebar:not(.pinned) .lg-more-label{display:none}
+.lg-premium-more:not([open])>.nav-btn{display:none!important}
+/* El modo fluido conserva botones, tablas y mapas; evita desenfoques caros. */
+html.lg-fluid-mode .workspace-inner :is(.card,.stat-card,.fn-kpi,.lg-panel-fold){
+ backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+@media print{.lg-premium-more{display:none!important}}
