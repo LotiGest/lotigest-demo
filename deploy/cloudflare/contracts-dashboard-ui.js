@@ -2,6 +2,7 @@
 (function contractDashboardInstall(){
  const state={residence:null,query:'',stage:'all',block:'all',solar:'all',status:'all',page:1};
  const perPage=10;
+ const entryTimeFormat=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Tegucigalpa',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
  const norm=x=>String(x??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es-HN').trim();
  const val=x=>String(x??'').trim();
  const num=l=>val(l?.sourceNumber??l?.number??l?.id);
@@ -28,23 +29,42 @@
   if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/i.test(raw))return {day:'—',time:'Sin registro'};
   const d=new Date(raw);
   if(!Number.isFinite(+d))return {day:'—',time:'Sin registro'};
-  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'America/Tegucigalpa',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(d);
+  const parts=entryTimeFormat.formatToParts(d);
   const v=Object.fromEntries(parts.map(x=>[x.type,x.value])),h=Number(v.hour);
   return {day:v.day+'/'+v.month+'/'+v.year,time:(h%12||12)+':'+v.minute+':'+v.second+' '+(h<12?'a. m.':'p. m.')};
  }
- function makeRows(){
-  const rid=residence().id;
-  const docs=(db.contractTexts||[]).filter(d=>d.residenceId===rid);
-  const records=docs.map(d=>{
-   const sale=d.saleId?getSale(d.saleId):null;
-   return {type:'doc',id:d.id,doc:d,sale,client:getClient(d.clientId),clientId:d.clientId||'',
-    lots:relatedIds(d).map(getLot).filter(l=>l?.residenceId===rid),groupLots:otherGroupLots(d),
+ // Derived indexes are rebuilt from the current state on each read.
+ // First matching ID preserves the behavior of the original .find lookups.
+ function contractListLookups(){
+  const index=rows=>{const byId=new Map();for(const row of rows||[])if(!byId.has(row.id))byId.set(row.id,row);return byId;};
+  const lots=index(db.lots),sales=index(db.sales),clients=index(db.clients);
+  return {lot:id=>lots.get(id),sale:id=>sales.get(id),client:id=>clients.get(id)};
+ }
+ function makeRows(lookups=contractListLookups()){
+  const rid=residence().id,docs=(db.contractTexts||[]).filter(d=>d.residenceId===rid);
+  const documentedSales=new Set(),documentedLots=new Map(),records=[];
+  for(const d of docs){
+   const sale=d.saleId?lookups.sale(d.saleId):null;
+   const primaryId=d.lotId||sale?.lotId,lot=primaryId?lookups.lot(primaryId):null;
+   documentedSales.add(d.saleId);
+   if(primaryId){
+    let ids=documentedLots.get(d.clientId);
+    if(!ids){ids=new Set();documentedLots.set(d.clientId,ids);}
+    ids.add(primaryId);
+   }
+   const groupLots=[...new Set(Array.isArray(d.contractLotIds)?d.contractLotIds:[])]
+    .filter(id=>id!==primaryId).map(lookups.lot).filter(l=>l?.residenceId===rid);
+   records.push({type:'doc',id:d.id,doc:d,sale,client:lookups.client(d.clientId),clientId:d.clientId||'',
+    lots:lot?.residenceId===rid?[lot]:[],groupLots,
     status:d.status==='voided'?'voided':d.status==='active'?'active':d.status==='pending-sale'?'pending':'registered',
     date:sale?.date||d.structured?.date||d.createdAt||d.updatedAt||'',
-    amount:d.structured?.price??sale?.price??null};
-  });
-  const sales=(db.sales||[]).filter(s=>getLot(s.lotId)?.residenceId===rid&&!docs.some(d=>d.saleId===s.id||(d.clientId===s.clientId&&relatedIds(d).includes(s.lotId))));
-  records.push(...sales.map(s=>({type:'sale',id:s.id,sale:s,client:getClient(s.clientId),clientId:s.clientId||'',lots:[getLot(s.lotId)].filter(Boolean),status:'missing',date:s.date||'',amount:s.price??null})));
+    amount:d.structured?.price??sale?.price??null});
+  }
+  for(const sale of db.sales||[]){
+   const lot=lookups.lot(sale.lotId);
+   if(lot?.residenceId!==rid||documentedSales.has(sale.id)||documentedLots.get(sale.clientId)?.has(sale.lotId))continue;
+   records.push({type:'sale',id:sale.id,sale,client:lookups.client(sale.clientId),clientId:sale.clientId||'',lots:[lot],status:'missing',date:sale.date||'',amount:sale.price??null});
+  }
   return records.sort((a,b)=>val(b.date).localeCompare(val(a.date))||val(a.id).localeCompare(val(b.id)));
  }
  function locationMatch(r,key,selected){
@@ -55,11 +75,11 @@
   const saved=contractRecordedLocation(r.doc);
   return key==='stage'?saved.stage===selected:key==='block'?saved.block===selected:norm(saved.number)===norm(selected);
  }
- function filtered(all){return all.filter(r=>locationMatch(r,'stage',state.stage)&&locationMatch(r,'block',state.block)&&locationMatch(r,'solar',state.solar)&&
+ function filtered(all){const query=norm(state.query);return all.filter(r=>locationMatch(r,'stage',state.stage)&&locationMatch(r,'block',state.block)&&locationMatch(r,'solar',state.solar)&&
   (state.status==='all'||state.status===r.status)&&
-  (!state.query||norm([r.doc?.number,r.id,r.client?.name,r.client?.identity,r.doc?.title,r.doc?.voidReason,
+  (!query||norm([r.doc?.number,r.id,r.client?.name,r.client?.identity,r.doc?.title,r.doc?.voidReason,
    r.status==='voided'?'etapa '+contractRecordedLocation(r.doc).stage+' bloque '+contractRecordedLocation(r.doc).block+' solar '+contractRecordedLocation(r.doc).number:'',
-   ...r.lots.flatMap(l=>['etapa '+l.stage,'bloque '+l.block,'solar '+num(l),l.id])].join(' ')).includes(norm(state.query))));}
+   ...r.lots.flatMap(l=>['etapa '+l.stage,'bloque '+l.block,'solar '+num(l),l.id])].join(' ')).includes(query)));}
  function contractRecordedLocation(doc){
   const s=doc?.structured||{};
   return {stage:val(s.stage),block:val(s.block),number:val(s.number)};
@@ -196,18 +216,17 @@
  setInterval(()=>{void refreshD1Usage();},60000);
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')void refreshD1Usage();});
 
- function paintConnectionDuck(pin,offline){
-  let duck=pin.parentElement.querySelector('.ct-connection-duck');
+ function paintConnectionDuck(pin,offline,tools=pin.parentElement){
+  let duck=tools.querySelector('.ct-connection-duck');
   if(!duck){
    duck=document.createElement('span');duck.className='ct-connection-duck';
    duck.setAttribute('role','img');
    duck.innerHTML='<span class="ct-duck-body" aria-hidden="true"></span><span class="ct-duck-head" aria-hidden="true"></span><span class="ct-duck-foot" aria-hidden="true"></span><span class="ct-duck-foot ct-duck-foot-back" aria-hidden="true"></span>';
-   pin.before(duck);
+   if(pin.parentElement===tools)pin.before(duck);else tools.prepend(duck);
   }
   duck.dataset.state=offline?'offline':'online';
   duck.title=offline?'Sin conexión a internet':'Con conexión a internet';
   duck.setAttribute('aria-label',duck.title);
-  const tools=pin.parentElement;
   if(tools.querySelector('[data-ct-new-contract]'))return;
   const shortcut=document.createElement('button');
   shortcut.type='button';
@@ -231,10 +250,10 @@
   if(!el){
    el=document.createElement('button');el.type='button';el.className='ct-activation-pin';
    el.innerHTML='<span class="ct-pin-symbol" aria-hidden="true">▂▄▆</span><span>PIN</span><strong data-ct-pin-value>— — — —</strong>';
-   el.onclick=()=>{void refreshActivationPin(true);};tools.prepend(el);
+   el.onclick=()=>{void refreshActivationPin(true);};(tools.querySelector('[data-lg-system-indicators]')||tools).prepend(el);
   }
   const offline=navigator.onLine===false;
-  paintConnectionDuck(el,offline);
+  paintConnectionDuck(el,offline,tools);
   const paused=typeof cloudD1Paused==='function'&&cloudD1Paused();
   const pending=typeof cloudQueue!=='undefined'&&Boolean(cloudQueue&&(cloudQueue.pending||cloudQueue.latest!==cloudQueue.confirmed));
   const valid=pinCache&&pinCache.deadline>performance.now();
@@ -390,7 +409,7 @@
  contractsPage=function(){
   const rid=residence().id;
   if(state.residence!==rid)Object.assign(state,{residence:rid,query:'',stage:'all',block:'all',solar:'all',status:'all',page:1});
-  const all=makeRows(),stages=distinct(all.flatMap(r=>r.lots.map(l=>val(l.stage))));
+  const lookups=contractListLookups(),all=makeRows(lookups),stages=distinct(all.flatMap(r=>r.lots.map(l=>val(l.stage))));
   const stageRows=all.filter(r=>locationMatch(r,'stage',state.stage));
   const blocks=distinct(stageRows.flatMap(r=>r.lots.map(l=>val(l.block))));
   if(state.block!=='all'&&!blocks.includes(state.block))state.block='all';
@@ -419,24 +438,24 @@
   const table='<section class="card"><div class="panel-table-head"><h2>'+(state.status==='voided'?'Contratos anulados':'Registro de contratos')+'</h2><span class="sm muted">'+list.length+' resultado(s)</span></div>'+
     '<div class="table-scroll ct-scroll" role="region" aria-label="Tabla de contratos" tabindex="0"><table class="ct-table"><thead><tr>'+
     '<th>N.º contrato / ficha</th><th>Cliente</th><th>Terreno (etapa / bloque / solar)</th><th>Fecha / registro</th><th>Monto (L)</th><th>Estado</th><th>Fecha y hora de ingreso</th><th>Acciones</th></tr></thead><tbody>'+
-    subset.map(r=>'<tr><td class="strong">'+(r.type==='doc'?esc(r.doc.number||r.id):'—'+ '<small class="ct-more">Venta '+esc(r.id)+'</small>')+'</td>'+
+    subset.map(r=>{const stamp=ctEntryStamp(r.doc);return '<tr><td class="strong">'+(r.type==='doc'?esc(r.doc.number||r.id):'—'+ '<small class="ct-more">Venta '+esc(r.id)+'</small>')+'</td>'+
       '<td>'+esc(r.client?.name||r.doc?.structured?.name||'Cliente por completar')+'</td>'+
       '<td>'+where(r)+'</td><td>'+(r.date&&/^\d{4}-\d{2}-\d{2}/.test(String(r.date))?fmtDate(String(r.date).slice(0,10)):'—')+'</td>'+
       '<td class="tabular">'+(r.amount==null||r.amount===''||!Number.isFinite(Number(r.amount))?'—':money(Number(r.amount)))+'</td>'+
-      '<td><span class="ct-state ct-'+r.status+'">'+esc(statuses[r.status])+'</span></td><td class="ct-entry-stamp"><strong>'+esc(ctEntryStamp(r.doc).day)+'</strong><small>'+esc(ctEntryStamp(r.doc).time)+'</small></td><td class="ct-actions">'+actions(r)+'</td></tr>').join('')+
+      '<td><span class="ct-state ct-'+r.status+'">'+esc(statuses[r.status])+'</span></td><td class="ct-entry-stamp"><strong>'+esc(stamp.day)+'</strong><small>'+esc(stamp.time)+'</small></td><td class="ct-actions">'+actions(r)+'</td></tr>';}).join('')+
     '</tbody></table>'+(subset.length?'':'<p class="empty">No hay contratos con los filtros seleccionados.</p>')+'</div>'+
     '<footer class="ct-pagination"><span>Mostrando '+(list.length?start+1:0)+' a '+(start+subset.length)+' de '+list.length+'</span>'+
     '<div><button class="btn btn-outline btn-sm" data-ct-page="'+(state.page-1)+'" '+(state.page<=1?'disabled':'')+'>Anterior</button>'+
     '<span>Página '+state.page+' de '+pages+'</span>'+
     '<button class="btn btn-outline btn-sm" data-ct-page="'+(state.page+1)+'" '+(state.page>=pages?'disabled':'')+'>Siguiente</button></div></footer></section>';
-  const assignments=(db.lots||[]).filter(l=>l.residenceId===rid&&l.ownerClientId&&getClient(l.ownerClientId)).sort((a,b)=>val(getClient(a.ownerClientId).name).localeCompare(val(getClient(b.ownerClientId).name),'es-HN')||val(a.stage).localeCompare(val(b.stage),'es-HN',{numeric:true}));
+  const assignments=(db.lots||[]).filter(l=>l.residenceId===rid&&l.ownerClientId&&lookups.client(l.ownerClientId)).sort((a,b)=>val(lookups.client(a.ownerClientId).name).localeCompare(val(lookups.client(b.ownerClientId).name),'es-HN')||val(a.stage).localeCompare(val(b.stage),'es-HN',{numeric:true}));
   const tools='<details class="card ct-tools"><summary>Más herramientas de contratos</summary><p class="sm muted">Estas operaciones conservan las fichas, los pagos y las medidas actuales.</p>'+
     '<div class="ct-tool-actions"><button class="btn btn-outline" data-contract-owner-manual>Ficha de contrato manual</button>'+
     '<button class="btn btn-outline" data-contract-owner-open>Asignar solares a un cliente</button>'+
     '<button class="btn btn-outline" data-action="contract-scan-choose">Escanear contrato (solo texto)</button>'+
     '<button class="btn btn-outline" data-contract-rebuild-open>Preparar limpieza de clientes</button>'+
     '<button class="btn btn-outline" data-page="residences">Administrar residenciales</button></div>'+
-    (typeof annexPlansMarkup==='function'?annexPlansMarkup(residence()):'')+    '<details style="margin:12px 0"><summary>Solares asignados a clientes ('+assignments.length+')</summary>'+    '<div class="table-scroll"><table><thead><tr><th>Cliente</th><th>Etapa</th><th>Bloque</th><th>Solar</th></tr></thead><tbody>'+    assignments.slice(0,70).map(l=>'<tr><td>'+esc(getClient(l.ownerClientId).name)+'</td><td>'+esc(l.stage||'—')+'</td><td>'+esc(l.block||'—')+'</td><td>'+esc(num(l))+'</td></tr>').join('')+'</tbody></table></div>'+    (assignments.length>70?'<p class="sm muted">Se muestran 70 registros; el resto continúa disponible en Clientes.</p>':'')+'</details>'+
+    (typeof annexPlansMarkup==='function'?annexPlansMarkup(residence()):'')+    '<details style="margin:12px 0"><summary>Solares asignados a clientes ('+assignments.length+')</summary>'+    '<div class="table-scroll"><table><thead><tr><th>Cliente</th><th>Etapa</th><th>Bloque</th><th>Solar</th></tr></thead><tbody>'+    assignments.slice(0,70).map(l=>'<tr><td>'+esc(lookups.client(l.ownerClientId).name)+'</td><td>'+esc(l.stage||'—')+'</td><td>'+esc(l.block||'—')+'</td><td>'+esc(num(l))+'</td></tr>').join('')+'</tbody></table></div>'+    (assignments.length>70?'<p class="sm muted">Se muestran 70 registros; el resto continúa disponible en Clientes.</p>':'')+'</details>'+
     '<p class="sm muted">Registrar una ficha no significa cobrar la prima. El crédito y los abonos se activan por separado.</p></details>';
   const releaseTools=typeof cloudUser!=='undefined'&&cloudUser?.role==='admin'?
     '<section class="card card-padding"><h3>Liberar solares sin contrato</h3>'+

@@ -60,7 +60,6 @@ export function buildPagesFiles(html, version, parser, bridge) {
     .replace('function collectionPage(){', 'function baseCollectionPage(){')
     .replace('function dashboard(){', 'function baseDashboard(){')
     .replace('function viewClient(id){', 'function baseViewClient(id){')
-    .replace('<button class="btn btn-outline" data-action="debt-csv">', '<button class="btn btn-primary" data-action="ledger-import">Importar Excel de pagos</button><button class="btn btn-outline" data-action="debt-csv">')
     .replace('function settingsPage(){return `${documentLogoSettings()}', 'function settingsPage(){return `${cadastreSettings()}${documentLogoSettings()}')
     .replace(/function solarSavedMeasurements\(l\)\{[^\n]+/, 'function solarSavedMeasurements(l){return officialMeasures(l)}')
     .replace('function residenceRoadMarkup(){let r=residence();', 'function residenceRoadMarkup(){let r=residence();if(r.officialPlan?.background||r.officialPlan?.backgroundKey){const box=r.officialPlan.viewBox;return `<image href="${esc(officialBackground(r))}" x="${box[0]}" y="${box[1]}" width="${box[2]}" height="${box[3]}" preserveAspectRatio="none"/>`;}')

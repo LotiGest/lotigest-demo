@@ -102,18 +102,23 @@ test('un conflicto 409 conserva la lectura que hace falta para conciliar antes d
  assert.equal(JSON.parse(context.cloudQueue.confirmed).company.name,'Remoto');
 });
 
-test('el indicador vive al lado de D1 y permanece rojo hasta confirmar los datos y documentos',()=>{
+test('el indicador permanece en la barra y sigue mostrando pendientes aunque D1 pase al menú de cuenta',()=>{
  const label={textContent:''},panel={hidden:true,style:{}};
  const button={dataset:{},attributes:{},setAttribute(key,value){this.attributes[key]=value;},querySelector:()=>label,
   getBoundingClientRect:()=>({bottom:40})};
- const tools={prepend(el){el.parentElement=this;}};
- const d1={parentElement:tools,after(el){this.nextElementSibling=el;el.parentElement=tools;}};
+ let painted;
+ const tools={prepend(el){painted=el;el.parentElement=this;}};
+ const accountDetails={};
+ const d1={parentElement:tools,after(el){painted=el;this.nextElementSibling=el;el.parentElement=tools;}};
  const context={cloudReady:true,cloudUser:{name:'qa',role:'admin'},cloudQueue:{latest:'nuevo',confirmed:'anterior'},
   navigator:{onLine:true},cloudBusy:false,cloudBlocked:false,cloudOffline:false,cloudD1Paused:()=>false,
-  document:{querySelector:()=>d1,getElementById:id=>id==='lotigest-cloud-status'?panel:d1.nextElementSibling,createElement:()=>button,addEventListener(){}},
+  document:{querySelector:selector=>selector==='.ct-d1-usage'?d1:tools,getElementById:id=>id==='lotigest-cloud-status'?panel:painted,createElement:()=>button,addEventListener(){}},
   window:{addEventListener(){}},Math};
  vm.createContext(context);vm.runInContext(scope("let cloudSyncMessage=", "function cloudStatus(")+"\ncloudAttachmentOwner='qa';cloudAttachmentCount=0;cloudPaintSync();",context);
  assert.equal(d1.nextElementSibling,button);assert.equal(button.dataset.state,'pending');assert.equal(label.textContent,'Pendiente');
+ d1.parentElement=accountDetails;delete d1.nextElementSibling;
+ vm.runInContext("cloudPaintSync();",context);
+ assert.equal(button.parentElement,tools);assert.equal(button.dataset.state,'pending');
  assert.equal(panel.hidden,true);
  button.onclick();assert.equal(panel.hidden,false);assert.equal(panel.style.top,'48px');
  button.onclick();assert.equal(panel.hidden,true);
