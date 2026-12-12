@@ -2,8 +2,12 @@
 (function installFinanceDashboard(){
  let query='',kind='all';
  const originalMovements=financeMovements;
- financeMovements=function(){return originalMovements().map(e=>{
-  const source=e.id.startsWith('owner:')?(db.ownerPayments||[]).find(p=>'owner:'+p.id===e.id):(e.paymentId?db.payments.find(p=>p.id===e.paymentId):null);
+ // First match, identical to Array.find, but no full scan per receipt.
+ function fnFirstIndex(rows,key){const index=new Map();for(const row of rows){const id=key(row);if(!index.has(id))index.set(id,row);}return index;}
+ financeMovements=function(){
+  const owners=fnFirstIndex(db.ownerPayments||[],p=>'owner:'+p.id),payments=fnFirstIndex(db.payments||[],p=>p.id);
+  return originalMovements().map(e=>{
+  const source=e.id.startsWith('owner:')?owners.get(e.id):(e.paymentId?payments.get(e.paymentId):null);
   const record=source||e,correlative=String(record.receiptReference||record.receiptRef||record.originalReceiptRef||(source?'':e.reference)||'');
   return {...e,voidedAt:record.voidedAt||(['voided','cancelled'].includes(record.status)?'anulado':null),reference:correlative,correlative};
  }).filter(e=>validSolarDate(String(e.date||''))&&Number.isFinite(Number(e.amount))&&Number(e.amount)>0);};

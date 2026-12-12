@@ -163,11 +163,23 @@
    return {data,lot,status,rs};
   };
  }
+ // Reuse lookups only during a synchronous read/render. Never retain across payments.
+ function cpReadPass(run){
+  if(renderLookups)return run();
+  const previous=renderLookups,previousTotals=renderPaymentTotals,previousSchedules=renderSchedules;
+  renderLookups=new Map();renderPaymentTotals=new Map();renderSchedules=new Map();
+  try{return run();}finally{renderLookups=previous;renderPaymentTotals=previousTotals;renderSchedules=previousSchedules;}
+ }
  const lookupRender=render;
- render=function(){
-  const previous=renderLookups,previousTotals=renderPaymentTotals,previousSchedules=renderSchedules;renderLookups=new Map();renderPaymentTotals=new Map();renderSchedules=new Map();
-  try{return lookupRender.apply(this,arguments);}finally{renderLookups=previous;renderPaymentTotals=previousTotals;renderSchedules=previousSchedules;}
- };
+ render=function(...args){return cpReadPass(()=>lookupRender.apply(this,args));};
+ if(typeof renderOwnerCustomers==='function'){
+  const basePicker=renderOwnerCustomers;
+  renderOwnerCustomers=function(...args){return cpReadPass(()=>basePicker.apply(this,args));};
+ }
+ if(typeof renderPaymentResults==='function'){
+  const baseResults=renderPaymentResults;
+  renderPaymentResults=function(...args){return cpReadPass(()=>baseResults.apply(this,args));};
+ }
   const oldRender=render;let lastPage=page;render=function(){const root=document.getElementById('modal-root');if(root?.closest('#app'))document.body.append(root);if(lastPage==='payments'&&page!=='payments'&&document.querySelector('#modal-root .lg-payment-modern'))closeModal();oldRender();refreshMessageBell();if(page!=='payments')cpPaymentSummary=false;if(page==='payments'&&!cpPaymentSummary&&!document.querySelector('#modal-root .modal-cover')&&document.querySelector('.lotigest-shell'))newPayment(null,false);lastPage=page;decorate();if(page==='payments'&&document.querySelector('#modal-root .lg-payment-modern')&&(!matchMedia('(max-width:700px)').matches||root?.querySelector('.pm-reference-payment'))){if(matchMedia('(max-width:700px)').matches)document.body.prepend(root);else document.querySelector('.workspace')?.append(root);}};
   document.addEventListener('click',e=>{const b=e.target.closest('[data-cp-tab],[data-cp-template],[data-cp-preview],[data-cp-confirm-sent],[data-cp-open-message]');if(!b)return;
    if(b.dataset.cpConfirmSent){const row=drafts().find(r=>r.id===b.dataset.cpConfirmSent);if(!row||row.status!=='whatsapp-opened')return;try{putMessage({...row,status:'sent-manual',sentAt:new Date().toISOString()});closeModal();render();toast('Envío confirmado por el usuario.');}catch(err){toast(err.message,'error');}return;}

@@ -41,10 +41,18 @@
  if(typeof lotigestPrimaStatus==='function'){
   const prior=lotigestPrimaStatus;
   let pickerScope=null;
+  // Build the same membership once for this synchronous picker render.
+  function ccPrimaLotIndex(state,rid){
+   const byClient=new Map(),lots=new Map((state.lots||[]).filter(l=>l.residenceId===rid).map(l=>[l.id,l]));
+   const add=(id,lot)=>{if(!byClient.has(id))byClient.set(id,new Set());byClient.get(id).add(lot);};
+   for(const l of lots.values())add(l.ownerClientId,l.id);
+   for(const s of state.sales||[])if(lots.has(s.lotId))add(s.clientId,s.lotId);
+   return byClient;
+  }
   lotigestPrimaStatus=function(clientId,rid,selectedLotIds){
    if(pickerScope?.original===db&&pickerScope.rid===rid){
     const original=db;db=pickerScope.scope;
-    try{return prior(clientId,rid,selectedLotIds);}finally{db=original;}
+    try{return prior(clientId,rid,selectedLotIds??[...(pickerScope.lotIndex.get(clientId)||[])]);}finally{db=original;}
    }
    return withContractPaymentView(rid,()=>prior(clientId,rid,selectedLotIds));
   };
@@ -55,7 +63,8 @@
    renderOwnerCustomers=function(...args){
     const original=db,rid=residence().id,previous=pickerScope;
     try{
-     pickerScope={original,rid,scope:withContractPaymentView(rid,()=>db)};
+     const scope=withContractPaymentView(rid,()=>db);
+     pickerScope={original,rid,scope,lotIndex:ccPrimaLotIndex(scope,rid)};
      return renderPicker.apply(this,args);
     }finally{pickerScope=previous;}
    };
