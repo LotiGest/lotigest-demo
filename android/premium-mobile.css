@@ -105,3 +105,11 @@ html.lg-android-preview body.lotigest-dark [data-lg-android-many]{background:#3e
  html.lg-android-preview body #modal-root :is(.lg-payment-modern,.lg-multi-date-modal) :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select){font-size:16px}
  html.lg-android-preview body #modal-root .pm-picker-results button{min-height:48px;white-space:normal;overflow-wrap:anywhere}
 }
+
+/* Same web components, mobile-only sizing. GPS editor stays separate. */
+@media screen and (max-width:700px){
+ html.lg-android-preview #app .lg-dashboard-solar #lg-dashboard-solar-preview{height:clamp(180px,55vw,260px)!important}
+ html.lg-android-preview #app .lg-dashboard-solar .lg-dashboard-solar-legend{font-size:11px;gap:6px 10px}
+ html.lg-android-preview #app .lg-dashboard-solar .card-header{gap:6px;padding:12px}
+}
+html.lg-android-preview [data-lg-nav-performance] summary{cursor:pointer;font-weight:700}

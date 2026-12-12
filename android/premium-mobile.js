@@ -1,6 +1,36 @@
 // Acceso móvil al mismo flujo de varios abonos, sin copiar el motor financiero.
 (()=>{
  document.documentElement.classList.add('lg-android-preview','lg-fluid-mode');
+ // Measure real click-to-render plus the next paint opportunity; no stored client data.
+ const navSamples=new Map();let navigation=null,navSequence=0;
+ const clock=()=>performance.now();
+ document.addEventListener('click',event=>{
+  const link=event.target.closest?.('[data-page]');
+  if(!link||link.disabled||!link.dataset.page)return;
+  navigation={id:++navSequence,page:link.dataset.page,start:clock()};
+ },true);
+ function finishNavigation(){
+  if(!navigation||typeof page!=='string'||navigation.page!==page)return;
+  const sample=navigation;navigation=null;
+  const record=()=>{if(sample.id!==navSequence||page!==sample.page||document.visibilityState==='hidden')return;
+   const elapsed=Math.round(clock()-sample.start);
+   navSamples.set(sample.page,{page:sample.page,ms:elapsed});
+   window.__lgAndroidNavigationTimes=Array.from(navSamples.values());
+  };
+  if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>requestAnimationFrame(record));
+ }
+ function renderPerformance(){
+  if(typeof page==='undefined'||page!=='settings'||typeof cloudReady==='undefined'||!cloudReady)return;
+  const root=document.querySelector('.workspace-inner');if(!root||root.querySelector('[data-lg-nav-performance]'))return;
+  const section=document.createElement('details');section.className='card card-padding';section.dataset.lgNavPerformance='';
+  const title=document.createElement('summary');title.textContent='Rendimiento de paneles';
+  const body=document.createElement('div');
+  const draw=()=>{body.replaceChildren();const note=document.createElement('p');note.textContent='Objetivo: 400 ms. Última medición local por panel, desde clic hasta la siguiente oportunidad de pintura. No mide sincronización ni guardado.';body.append(note);
+   for(const row of navSamples.values()){const line=document.createElement('p');line.textContent=(typeof pages!=='undefined'?pages[row.page]?.[0]||row.page:row.page)+': '+row.ms+' ms'+(row.ms<=400?' · dentro del objetivo':' · requiere optimización');body.append(line);}
+   if(!navSamples.size){const empty=document.createElement('p');empty.textContent='Abre otros paneles para obtener mediciones.';body.append(empty);}
+  };
+  section.addEventListener('toggle',()=>{if(section.open)draw();});section.append(title,body);root.append(section);
+ }
  let biometricPort=null;
  window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data==='LOTIGEST_BIOMETRIC_PORT'&&e.ports.length){biometricPort=e.ports[0];decorateSecurity();}});
  function decorateSecurity(){
@@ -14,7 +44,7 @@
   card.append(title,info,btn);root.prepend(card);
  }
  function decorateAndroid(){
-  decorateSecurity();
+  decorateSecurity();renderPerformance();
   if(typeof page==='undefined'||page!=='dashboard'||typeof cloudReady==='undefined'||!cloudReady||typeof cloudUser==='undefined'||cloudUser?.role!=='admin')return;
   const actions=document.querySelector('.workspace-inner .page-head .head-actions');
   if(!actions||actions.querySelector('[data-lg-android-many]'))return;
@@ -29,7 +59,7 @@
    const started=performance.now();const result=original.apply(this,args);decorateAndroid();
    const elapsed=performance.now()-started;
    if(typeof page==='string'){window.__lgAndroidRenderTime={page,ms:Math.round(elapsed)};}
-   return result;
+   finishNavigation();return result;
   };
  }
  decorateAndroid();

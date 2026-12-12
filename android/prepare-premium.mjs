@@ -1,6 +1,11 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 const target='android-out/assets/site/index.html';
 const html=readFileSync(target,'utf8');
+// Reject any package that would reintroduce the satellite GPS in Home.
+const dashboardStart=html.indexOf('function dashboard(){'),dashboardEnd=html.indexOf('function initials(',dashboardStart);
+if(dashboardStart<0||dashboardEnd<0)throw Error('Missing dashboard');
+const dashboard=html.slice(dashboardStart,dashboardEnd);
+if(dashboard.includes('id="geo-map"')||!dashboard.includes('dashboardSolarPreview()'))throw Error('Dashboard must use the real solar plan, not GPS');
 const css=readFileSync('android/premium-mobile.css','utf8');
 const js=readFileSync('android/premium-mobile.js','utf8');
 if(!html.includes('</head>')||!html.includes('</body>'))throw Error('No se encuentra la estructura de LOTIGEST.');

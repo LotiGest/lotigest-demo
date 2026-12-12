@@ -7,3 +7,6 @@ Compilación: workflow LOTIGEST Android preview. Artifact ZIP contiene APK firma
 
 ## Acceso biométrico (prueba 6)
 Tras entrar con la cuenta, Configuración permite activar/desactivar la protección local con autenticación Android. La aplicación bloquea el acceso al iniciar y tras más de 60 segundos fuera de primer plano. No guarda contraseñas nuevas ni reemplaza la sesión del servidor. El rostro debe ser reconocido como biometría fuerte por Android 11+, de lo contrario usa huella o código del dispositivo. La prueba 6 tiene otro identificador para no borrar datos de las pruebas anteriores. No está medida en teléfono real. No introducir pagos reales antes de verificar sincronización y disponer de firma estable.
+
+## Prueba 7 — interfaz web compartida y fluidez
+Conserva la compilación web incorporada, con ajustes de tamaño y biometría exclusivos del dispositivo. Inicio muestra el plano de solares compacto; el GPS queda fuera del panel. Los cálculos de cuotas reutilizan fecha, cliente y solar por lectura. Configuración muestra mediciones locales de clic hasta oportunidad de pintura, con objetivo de 400 ms (no garantizado). No es una prueba de guardado ni de red. Cada APK de prueba sigue teniendo identificador y firma independientes: no desinstalar versiones con cambios pendientes.

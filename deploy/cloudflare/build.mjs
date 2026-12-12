@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { buildPagesFiles } from './pages-files.mjs';
 import { installOcrAssets } from './ocr-assets.mjs';
 import { replaceDashboardGps } from './dashboard-solar-preview.mjs';
+import { optimizeNavigationReads } from './navigation-reads.mjs';
 
 const controlPanelsCss=await readFile(new URL('./control-panels.css',import.meta.url),'utf8');
 const contractNumbersJs=(await readFile(new URL('../../contract-numbers.mjs',import.meta.url),'utf8')).replace(/export /g,'');
@@ -13,7 +14,7 @@ const out = new URL('cloudflare-pages/', root);
 const [sourceHtml, version, parser] = await Promise.all(
   ['prueba-diseno-v08.html', 'version.json', 'payment-fields.mjs'].map(path => readFile(new URL(path, root), 'utf8'))
 );
-const html=replaceDashboardGps(correctStage2CommercialHtml(sourceHtml));
+const html=optimizeNavigationReads(replaceDashboardGps(correctStage2CommercialHtml(sourceHtml)));
 const contractOwnerRead=(await readFile(new URL('contract-owner-payments.mjs',new URL('../../',import.meta.url)),'utf8')).replace(/export /g,'');
 const installmentStatus=(await readFile(new URL('installment-status.mjs',root),'utf8')).replace(/export /g,'');
 const accountModuleBridge=(await readFile(new URL('account-modules.mjs',root),'utf8')).replace(/^export /gm,'');
