@@ -131,3 +131,23 @@ test('premium: el repintado de saldo se agrupa sin alterar el importe del borrad
   assert.equal(w.paymentDraft.amounts.S1,100);
  }finally{dom.window.close();}
 });
+
+
+test('abonos varios: el índice visual encuentra la tarjeta nueva después de reconstruir filas',async()=>{
+ const source=await readFile(new URL('./multi-date-abonos-ui.js',import.meta.url),'utf8');
+ const start=source.indexOf('const mdCardCache=new WeakMap();'),end=source.indexOf('const mdText=',start);
+ assert.ok(start>=0&&end>start);
+ const dom=new JSDOM('<div id="md-abonos-list"><div data-md-row="r1">Original</div></div>',{runScripts:'outside-only'});
+ try{
+  const w=dom.window,d=w.document;
+  const api=w.eval(source.slice(start,end)+';({mdCard,mdCardCache})');
+  const row={id:'r1'},list=d.getElementById('md-abonos-list');
+  const first=api.mdCard(row,list);
+  assert.equal(api.mdCard(row,list),first);
+  list.innerHTML='<div data-md-row="r1">Nuevo</div>';
+  assert.notEqual(api.mdCard(row,list),first);
+  assert.equal(api.mdCard(row,list).textContent,'Nuevo');
+  list.replaceChildren();
+  assert.equal(api.mdCard(row,list),null);
+ }finally{dom.window.close();}
+});
