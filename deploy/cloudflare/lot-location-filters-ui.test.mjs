@@ -15,7 +15,8 @@ function boot(){
   {id:'E2-I-3',residenceId:'r',stage:2,block:'I',sourceNumber:'3'},
   {id:'E2-B-2',residenceId:'r',stage:2,block:'B',sourceNumber:'2'}
  ];
- w.db={lots};
+ w.db={lots,sales:[],clients:[]};
+ w.filter='';w.inventoryKindFilter='all';w.inventoryStatusFilter='all';w.lgInventoryOrder='default';
  w.page='lots';
  w.inventoryBlockFilter='all';
  w.selectedLot=null;
@@ -24,14 +25,15 @@ function boot(){
  w.getLot=id=>w.db.lots.find(l=>l.id===id);
  w.esc=x=>String(x??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
  w.lotsPage=()=>{
-   const visible=w.db.lots.filter(l=>w.inventoryBlockFilter==='all'||w.inventoryBlockFilter===l.block);
+   const view=w.lotInventoryWindow(w.db.lots.filter(l=>(w.inventoryBlockFilter==='all'||w.inventoryBlockFilter===l.block)&&(!w.filter||l.id.includes(w.filter))));
+   const visible=view.rows;
    const active=visible.find(l=>l.id===w.selectedLot)||visible[0];
    return '<div class="card"><label>Bloque<select id="inventory-block"><option value="all">Todos</option>'+
      [...new Set(w.db.lots.map(l=>l.block))].map(b=>'<option value="'+b+'">'+b+'</option>').join('')+
-     '</select></label></div><div class="page-cols"><div class="card"><div class="panel-table-head"><h2>Terrenos del inventario ('+visible.length+')</h2></div>'+
+     '</select></label></div><div class="page-cols"><div class="card"><div class="panel-table-head"><h2>Terrenos del inventario ('+view.total+')</h2></div>'+
      '<div class="table-scroll"><table><thead><tr><th>Código / número</th><th>Bloque</th></tr></thead><tbody>'+
      visible.map(l=>'<tr><td>'+l.id+'</td><td><button data-action="view-lot" data-id="'+l.id+'">Ver</button></td></tr>').join('')+
-     '</tbody></table></div></div><aside class="detail-panel">'+(active?'Ficha '+active.id:'Sin terreno')+'</aside></div>';
+     '</tbody></table></div>'+view.pager+'</div><aside class="detail-panel">'+(active?'Ficha '+active.id:'Sin terreno')+'</aside></div>';
  };
  w.render=()=>{w.document.querySelector('#app').innerHTML=w.lotsPage();};
  w.document.addEventListener('change',event=>{
@@ -88,5 +90,32 @@ test('Limpiar ubicación restaura todos los terrenos sin perder el filtro existe
   assert.equal(w.document.querySelector('#inventory-block').value,'all');
   assert.equal(w.document.querySelector('#inventory-solar').value,'all');
   assert.equal(visible(w).length,5);
+ }finally{close();}
+});
+
+
+test('Paginar mantiene el total, permite encontrar un solar de otra página y ordena antes de dividir',()=>{
+ const {w,close}=boot();
+ try{
+  w.db.lots=Array.from({length:120},(_,i)=>({id:'LOT-'+(i+1),residenceId:'r',stage:i<60?1:2,block:'A',sourceNumber:String(i+1)}));
+  w.render();
+  const before=JSON.stringify(w.db);
+  assert.equal(visible(w).length,50);
+  assert.match(w.document.querySelector('.panel-table-head').textContent,/120/);
+  w.document.querySelector('[data-lg-inventory-step="1"]').click();
+  assert.equal(visible(w)[0],'LOT-51');
+  w.document.querySelector('[data-lg-inventory-step="1"]').click();
+  assert.equal(visible(w).at(-1),'LOT-120');
+  assert.equal(visible(w).length,20);
+  w.lgInventoryOrder='block-za';w.render();
+  assert.equal(visible(w)[0],'LOT-120');
+  select(w,'inventory-stage','2');
+  select(w,'inventory-solar','110');
+  assert.deepEqual(visible(w),['LOT-110']);
+  assert.match(w.document.querySelector('.detail-panel').textContent,/LOT-110/);
+  w.document.querySelector('#inventory-location-clear').click();
+  w.filter='LOT-109';w.render();
+  assert.deepEqual(visible(w),['LOT-109']);
+  assert.equal(JSON.stringify(w.db),before);
  }finally{close();}
 });

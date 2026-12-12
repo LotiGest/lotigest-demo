@@ -1,9 +1,11 @@
 // Filtros combinados del inventario: etapa, bloque y solar.
 // Solo modifica la vista, nunca altera ventas, solares ni registros persistidos.
+var lotInventoryWindow;
 (function installLotLocationFilters(){
   const selection={stage:'all',solar:'all'};
   const compare=new Intl.Collator('es-HN',{numeric:true,sensitivity:'base'});
-  let lastResidence=null;
+  const pageSize=50;
+  let lastResidence=null,pageIndex=0,previousFilters='',previousSelection=null;
   const value=v=>String(v??'').trim();
   const number=v=>value(v).toUpperCase().replace(/^0+(?=\d)/,'');
   const stageOf=l=>value(l.stage)||'missing';
@@ -12,6 +14,36 @@
   const blockMatches=l=>inventoryBlockFilter==='all'||value(l.block)===value(inventoryBlockFilter);
   const solarMatches=l=>selection.solar==='all'||number(solarOf(l))===number(selection.solar);
   const option=(v,title,selected)=>'<option value="'+esc(v)+'"'+(selected?' selected':'')+'>'+esc(title)+'</option>';
+
+  lotInventoryWindow=function(rows){
+    const applicable=rows.filter(l=>stageMatches(l)&&solarMatches(l));
+    const sort=typeof lgInventoryOrder!=='undefined'?lgInventoryOrder:'default';
+    const signature=JSON.stringify([lastResidence,selection.stage,selection.solar,inventoryBlockFilter,inventoryStatusFilter,inventoryKindFilter,filter,sort]);
+    if(signature!==previousFilters){pageIndex=0;previousFilters=signature;}
+    if(sort!=='default'){
+      const names=new Map(db.clients.map(c=>[c.id,c.name||'']));
+      const sales=new Map();
+      for(const sale of db.sales)if(!sales.has(sale.lotId))sales.set(sale.lotId,sale.clientId);
+      const owners=new Map();
+      for(const doc of db.ownershipStatements||[])for(const ref of doc.references||[])if(ref.lotId&&!owners.has(ref.lotId))owners.set(ref.lotId,doc.clientId);
+      const ranked=applicable.map(l=>({lot:l,label:sort.startsWith('block-')?[l.block,l.stage,l.sourceNumber||l.id].join(' / '):names.get(l.ownerClientId||sales.get(l.id)||owners.get(l.id))||''}));
+      ranked.sort((a,b)=>!a.label?Number(Boolean(b.label)):!b.label?-1:compare.compare(a.label,b.label)*(sort.endsWith('za')?-1:1));
+      ranked.forEach((r,i)=>{applicable[i]=r.lot;});
+    }
+    if(selectedLot!==previousSelection){
+      const index=applicable.findIndex(l=>l.id===selectedLot);
+      if(index>=0)pageIndex=Math.floor(index/pageSize);
+      previousSelection=selectedLot;
+    }
+    const total=applicable.length;
+    pageIndex=Math.max(0,Math.min(pageIndex,Math.ceil(total/pageSize)-1));
+    const from=pageIndex*pageSize,to=Math.min(total,from+pageSize);
+    const pager=total<=pageSize?'':'<nav aria-label="Páginas de terrenos" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 16px">'+
+     '<button type="button" class="btn btn-outline btn-sm" data-lg-inventory-step="-1" '+(pageIndex===0?'disabled':'')+'>Anterior</button>'+
+     '<small role="status">'+(from+1)+'–'+to+' de '+total+'</small>'+
+     '<button type="button" class="btn btn-outline btn-sm" data-lg-inventory-step="1" '+(to===total?'disabled':'')+'>Siguiente</button></nav>';
+    return {rows:applicable.slice(from,to),total,pager};
+  };
 
   const priorLotsPage=lotsPage;
   lotsPage=function(){
@@ -41,52 +73,6 @@
     return original.replace(/<label>Bloque<select id="inventory-block">[\s\S]*?<\/select><\/label>/,controls);
   };
 
-  function apply(){
-    const app=document.getElementById('app');
-    if(!app)return;
-    const table=[...app.querySelectorAll('.table-scroll table')].find(t=>
-      (t.tHead?.textContent||'').includes('Código / número')&&
-      (t.tHead?.textContent||'').includes('Bloque'));
-    if(!table)return;
-    const rows=[...table.tBodies[0]?.rows||[]];
-    const matching=[];
-    for(const row of rows){
-      const id=row.querySelector('[data-action="view-lot"]')?.dataset.id;
-      const lot=id?getLot(id):null;
-      const keep=!!lot&&stageMatches(lot)&&solarMatches(lot);
-      row.hidden=!keep;
-      row.style.display=keep?'':'none';
-      if(keep)matching.push(id);
-    }
-    const title=table.closest('.card')?.querySelector('.panel-table-head h2');
-    if(title)title.textContent='Terrenos del inventario ('+matching.length+')';
-    const scroll=table.closest('.table-scroll');
-    scroll?.querySelector('[data-inventory-location-empty]')?.remove();
-    if(matching.length===0&&rows.length>0){
-      const notice=document.createElement('p');
-      notice.className='empty';
-      notice.dataset.inventoryLocationEmpty='true';
-      notice.textContent='No hay terrenos con esta combinación de etapa, bloque y solar.';
-      scroll?.appendChild(notice);
-    }
-    const detail=app.querySelector('.page-cols .detail-panel');
-    if(selection.stage!=='all'||selection.solar!=='all'){
-      if(matching.length===0){
-        if(detail)detail.innerHTML='<h3>Ficha del terreno</h3><p class="sm muted">No hay una ficha que coincida con los filtros seleccionados.</p>';
-      }else if(!matching.includes(selectedLot)){
-        selectedLot=matching[0];
-        render(); // Actualizar la ficha; la siguiente renderización ya tiene la selección correcta.
-      }
-    }
-  }
-
-  const priorRender=render;
-  render=function(){
-    const output=priorRender.apply(this,arguments);
-    if(page==='lots')apply();
-    return output;
-  };
-
   document.addEventListener('change',event=>{
     const id=event.target?.id;
     if(id==='inventory-block'){
@@ -103,6 +89,15 @@
     }
   },true);
   document.addEventListener('click',event=>{
+    const stepButton=event.target.closest?.('[data-lg-inventory-step]');
+    if(stepButton&&page==='lots'&&!stepButton.disabled){
+      const step=Number(stepButton.dataset.lgInventoryStep);
+      if(step===-1||step===1){pageIndex+=step;render();
+        (document.querySelector('[data-lg-inventory-step="'+step+'"]:not(:disabled)')||
+         document.querySelector('[data-lg-inventory-step]:not(:disabled)'))?.focus({preventScroll:true});
+      }
+      return;
+    }
     if(!event.target.closest?.('#inventory-location-clear'))return;
     selection.stage='all';
     selection.solar='all';

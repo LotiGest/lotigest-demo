@@ -1,7 +1,7 @@
 // Orden alfabético exclusivamente visual: nunca cambia el inventario ni los abonos en D1.
 // Instalado al final de los adaptadores, para conservar sus búsquedas y acciones.
 const lgReceiptPageSize=50,lgReceiptPosition={client:0,owner:0};
-let lgReceiptOrder='default';
+let lgReceiptOrder='default',lgInventoryOrder='default';
 function lgReceiptWindow(records,type,nameFor){
  const sorted=records.slice().sort((a,b)=>b.date.localeCompare(a.date));
  if(lgReceiptOrder!=='default'){
@@ -108,7 +108,7 @@ document.addEventListener('click',event=>{
       const mode=order[type];
       let nameFor;
       if(type==='clients'&&headers[0]==='nombre completo')nameFor=row=>row.cells[0]?.textContent||'';
-      else if(type==='lots'&&headers.includes('comprador / compra'))nameFor=mode.startsWith('block-')?blockName:buyerName;
+      else if(type==='lots'&&typeof lotInventoryWindow!=='function'&&headers.includes('comprador / compra'))nameFor=mode.startsWith('block-')?blockName:buyerName;
       else if(type==='payments'&&headers[0]==='cliente')nameFor=row=>row.cells[0]?.textContent||'';
       if(nameFor)reorder(tbody,Array.from(tbody.rows),nameFor,mode);
     }
@@ -147,6 +147,10 @@ document.addEventListener('click',event=>{
     const valid=['default','az','za',...(type==='lots'?['block-az','block-za']:[])];
     if(!valid.includes(select.value))return;
     order[type]=select.value;
+    if(type==='lots'&&typeof lotInventoryWindow==='function'){
+      lgInventoryOrder=select.value;render();
+      document.querySelector('[data-alphabetical-order="lots"]')?.focus({preventScroll:true});return;
+    }
     if(type==='receipts'){
       lgReceiptOrder=select.value;lgReceiptPosition.client=0;lgReceiptPosition.owner=0;
       render();
