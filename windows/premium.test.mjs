@@ -1,0 +1,7 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {JSDOM} from 'jsdom';
+const source=readFileSync(new URL('./premium.js',import.meta.url),'utf8');
+test('Windows conserva acciones y elimina solo el encabezado duplicado',()=>{
+ const dom=new JSDOM('<main class="workspace-inner"><div class="page-head"><div class="head-actions"></div></div><details class="lg-panel-fold"><summary>Ventas</summary><div class="card"><h2>Ventas</h2><button>Ver todas</button></div></details></main>',{runScripts:'outside-only'});
+ try{const w=dom.window;w.eval('var page="dashboard",cloudReady=true,cloudUser={role:"admin"},calls=0;function render(){};window.lotigestMultiDate={openMulti(){calls++}};');w.eval(source);w.render();w.render();assert.equal(w.document.querySelectorAll('[data-lg-win-many]').length,1);assert.ok(w.document.querySelector('h2').hasAttribute('data-lg-win-duplicate-heading'));assert.ok(w.document.querySelector('.card button'));w.document.querySelector('[data-lg-win-many]').click();assert.equal(w.calls,1)}finally{dom.window.close()}
+});
+test('Windows no añade acciones de escritura a vendedores',()=>{const d=new JSDOM('<main class="workspace-inner"><div class="page-head"><div class="head-actions"></div></div></main>',{runScripts:'outside-only'});try{d.window.eval('var page="dashboard",cloudReady=true,cloudUser={role:"sales"};function render(){};');d.window.eval(source);assert.equal(d.window.document.querySelector('[data-lg-win-many]'),null)}finally{d.window.close()}});

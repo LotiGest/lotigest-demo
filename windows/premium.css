@@ -1,0 +1,69 @@
+/* Login uses its own complete light palette. The saved dashboard theme is independent. */
+html.lg-windows-desktop body #app .login-page[data-login-theme]{
+ color-scheme:light;
+ background:#f5f2e9!important;color:#183629!important;
+}
+html.lg-windows-desktop body #app .login-page[data-login-theme] .login-card{
+ background:#fffdf8!important;color:#183629!important;border-color:#d9d3c4!important;
+ box-shadow:0 4px 16px #18362914!important;
+ backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+html.lg-windows-desktop body #app .login-page[data-login-theme] .login-card :is(h2,.login-company,.field-label){
+ color:#183629!important;
+}
+html.lg-windows-desktop body #app .login-page[data-login-theme] :is(.welcome,.field-aux,.field-aux label,.field-aux span,.login-bottom,.demo-login-hint,.demo-login-hint .muted){
+ color:#496355!important;opacity:1!important;
+}
+html.lg-windows-desktop body #app .login-page[data-login-theme] .login-card input:not([type=checkbox]){
+ color:#183629!important;-webkit-text-fill-color:#183629!important;background:#ffffff!important;
+ border:1px solid #81988a!important;border-radius:10px!important;
+ caret-color:#183629;opacity:1!important;min-height:48px;
+}
+html.lg-windows-desktop body #app .login-page[data-login-theme] .login-card input::placeholder{
+ color:#526b5d!important;-webkit-text-fill-color:#526b5d!important;opacity:1!important;
+}
+html.lg-windows-desktop body #app .login-page[data-login-theme] .login-card input:focus{
+ border-color:#21583e!important;outline:2px solid #21583e!important;outline-offset:1px;box-shadow:none!important;
+}
+html.lg-windows-desktop body #app .login-page[data-login-theme] .login-card input:-webkit-autofill{
+ -webkit-text-fill-color:#183629!important;box-shadow:0 0 0 1000px #ffffff inset!important;
+}
+html.lg-windows-desktop body #app .login-page[data-login-theme] .login-card input[type=checkbox]{accent-color:#21583e}
+html.lg-windows-desktop body #app .login-page[data-login-theme] .demo-login-hint{
+ background:#edf2e9!important;border:1px solid #cbd7cb!important;
+}
+html.lg-windows-desktop body #app .login-page[data-login-theme] .login-submit{
+ background:#21583e!important;color:#ffffff!important;border-color:#21583e!important;
+}
+html.lg-windows-desktop body #app .login-page[data-login-theme] .login-submit :is(span,svg){color:#ffffff!important}
+html.lg-windows-desktop body #app .login-page[data-login-theme] .login-card :is(.password-toggle,[data-password-toggle],button[aria-label*="contraseña"]){color:#21583e!important}
+html.lg-windows-desktop body #app .login-page[data-login-theme] .login-card :is([role=alert],.login-error){color:#a32132!important}
+html.lg-windows-desktop body #app .login-page[data-login-theme] :is(.lotigest-hero-logo,.login-top-symbol img){border-radius:18%;object-fit:contain}
+@media(max-width:880px){
+ html.lg-windows-desktop body #app .login-page[data-login-theme] .login-top-symbol{display:none!important}
+}
+
+/* Windows: minimalista, paleta premium, sin animaciones costosas. */
+html.lg-windows-desktop body:not(.lotigest-dark){
+ --canvas:#f5f2e9;--card:#fffdf8;--ink:#183629;--line:#e4dfd1;--green:#276044;--green-dark:#174330;--green-soft:#e9f1e6;
+ --cp-surface:#fffdf8;--cp-border:#e4dfd1;--cp-text:#183629;
+ background:#f5f2e9;
+}
+html.lg-windows-desktop body #app .lotigest-sidebar{background:#153b2b!important;border-color:#315843!important}
+html.lg-windows-desktop body #app .lg-nav .nav-btn.active{background:#86682e!important;border-color:#bfa568!important;color:#fff!important}
+html.lg-windows-desktop body:not(.lotigest-dark) #app .workspace{background:#f5f2e9}
+html.lg-windows-desktop body:not(.lotigest-dark) #app .lg-topbar{background:#fffdf8!important;border-color:#e4dfd1!important}
+html.lg-windows-desktop body:not(.lotigest-dark) #app .workspace-inner :is(.card,.stat-card,.fn-kpi,.settings-card){background:#fffdf8;border-color:#e4dfd1;box-shadow:none;border-radius:12px}
+html.lg-windows-desktop :is(.lotigest-sidebar,.lg-topbar,.lg-popup,.modal-cover,.lg-payment-modern,.lg-multi-date-modal,.lg-panel-fold){backdrop-filter:none!important;-webkit-backdrop-filter:none!important;animation:none!important;transition:none!important;box-shadow:none!important}
+html.lg-windows-desktop body:not(.lotigest-dark) #modal-root :is(.lg-payment-modern,.lg-multi-date-modal){background:#f5f2e9!important;color:#183629!important}
+html.lg-windows-desktop body:not(.lotigest-dark) #modal-root :is(.pm-card,.md-row,.pm-clientbox){background:#fffdf8!important;border-color:#e4dfd1!important;box-shadow:none!important}
+html.lg-windows-desktop body:not(.lotigest-dark) #modal-root .pm-card h3{background:#f1eee4!important;color:#183629!important}
+html.lg-windows-desktop body:not(.lotigest-dark) #modal-root :is(.lg-payment-modern,.lg-multi-date-modal) .modal-footer{background:#fffdf8!important;border-color:#e4dfd1!important}
+html.lg-windows-desktop body:not(.lotigest-dark) :is(#modal-root,#app .head-actions) .btn-primary{background:#21583e!important;color:white!important;border-color:#21583e!important}
+html.lg-windows-desktop body #app .workspace-inner .page-head h1{font-size:clamp(22px,2vw,30px);letter-spacing:-.025em}
+html.lg-windows-desktop [data-lg-win-many]{border-color:#bfa568;color:#5c461c;background:#f7ecd5}
+html.lg-windows-desktop body.lotigest-dark [data-lg-win-many]{background:#3e3420;color:#f2d994}
+html.lg-windows-desktop [data-lg-win-duplicate-heading]{display:none!important}
+@media(min-width:901px){
+ html.lg-windows-desktop body:has(.lotigest-sidebar .lg-nav [data-page="payments"]):not(:has(.lg-payment-modern)) .cp-floating{display:none!important}
+}

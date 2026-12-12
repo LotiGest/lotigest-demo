@@ -1,0 +1,10 @@
+import {readFileSync,writeFileSync} from 'node:fs';
+const path='cloudflare-pages/index.html';
+const html=readFileSync(path,'utf8'),css=readFileSync('windows/premium.css','utf8'),js=readFileSync('windows/premium.js','utf8');
+if(!html.includes('</head>')||!html.includes('</body>'))throw Error('Invalid LOTIGEST build');
+const icon=html.match(/<link rel="icon" href="data:image\/webp;base64,([A-Za-z0-9+/=]+)"/);
+if(!icon)throw Error('Premium icon missing');
+const bytes=Buffer.from(icon[1],'base64');if(bytes.subarray(8,12).toString()!=='WEBP')throw Error('Invalid icon');
+writeFileSync('windows/premium.webp',bytes);
+writeFileSync('cloudflare-pages/app-icon-premium.webp',bytes);
+writeFileSync(path,html.replaceAll('/app-icon-192.png','/app-icon-premium.webp').replace('</head>',()=>'<style id="lg-windows-premium">'+css+'</style></head>').replace('</body>',()=>'<script id="lg-windows-premium-ui">'+js+'</script></body>'));

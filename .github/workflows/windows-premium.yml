@@ -1,0 +1,45 @@
+name: LOTIGEST Windows Premium preview
+on:
+  push:
+    branches: [feature/windows-premium-desktop]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: npm run build
+      - run: node --test --test-force-exit tests/android-performance.test.mjs deploy/cloudflare/payment-entry-performance.test.mjs deploy/cloudflare/dashboard-solar-preview.test.mjs windows/premium.test.mjs
+      - run: node windows/prepare.mjs
+      - run: python -m pip install Pillow==12.0.0
+      - run: python -c "from PIL import Image; Image.open('windows/premium.webp').convert('RGBA').save('windows/lotigest.ico', sizes=[(16,16),(32,32),(48,48),(64,64),(96,96)])"
+      - shell: pwsh
+        run: Compress-Archive -Path cloudflare-pages/* -DestinationPath windows/site.zip -Force
+      - run: dotnet publish windows/LOTIGEST.csproj -c Release -r win-x64 --self-contained true -o windows-out
+      - shell: pwsh
+        run: |
+          if (!(Test-Path windows-out/LOTIGEST.exe)) { throw 'No EXE generated' }
+          Copy-Item windows/README.txt windows-out/LEEME.txt
+          Get-FileHash windows-out/LOTIGEST.exe -Algorithm SHA256 | Format-List | Out-File windows-out/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LOTIGEST-Windows-x64-preview
+          path: windows-out/
+          if-no-files-found: error
+          retention-days: 14
