@@ -89,18 +89,20 @@ submitMultiPayment=function(form){
   const draft=paymentDraft,d=Object.fromEntries(new FormData(form)),rows=planMultiPayment(draft,d);
   const originalRef=String(d.receiptRef||'').trim(),normalizedRef=lotigestOwnerPayments.requireReceiptCorrelativo(originalRef);
   if(lotigestOwnerPayments.findReceiptCorrelativo(db,originalRef))throw Error(lotigestOwnerPayments.receiptCorrelativoMessage(db,originalRef));
-  if(JSON.stringify(db)!==draft.snapshot||localStorage.getItem(STORAGE)!==draft.stored)
+  const previous=JSON.stringify(db);
+  if(previous!==draft.snapshot||localStorage.getItem(STORAGE)!==draft.stored)
    throw Error('Los datos cambiaron. Abre Registrar pago nuevamente para evitar duplicados.');
-  const reference=uid('RC'),next=JSON.parse(JSON.stringify(db)),stamp=new Date().toISOString();
+  const reference=uid('RC'),next=JSON.parse(previous),stamp=new Date().toISOString();
   const payments=rows.map((r,i)=>({...r,id:reference+'-'+(i+1),groupId:reference,date:d.date,
    concept:r.concept||String(d.concept||'Abono').trim().slice(0,300),
    method:String(d.method||'').trim().slice(0,80),receiptReference:originalRef,receiptReferenceNormalized:normalizedRef,recordedAt:stamp}));
   for(const payment of payments)payment.receiptInfo=buildReceiptInfo(payment,paidAmount(payment.saleId));
   next.payments.unshift(...payments);
   // Primero registrar en cola D1; si falla, no cambiar db ni dar un recibo inexistente.
-  cloudWrite(JSON.stringify(next));
+  const raw=JSON.stringify(next);
+  cloudWrite(raw);
   db=next;
-  draft.snapshot=JSON.stringify(db);
+  draft.snapshot=raw;
   draft.stored=localStorage.getItem(STORAGE);
   const sales=Object.keys(draft.amounts).map(getSale).filter(Boolean);
   const balanceAfter=money(sales.reduce((total,sale)=>total+Math.max(0,Math.round(balance(sale)*100)),0)/100);

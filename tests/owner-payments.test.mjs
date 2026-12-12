@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {createOwnerPayment,validateOwnerPayments,ownerStatementBalance,normalizeReceiptCorrelativo,requireReceiptCorrelativo,findReceiptCorrelativo,validateNewReceiptCorrelativos} from '../owner-payments.mjs';
+import {test} from 'node:test';import assert from 'node:assert/strict';import {createOwnerPayment,validateOwnerPayments,ownerStatementBalance,normalizeReceiptCorrelativo,requireReceiptCorrelativo,findReceiptCorrelativo,buildReceiptCorrelativoIndex,validateNewReceiptCorrelativos} from '../owner-payments.mjs';
 const base=()=>({version:3,company:{},residences:[{id:'R',name:'RESIDENCIAL'}],clients:[{id:'C',name:'PERSONA CON DOS SOLARES'},{id:'OTHER',name:'OTRA PERSONA'}],lots:[{id:'L1',block:'A',sourceNumber:'1',residenceId:'R',ownerClientId:'C'},{id:'L2',block:'A',sourceNumber:'2',residenceId:'R',ownerClientId:'C'}],sales:[],payments:[],historicalContracts:[],ownershipStatements:[{id:'DOC',clientId:'C',residenceId:'R',sourceName:'EXCEL.xlsx',references:[{block:'A',lot:1,lotId:'L1'},{block:'A',lot:2,lotId:'L2'}],documentedBalances:[{row:9,amountCents:100000}]}]});
 const draft=()=>({id:'OP-12345678-1234-4234-8234-123456789012',clientId:'C',residenceId:'R',date:'2026-01-15',method:'Efectivo',concept:'Abono',receiptRef:'00006159',reviewed:true,allocations:[{statementId:'DOC',referenceIndex:0,amount:100},{statementId:'DOC',referenceIndex:1,amount:200}]});
 test('registra un abono distribuido entre solares de la misma persona y no toca el historial ni duplica ingresos',()=>{const original=base(),d=draft(),r=createOwnerPayment(original,d);assert.equal(r.receipt.amountCents,30000);assert.equal(r.receipt.allocations.length,2);assert.equal(r.state.payments.length,0);assert.equal(r.state.ownerPayments.length,1);assert.equal(original.ownerPayments,undefined);validateOwnerPayments(r.state);assert.equal(ownerStatementBalance(r.state,r.state.ownershipStatements[0]),70000);const repeat=createOwnerPayment(r.state,d);assert.deepEqual(repeat,r);assert.throws(()=>createOwnerPayment(r.state,{...d,concept:'Cambió'}));});
@@ -51,4 +51,17 @@ test('los prefijos conservan unicidad entre mayúsculas y ceros',()=>{
  validateNewReceiptCorrelativos(before,next);
  assert.equal(findReceiptCorrelativo(next,'k0003501').id,'Q');
  assert.throws(()=>validateNewReceiptCorrelativos(next,{...next,payments:[...next.payments,{...p,id:'R',groupId:'RC-other',receiptReference:'k0003501'}]}),/ya está registrado/);
+});
+
+test('el índice de correlativos conserva el mismo alcance y precedencia que la comprobación individual',()=>{
+ const state={
+  payments:[{id:'V1',receiptReference:'ab0008'},{id:'V2',receiptReference:'AB8'},{id:'V3',receiptReferenceNormalized:'M0002'}],
+  ownerPayments:[{id:'O1',receiptReference:'AB8'},{id:'O2',originalReceiptRef:'00'},{id:'O3',receiptReferenceNormalized:'x00005'}],
+  historicalPayments:[{id:'H1',sourceRaw:{folio:'Z00003'}},{id:'H2',sourceRaw:{receiptRef:'X5'}},{id:'H3',receiptReference:'p?'},{id:'H4',receiptReference:'99999999999999999999'}]
+ };
+ const index=buildReceiptCorrelativoIndex(state);
+ for(const ref of ['ab08','M2','0','0000','X0000005','z3','p?','99999999999999999999','99999999999999999998','']){
+  assert.deepEqual(index.get(normalizeReceiptCorrelativo(ref))||null,findReceiptCorrelativo(state,ref),ref);
+ }
+ assert.deepEqual([...index.values()].map(x=>x.id),['V1','V3','O2','O3','H1','H4']);
 });

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {JSDOM} from 'jsdom';
 
 const js=readFileSync(new URL('./multi-date-abonos-ui.js',import.meta.url),'utf8');
 const css=readFileSync(new URL('./multi-date-abonos.css',import.meta.url),'utf8');
@@ -15,20 +16,20 @@ function fixture(){
   {id:'A1',date:'2026-11-20',dateText:'20 Noviembre 2026',amount:'6500',receiptRef:'00006159',photo:null,preview:null,status:'',expanded:true},
   {id:'A2',date:'',dateText:'',amount:'',receiptRef:'',photo:null,preview:null,status:'',expanded:false}
  ]};
- const list={innerHTML:''};
- const document={getElementById:id=>id==='md-abonos-list'?list:null};
+ const dom=new JSDOM('<div class="modal"><form id="md-abonos-form"><nav class="md-wizard-tabs"></nav><div id="md-abonos-list"></div></form></div>');
+ const document=dom.window.document,list=document.getElementById('md-abonos-list');
  const safe=x=>String(x??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
- let updates=0;
- const instance=new Function('mdState','mdSafe','mdToday','mdHumanDate','mdMoneyText','mdLastPaymentMarkup','db','document','mdRefresh','mdById','mdRoot',
-  js.slice(first,last)+'\n'+js.slice(renderStart,renderEnd)+'\nreturn {mdRowMarkup,mdRenderRows,mdExpandRow,mdToggleRow};')(
+ const helpers=js.slice(js.indexOf(' const mdText='),js.indexOf(' const mdById='));
+ const instance=new Function('mdState','mdSafe','mdToday','mdHumanDate','mdMoneyText','mdLastPaymentMarkup','db','document','mdRefresh','mdById','mdRoot','mdStage',
+  helpers+'\n'+js.slice(first,last)+'\n'+js.slice(renderStart,renderEnd)+'\nreturn {mdRowMarkup,mdRenderRows,mdExpandRow,mdToggleRow};')(
   state,safe,()=>'2026-11-23',date=>date,value=>Number(value).toLocaleString('en-US',{minimumFractionDigits:2}),
-  ()=>'',{},document,()=>updates++,id=>state.rows.find(row=>row.id===id),()=>null);
- return {state,list,instance,updates:()=>updates};
+  ()=>'',{},document,()=>{},id=>state.rows.find(row=>row.id===id),()=>document.getElementById('md-abonos-form'),'data');
+ return {state,list,instance,close:()=>dom.window.close()};
 }
-test('primera tarjeta abierta y segunda plegada como en el diseño aprobado',()=>{
- const x=fixture();x.instance.mdRenderRows();
+test('primera tarjeta abierta y segunda plegada como en el diseño aprobado',t=>{
+ const x=fixture();t.after(x.close);x.instance.mdRenderRows();
  assert.match(x.list.innerHTML,/id="md-row-body-A1"/);
- assert.match(x.list.innerHTML,/id="md-row-body-A2" hidden/);
+ assert.equal(x.list.querySelector("#md-row-body-A2").hidden,true);
  assert.match(x.list.innerHTML,/data-md-toggle-row="A1"/);
  assert.match(x.list.innerHTML,/aria-expanded="false"/);
  assert.match(x.list.innerHTML,/md-summary-ref[^>]*># 00006159/);
@@ -39,13 +40,15 @@ test('primera tarjeta abierta y segunda plegada como en el diseño aprobado',()=
  assert.equal((x.list.innerHTML.match(/data-md-field="amount"/g)||[]).length,2,'Montos siguen editables');
  assert.equal((x.list.innerHTML.match(/data-md-field="receiptRef"/g)||[]).length,2,'Correlativos siguen editables');
 });
-test('la tarjeta cambia con un clic y no pierde datos ni impide abrir otra',()=>{
- const x=fixture();x.instance.mdRenderRows();
+test('la tarjeta cambia con un clic y no pierde datos ni impide abrir otra',t=>{
+ const x=fixture();t.after(x.close);x.instance.mdRenderRows();
+ const first=x.list.querySelector('[data-md-row=A1]');
  x.instance.mdToggleRow('A2');
  assert.equal(x.state.rows[0].expanded,false);
  assert.equal(x.state.rows[1].expanded,true);
- assert.match(x.list.innerHTML,/id="md-row-body-A1" hidden/);
- assert.doesNotMatch(x.list.innerHTML,/id="md-row-body-A2" hidden/);
+ assert.equal(x.list.querySelector("#md-row-body-A1").hidden,true);
+ assert.equal(x.list.querySelector("#md-row-body-A2").hidden,false);
+ assert.equal(x.list.querySelector('[data-md-row=A1]'),first);
  x.instance.mdExpandRow('A1');
  assert.equal(x.state.rows[0].expanded,true);
  assert.equal(x.state.rows[1].expanded,false);

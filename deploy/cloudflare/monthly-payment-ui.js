@@ -43,8 +43,15 @@ const monthlyBaseShowModal=showModal;
 showModal=function(...args){const result=monthlyBaseShowModal(...args);monthlyRefresh();return result;};
 const monthlyBaseSelected=renderPaymentSelected;
 renderPaymentSelected=function(...args){const result=monthlyBaseSelected(...args);monthlyRefresh();return result;};
-document.addEventListener('input',event=>{if(event.target.closest?.('#multi-payment-form,#owner-abono-form,#manual-history-form'))monthlyRefresh();});
-document.addEventListener('change',event=>{if(event.target.closest?.('#multi-payment-form,#owner-abono-form,#manual-history-form'))monthlyRefresh();});
+// La cuota depende de los solares, no del monto, correlativo ni fecha escritos.
+ // El selector clásico ya repinta en renderPaymentSelected; aquí solo se atienden
+ // los controles que sí cambian los solares de la ficha manual o de propietario.
+ document.addEventListener('input',event=>{
+  if(event.target.matches?.('#owner-abono-form [data-owner-statement]'))monthlyRefresh();
+ });
+ document.addEventListener('change',event=>{
+  if(event.target.matches?.('#manual-history-form [data-manual-lot]'))monthlyRefresh();
+ });
 document.addEventListener('submit',event=>{
  const form=event.target;if(!['owner-abono-form','manual-history-form','multi-payment-form'].includes(form.id))return;
  try{

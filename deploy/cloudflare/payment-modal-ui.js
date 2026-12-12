@@ -89,12 +89,27 @@ function pmSales(){
 let pmSelectedMonth=null;
 const pmReadableDate=date=>new Intl.DateTimeFormat('es-HN',{day:'numeric',month:'long',year:'numeric',weekday:'long',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
 
-function pmReconciled(sales) {
- const asOf=businessToday(),payments=(db.payments||[]).filter(p=>!p.voidedAt&&!p.deletedAt&&!p.cancelledAt&&!['voided','cancelled'].includes(p.status)&&p.date<=asOf);
- const terms=installmentSalesFromContracts(sales,db.contractTexts,payments);
- const ledger=reconcileInstallments(terms,payments,asOf,installmentDueCents,(date,index)=>dateKey(addMonths(date,index)),{requireReference:true,repairExplicitAbonos:true});
- return {...ledger,rows:pmReportCurrentMonthFirst(ledger.rows,payments,asOf)};
-}
+// Un solo libro de cuotas por selección durante una actualización de pantalla.
+ // No persiste entre eventos: una modificación en el mismo arreglo se ve de inmediato.
+ let pmLedgerPass=null;
+ function pmWithLedgerPass(run){
+  if(pmLedgerPass)return run();
+  pmLedgerPass=[];
+  try{return run();}finally{pmLedgerPass=null;}
+ }
+ function pmReconciled(sales) {
+  const asOf=businessToday(),source=db.payments||[],documents=db.contractTexts;
+  const existing=pmLedgerPass?.find(entry=>entry.source===source&&entry.documents===documents&&entry.asOf===asOf&&entry.sales.length===sales.length&&entry.sales.every((sale,i)=>sale===sales[i]));
+  if(existing)return existing.ledger;
+  const ids=new Set(sales.map(s=>s.id));
+  // La conciliación aplica únicamente pagos de los solares seleccionados.
+  const payments=ids.size?source.filter(p=>ids.has(p.saleId)&&!p.voidedAt&&!p.deletedAt&&!p.cancelledAt&&!['voided','cancelled'].includes(p.status)&&p.date<=asOf):[];
+  const terms=installmentSalesFromContracts(sales,documents,payments);
+  const reconciled=reconcileInstallments(terms,payments,asOf,installmentDueCents,(date,index)=>dateKey(addMonths(date,index)),{requireReference:true,repairExplicitAbonos:true});
+  const ledger={...reconciled,rows:pmReportCurrentMonthFirst(reconciled.rows,payments,asOf)};
+  pmLedgerPass?.push({source,documents,asOf,sales:[...sales],ledger});
+  return ledger;
+ }
 function pmActualSchedule(sales){
  return pmReconciled(sales.filter(s=>s?.type==='credit'&&Number(s.months)>0)).rows;
 }
@@ -397,7 +412,7 @@ function pmFillSettlement(form){
   const ref=form.elements.receiptRef;ref?.focus();
  }catch(e){application.value='auto';toast(e.message,'error');}
 }
-function pmRepaintSales(){
+function pmRepaintSales(){return pmWithLedgerPass(()=>{
  const form=document.querySelector('#multi-payment-form');
  if(!form||pmActive!=='sale'||!form.closest('.lg-payment-modern'))return;
  pmIncludeClientSales();
@@ -497,7 +512,7 @@ function pmRepaintSales(){
  const calendar=document.getElementById('pm-calendar-body');if(calendar)pmCalendar(calendar,sales);
  pmReferenceRefresh(sales);
  pmLotBalancePreview();
-}
+});}
 // Diseño compacto: las secciones informativas conservan sus nodos y eventos.
 function pmFold(title,...nodes){
  const details=pmNode('details','pm-fold'),header=pmNode('summary','pm-fold-title',title);

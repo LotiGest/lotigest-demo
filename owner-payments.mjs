@@ -27,6 +27,19 @@ export function findReceiptCorrelativo(state,raw){
  for(const p of state.historicalPayments||[])if(normalizeReceiptCorrelativo(p.receiptReference||p.receiptReferenceNormalized||p.sourceRaw?.receiptRef||p.sourceRaw?.folio)===key)return {normalized:key,kind:'histórico',id:p.id};
  return null;
 }
+// Same precedence as a single lookup. Build from the current state when
+// validating many folios; do not reuse this across authoritative revisions.
+export function buildReceiptCorrelativoIndex(state){
+ const index=new Map();
+ const add=(raw,kind,id)=>{
+  const normalized=normalizeReceiptCorrelativo(raw);
+  if(normalized!==null&&!index.has(normalized))index.set(normalized,{normalized,kind,id});
+ };
+ for(const p of state.payments||[])add(p.receiptReference||p.receiptReferenceNormalized,'venta',p.id);
+ for(const p of state.ownerPayments||[])add(p.receiptReference||p.receiptReferenceNormalized||p.originalReceiptRef,'propietario',p.id);
+ for(const p of state.historicalPayments||[])add(p.receiptReference||p.receiptReferenceNormalized||p.sourceRaw?.receiptRef||p.sourceRaw?.folio,'histórico',p.id);
+ return index;
+}
 // Información de un recibo existente, sin modificar la validación de unicidad.
 export function receiptCorrelativoMessage(state,raw){
  const match=findReceiptCorrelativo(state,raw);if(!match)return '';
