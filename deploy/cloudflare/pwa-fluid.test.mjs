@@ -32,3 +32,13 @@ test('built manifest has real installable PNG sizes, standalone identity and off
  for(const size of [192,512]){const icon=manifest.icons.find(i=>i.sizes===`${size}x${size}`);assert.ok(icon);const png=readFileSync(new URL('../../cloudflare-pages'+icon.src,import.meta.url));assert.equal(png.subarray(0,8).toString('hex'),'89504e470d0a1a0a');assert.equal(png.readUInt32BE(16),size);assert.equal(png.readUInt32BE(20),size);}
  const html=readFileSync(new URL('../../cloudflare-pages/index.html',import.meta.url),'utf8');assert.match(html,/lotigest-pwa-fluid/);assert.match(html,/data-lg-install-app/);
 });
+test('favicon, login image and fallback SVG use the same golden L',()=>{
+ const dist=path=>readFileSync(new URL('../../cloudflare-pages/'+path,import.meta.url),'utf8');
+ const html=dist('index.html'),svg=dist('app-icon.svg');
+ const login=/<div class="login-top-symbol"><img src="(data:image\/webp;base64,[^"]+)"/.exec(html)?.[1];
+ assert.ok(login);
+ assert.ok(html.includes('<link rel="icon" href="'+login+'">'));
+ assert.ok(svg.includes('href="'+login+'"'));
+ assert.match(html,/<link rel="apple-touch-icon" href="\/app-icon-192\.png\?brand=gold-l">/);
+ for(const size of [192,512])assert.ok(dist('service-worker.js').includes('/app-icon-'+size+'.png'));
+});
