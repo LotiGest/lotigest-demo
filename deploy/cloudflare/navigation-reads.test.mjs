@@ -19,6 +19,8 @@ test('600 contratos de 84 meses: mismos vencimientos, saldos y cuotas, con menos
  assert.equal(JSON.stringify(db),snapshot);
 });
 test('se conserva el editor GPS separado y la fecha se calcula con la zona de Honduras',()=>{
- assert.match(patched,/function gpsPage\(/);assert.match(patched,/const lgBusinessDateFormatter=new Intl.DateTimeFormat\('en-CA',\{timeZone:'America\/Tegucigalpa'/);
+ assert.match(patched,/function gpsPage\(/);assert.match(patched,/businessToday\.lgFormatter=new Intl.DateTimeFormat\('en-CA',\{timeZone:'America\/Tegucigalpa'/);
  assert.match(patched,/const asOf=businessToday\(\)/);
 });
+
+test('fecha disponible incluso antes de inicializar el resto de módulos',()=>{const start=patched.indexOf('function businessToday(){'),end=patched.indexOf('function validSolarDate(',start);const run=new Function('return businessToday();'+patched.slice(start,end));assert.match(run(),/^\d{4}-\d{2}-\d{2}$/);});
