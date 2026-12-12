@@ -68,7 +68,7 @@
   if(!shell){document.querySelector('.cp-dock')?.remove();document.body.classList.remove('cp-inline-payment');return;}
   // The dashboard's generic Registrar pago used to open a modal while
   // page was still dashboard, bypassing the full Abonos layout.
-  if(page==='dashboard')for(const button of shell.querySelectorAll('.workspace-inner [data-action="new-payment"]:not([data-id])')){
+  if(page==='dashboard'||page==='payments')for(const button of shell.querySelectorAll('.workspace-inner [data-action="new-payment"]:not([data-id]),.workspace-inner [data-action="payment-options"]:not([data-id])')){
    button.removeAttribute('data-action');button.dataset.page='payments';
   }
   let dock=document.querySelector('.cp-dock');
@@ -218,7 +218,14 @@
    const row={id:crypto.randomUUID(),clientId:client.id,clientName:client.name,phone:client.phone||'',contract,type:values.get('type'),body,date:new Date().toISOString(),status:'draft'};
    db.messageDrafts=[...drafts(),row];save();preview=body;closeModal();render();
   });
-  new MutationObserver(decorate).observe(document.getElementById('modal-root'),{childList:true,subtree:true});
+  // Refresh the dock only when the mounted modal or its layout changes.
+  // Keystrokes and receipt previews do not need to rebuild navigation.
+  let observedModal=null,observedReference=false;
+  new MutationObserver(()=>{
+   const modal=document.querySelector('#modal-root .lg-payment-modern'),reference=Boolean(modal?.matches('.pm-reference-payment'));
+   if(modal===observedModal&&reference===observedReference)return;
+   observedModal=modal;observedReference=reference;decorate();
+  }).observe(document.getElementById('modal-root'),{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
   window.addEventListener('resize',decorate);
   render();
  }

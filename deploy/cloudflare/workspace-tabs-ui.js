@@ -19,7 +19,8 @@
   }
   if(form?.id==='owner-abono-form')return {draft:ownerPaymentDraft,mode:'owner',year:pmYear,month:pmSelectedMonth};
   if(form)return {draft:paymentDraft,mode:'sale',year:pmYear,month:pmSelectedMonth};
-  if(cover?.querySelector('#owner-payment-search,#md-shortcut-search'))return {};
+  if(cover?.querySelector('#multi-payment-search')&&typeof paymentDraft!=='undefined'&&paymentDraft)return {draft:paymentDraft,mode:'sale',year:pmYear,month:pmSelectedMonth};
+  if(cover?.querySelector('#owner-payment-search,#md-shortcut-search,#multi-payment-search'))return {};
   return null;
  }
  function dispose(tab){
@@ -203,6 +204,12 @@
     event.preventDefault();event.stopImmediatePropagation();return;
    }
    if(!active)return;
+   // Selecting ordinary Abonos must not leave a batch dialog over the new module.
+   // Park the existing draft, with its original controls and state, instead of discarding it.
+   if(target.dataset.page==='payments'&&active.cover?.querySelector('#md-abonos-form,#md-shortcut-search')){
+    if(busy()){event.preventDefault();event.stopImmediatePropagation();toast('Espera a que termine la operación de abonos.','error');return;}
+    park();return;
+   }
    if(target.hasAttribute('data-page')&&target.dataset.page!==page&&busy()){
     event.preventDefault();event.stopImmediatePropagation();
     toast('Espera a que termine la operación de abonos.','error');
@@ -222,7 +229,12 @@
    if(active&&active.cover.isConnected&&(active.page!==page||active.residenceId!==residence().id))park();
    const result=previousRender(...args);sync();return result;
   };
-  new MutationObserver(sync).observe(root(),{childList:true,subtree:true,characterData:true});
+  // Rendering tabs itself creates mutations. Ignore those and coalesce modal updates.
+  let queued=false;
+  new MutationObserver(records=>{
+   if(queued||records.every(record=>bar.contains(record.target)))return;
+   queued=true;queueMicrotask(()=>{queued=false;sync();});
+  }).observe(root(),{childList:true,subtree:true,characterData:true});
   matchMedia('(max-width:700px)').addEventListener('change',sync);
   window.addEventListener('beforeunload',event=>{
    if(![...tabs.values()].some(tab=>tab.cover&&dirty(tab)))return;
