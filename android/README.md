@@ -1,0 +1,6 @@
+# LOTIGEST Android (preview)
+APK de prueba con WebView y la compilación existente de LOTIGEST empaquetada como archivos locales. No se reescribe el motor financiero. Los GET de recursos estáticos empaquetados se sirven localmente en el origen HTTPS de producción; /api/ se mantiene remoto y conserva cookies y origen. La base local de WebView es independiente del navegador. Antes de usar, sincronizar todos los abonos pendientes en la web. No se migra almacenamiento del navegador.
+
+No es una versión nativa completa ni una publicación de producción. La primera sesión y sincronización requieren conexión. Verificar en un dispositivo real: sesión, abonos normales y varios, recibos PDF/Excel, selección de archivo/foto, WhatsApp, salida sin conexión y reanudación de sincronización. Los archivos blob superiores a 12 MB no están soportados por el puente de descargas. El icono de instalación conserva el recurso actual. El APK no se actualiza desde el botón web; requiere una nueva compilación. La clave de firma de prueba es efímera, por lo que no usar este APK para registrar datos reales ni desinstalar una aplicación con datos pendientes. Configurar una clave de producción estable antes de uso operativo.
+
+Compilación: workflow LOTIGEST Android preview. Artifact ZIP contiene APK firmada de prueba y SHA256. No incluye D1, credenciales de producción ni datos de clientes.

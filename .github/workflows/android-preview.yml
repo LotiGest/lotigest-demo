@@ -1,0 +1,36 @@
+name: LOTIGEST Android preview
+on:
+  push:
+    branches: [feature/android-local-shell]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: npm ci
+      - run: npm run build
+      - run: node --test --test-force-exit tests/android-performance.test.mjs deploy/cloudflare/payment-entry-performance.test.mjs
+      - run: bash android/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LOTIGEST-Android-preview
+          path: |
+            android-out/LOTIGEST-PREVIEW.apk
+            android-out/SHA256.txt
+          if-no-files-found: error
+          retention-days: 14
