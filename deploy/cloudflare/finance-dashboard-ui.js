@@ -2,11 +2,16 @@
 (function installFinanceDashboard(){
  let query='',kind='all';
  const originalMovements=financeMovements;
- financeMovements=function(){return originalMovements().map(e=>{
-  const source=e.id.startsWith('owner:')?(db.ownerPayments||[]).find(p=>'owner:'+p.id===e.id):(e.paymentId?db.payments.find(p=>p.id===e.paymentId):null);
-  const record=source||e,correlative=String(record.receiptReference||record.receiptRef||record.originalReceiptRef||(source?'':e.reference)||'');
-  return {...e,voidedAt:record.voidedAt||(['voided','cancelled'].includes(record.status)?'anulado':null),reference:correlative,correlative};
- }).filter(e=>validSolarDate(String(e.date||''))&&Number.isFinite(Number(e.amount))&&Number(e.amount)>0);};
+ financeMovements=function(){
+  const owners=new Map(),payments=new Map();
+  for(const p of db.ownerPayments||[]){const id='owner:'+p.id;if(!owners.has(id))owners.set(id,p);}
+  for(const p of db.payments)if(!payments.has(p.id))payments.set(p.id,p);
+  return originalMovements().map(e=>{
+   const source=e.id.startsWith('owner:')?owners.get(e.id):(e.paymentId?payments.get(e.paymentId):null);
+   const record=source||e,correlative=String(record.receiptReference||record.receiptRef||record.originalReceiptRef||(source?'':e.reference)||'');
+   return {...e,voidedAt:record.voidedAt||(['voided','cancelled'].includes(record.status)?'anulado':null),reference:correlative,correlative};
+  }).filter(e=>validSolarDate(String(e.date||''))&&Number.isFinite(Number(e.amount))&&Number(e.amount)>0);
+ };
  // El panel permite consultar una residencial o consolidar todas, incluidos gastos generales.
  financeReport=residentialFinanceReport;
  const scope=()=>financeFilter.residenceId==='all'?'Todas las residenciales y gastos generales':financeResidenceName(financeFilter.residenceId);

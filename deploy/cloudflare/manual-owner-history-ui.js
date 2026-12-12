@@ -9,7 +9,13 @@
   let historyDraft=null,manualPrimaFilter=false;
 
   function ownerLots(clientId,rid,withoutSale=false){
-    return db.lots.filter(l=>l.residenceId===rid && l.type!=='private' && l.status!=='private' && (l.ownerClientId===clientId || db.sales.some(s=>s.lotId===l.id&&s.clientId===clientId)) && (!withoutSale||!db.sales.some(s=>s.lotId===l.id)));
+    const ownSales=new Set(),sold=withoutSale?new Set():null;
+    for(const sale of db.sales){
+      if(sale.clientId===clientId)ownSales.add(sale.lotId);
+      sold?.add(sale.lotId);
+    }
+    return db.lots.filter(l=>l.residenceId===rid&&l.type!=='private'&&l.status!=='private'&&
+      (l.ownerClientId===clientId||ownSales.has(l.id))&&(!sold||!sold.has(l.id)));
   }
   function legalLot(l,clientId,rid){
     return l && l.residenceId===rid && l.ownerClientId===clientId && l.status==='sold' && l.type!=='private' && !db.sales.some(s=>s.lotId===l.id);
@@ -19,7 +25,13 @@
   }
   function manualOwnerName(id){return getClient(id)?.name||'Propietario';}
   function contractOwners(rid){
-    return db.clients.filter(c=>ownerLots(c.id,rid).length || (db.ownershipStatements||[]).some(s=>s.clientId===c.id&&s.residenceId===rid));
+    const eligible=new Set(),ids=new Set();
+    for(const l of db.lots)if(l.residenceId===rid&&l.type!=='private'&&l.status!=='private'){
+      eligible.add(l.id);ids.add(l.ownerClientId);
+    }
+    for(const sale of db.sales)if(eligible.has(sale.lotId))ids.add(sale.clientId);
+    for(const row of db.ownershipStatements||[])if(row.residenceId===rid)ids.add(row.clientId);
+    return db.clients.filter(c=>ids.has(c.id));
   }
 
   collectionOwnershipGroups=function(rid){
@@ -49,7 +61,9 @@
   renderOwnerCustomers=function(){
     const out=$('#owner-payment-customers');if(!out)return;
     const rid=residence().id,search=normalizeClientLookup($('#owner-payment-search')?.value||'');
-    const clients=contractOwners(rid).concat(db.clients.filter(c=>db.sales.some(s=>s.clientId===c.id&&getLot(s.lotId)?.residenceId===rid)&&!contractOwners(rid).some(x=>x.id===c.id)));
+    const owners=contractOwners(rid),seen=new Set(owners.map(c=>c.id)),confirmed=new Set();
+    for(const s of db.sales)if(!seen.has(s.clientId)&&getLot(s.lotId)?.residenceId===rid)confirmed.add(s.clientId);
+    const clients=owners.concat(db.clients.filter(c=>confirmed.has(c.id)));
     out.innerHTML=clients.filter(c=>!search||normalizeClientLookup(c.name).includes(search)).slice(0,100).map(c=>`<button class="btn btn-outline" style="display:block;width:100%;text-align:left;margin:8px 0;white-space:normal" data-action="owner-payment-person" data-id="${esc(c.id)}"><strong>${esc(c.name)}</strong><br>${esc(ownerClientSolarSummary(c.id,rid).label)}<br>${ownerLots(c.id,rid).map(l=>esc('Etapa '+(l.stage||'pendiente')+' · '+l.block+' / '+(l.sourceNumber||l.id))).join(' · ')}</button>`).join('')||'<p>No se encontraron propietarios en esta residencial.</p>';
   };
   newPayment=function(saleId,useOcr=false){

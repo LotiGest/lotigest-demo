@@ -1,1 +1,1 @@
-{"version":"1.0.135","notes":"Navegación más rápida al calcular vencimientos y pantalla de Contratos más limpia. No se eliminan registros."}
+{"version":"1.0.136","notes":"Abonos y Finanzas consultan historiales grandes sin repetir búsquedas. Incluye la limpieza de Contratos y la paginación de Recibos."}

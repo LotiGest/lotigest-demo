@@ -45,3 +45,35 @@ test('El formato de fechas es idéntico y reutiliza el formateador',()=>{
  assert.equal(before.n,100);
  assert.equal(after.n,1);
 });
+test('Abonos: la lista de propietarios conserva el orden y aplica las mismas reglas de solar y residencia',()=>{
+ const file=readFileSync(new URL('./manual-owner-history-ui.js',import.meta.url),'utf8');
+ const ownerLots=file.slice(file.indexOf('  function ownerLots('),file.indexOf('  function legalLot('));
+ const contractOwners=file.slice(file.indexOf('  function contractOwners('),file.indexOf('  collectionOwnershipGroups='));
+ const db={clients:['A','B','C','D','E','F','G'].map(id=>({id})),lots:[
+   {id:'1',residenceId:'R',ownerClientId:'A'},{id:'2',residenceId:'R',status:'sold'},
+   {id:'3',residenceId:'R',ownerClientId:'C',type:'private'},
+   {id:'4',residenceId:'OTHER',ownerClientId:'D'},
+   {id:'5',residenceId:'R',status:'private',ownerClientId:'D'},
+   {id:'6',residenceId:'R',ownerClientId:'A',status:'reserved'}
+ ],sales:[{lotId:'2',clientId:'B'},{lotId:'3',clientId:'F'},{lotId:'1',clientId:'B'},{lotId:'4',clientId:'F'}],
+ ownershipStatements:[{residenceId:'R',clientId:'E'},{residenceId:'OTHER',clientId:'G'}]};
+ const expected=(key,rid,without)=>db.lots.filter(l=>l.residenceId===rid&&l.type!=='private'&&l.status!=='private'&&
+ (l.ownerClientId===key||db.sales.some(s=>s.lotId===l.id&&s.clientId===key))&&(!without||!db.sales.some(s=>s.lotId===l.id)));
+ const actual=new Function('db',ownerLots+contractOwners+';return {ownerLots,contractOwners};')(db);
+ for(const rid of ['R','OTHER','NONE']){
+  assert.deepEqual(actual.contractOwners(rid),db.clients.filter(c=>expected(c.id,rid,false).length||db.ownershipStatements.some(d=>d.clientId===c.id&&d.residenceId===rid)));
+  for(const c of db.clients)for(const mode of [true,false])assert.deepEqual(actual.ownerLots(c.id,rid,mode),expected(c.id,rid,mode));
+ }
+});
+test('Finanzas: índice no mezcla historiales, conserva orden, anulados, filtros y primer valor coincidente',()=>{
+ const file=readFileSync(new URL('./finance-dashboard-ui.js',import.meta.url),'utf8');
+ const fn=file.slice(file.indexOf(' financeMovements=function(){'),file.indexOf(' // El panel permite'));
+ const db={ownerPayments:[{id:'A',receiptRef:'OA',status:'cancelled'},{id:'A',receiptRef:'DUP'}],payments:[{id:'A',receiptReference:'PA'},{id:'B',originalReceiptRef:'PB',voidedAt:'2026-12-04'},{id:'B',receiptRef:'DUP'}]};
+ const movement=(id,paymentId,extra={})=>({id,paymentId,date:'2026-12-02',amount:100,reference:'BASE',...extra});
+ const source=[movement('owner:A','B'),movement('payment:A','A'),movement('payment:B','B'),movement('other','none'),movement('invalid','none',{date:'no'}),movement('zero','none',{amount:0})];
+ const actual=new Function('db','originalMovements','validSolarDate','financeMovements',fn+';return financeMovements;')(db,()=>source,d=>/^\d{4}-\d{2}-\d{2}$/.test(d));
+ assert.deepEqual(actual().map(m=>[m.id,m.reference,m.voidedAt]),[
+  ['owner:A','OA','anulado'],['payment:A','PA',null],['payment:B','PB','2026-12-04'],['other','BASE',null]
+ ]);
+ assert.equal(source[0].reference,'BASE');
+});
