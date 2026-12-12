@@ -110,7 +110,19 @@ function mdBatchBalanceDiagnostic(state,saleIds,rows){
  let mdState=null,mdSaving=false,mdSaved=null,mdLastPaymentTarget=null,mdStage='data',mdReviewedKey=null;
  const mdReceiptLookups=new WeakMap();
  const mdSummaryCache=new WeakMap();
- const mdCard=(row,list=document.getElementById('md-abonos-list'))=>list?.querySelector('[data-md-row="'+row.id+'"]');
+ // Índice solo de elementos visuales: nunca reutiliza saldos ni validaciones financieras.
+ const mdCardCache=new WeakMap();
+ const mdCard=(row,list=document.getElementById('md-abonos-list'))=>{
+  if(!list)return null;
+  let index=mdCardCache.get(list);
+  if(!index){index=new Map();mdCardCache.set(list,index);}
+  let card=index.get(row.id);
+  if(!card||card.parentElement!==list||card.dataset.mdRow!==row.id){
+   card=list.querySelector('[data-md-row="'+row.id+'"]');
+   if(card)index.set(row.id,card);else index.delete(row.id);
+  }
+  return card;
+ };
  const mdText=(el,text)=>{if(el&&el.textContent!==text)el.textContent=text;};
  const mdById=id=>mdState?.rows.find(r=>r.id===id);
  const mdRoot=()=>document.getElementById('md-abonos-form');
@@ -326,6 +338,7 @@ function mdBatchBalanceDiagnostic(state,saleIds,rows){
  });
  function mdRenderRows(rebuild=false,changedRow=null){
   const list=document.getElementById('md-abonos-list');if(!list||!mdState)return;
+  mdCardCache.delete(list);
   if(rebuild){list.innerHTML=mdState.rows.map(mdRowMarkup).join('');}
   else{
    const cards=new Map(Array.from(list.children,card=>[card.dataset.mdRow,card]));
