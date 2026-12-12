@@ -1,0 +1,72 @@
+
+/* LOTIGEST Android: presentación premium, exclusivamente dentro del APK. */
+html.lg-android-preview body:not(.lotigest-dark){
+ --canvas:#f5f2e9;--card:#fffdf8;--ink:#183629;--line:#e4dfd1;--green:#276044;--green-dark:#174330;--green-soft:#e9f1e6;
+ --cp-surface:#fffdf8;--cp-border:#e4dfd1;--cp-text:#183629;--cp-accent:#276044;
+ background:#f5f2e9;
+}
+html.lg-android-preview body:not(.lotigest-dark) #app .workspace{background:#f5f2e9}
+html.lg-android-preview body #app .lotigest-sidebar{
+ background:#153b2b!important;border-color:#315843!important;
+}
+html.lg-android-preview body #app .lg-nav .nav-btn.active{
+ background:#86682e!important;border-color:#bfa568!important;color:#fff!important;
+}
+html.lg-android-preview body:not(.lotigest-dark) #app .lg-topbar{
+ background:#fffdf8!important;border-color:#e4dfd1!important;
+}
+html.lg-android-preview body:not(.lotigest-dark) #app .login-card{
+ background:#fffdf8!important;color:#183629!important;border-color:#e4dfd1!important;
+}
+html.lg-android-preview body:not(.lotigest-dark) #app .login-page{
+ background:#f5f2e9!important;
+}
+html.lg-android-preview body:not(.lotigest-dark) #app .login-submit{
+ background:#21583e!important;color:#fff!important;border-color:#21583e!important;
+}
+html.lg-android-preview body:not(.lotigest-dark) #app .workspace-inner :is(.card,.stat-card,.fn-kpi,.settings-card){
+ background:#fffdf8;border-color:#e4dfd1;box-shadow:none;
+}
+html.lg-android-preview body:not(.lotigest-dark) #modal-root :is(.lg-payment-modern,.lg-multi-date-modal){
+ background:#f5f2e9!important;color:#183629!important;
+}
+html.lg-android-preview body:not(.lotigest-dark) #modal-root :is(.pm-card,.pm-clientbox,.md-row,.md-client-reference){
+ background:#fffdf8!important;border-color:#e4dfd1!important;box-shadow:none!important;
+}
+html.lg-android-preview body:not(.lotigest-dark) #modal-root .lg-payment-modern .pm-card h3{
+ background:#f1eee4!important;color:#183629!important;border-color:#e4dfd1!important;
+}
+html.lg-android-preview body:not(.lotigest-dark) #modal-root :is(.lg-payment-modern,.lg-multi-date-modal) .modal-footer{
+ background:#fffdf8!important;border-color:#e4dfd1!important;
+}
+html.lg-android-preview body:not(.lotigest-dark) #modal-root :is(.pm-save,.btn-primary),
+html.lg-android-preview body:not(.lotigest-dark) #app .head-actions .btn-primary{
+ background:#21583e!important;border-color:#21583e!important;color:#fff!important;
+}
+html.lg-android-preview body:not(.lotigest-dark) #modal-root .md-brand-reference{
+ background:#153b2b!important;color:#e6cc8b!important;
+}
+html.lg-android-preview :is(.lotigest-sidebar,.lg-topbar,.lg-popup,.modal-cover,.lg-payment-modern,.lg-multi-date-modal,.pm-card,.md-row,.lg-panel-fold){
+ backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+ animation:none!important;transition:none!important;box-shadow:none!important;
+}
+html.lg-android-preview :is(.lg-payment-modern,.lg-multi-date-modal) *{
+ scroll-behavior:auto!important;animation:none!important;transition:none!important;
+}
+html.lg-android-preview [data-lg-android-many]{
+ display:inline-flex;align-items:center;justify-content:center;gap:8px;
+ min-height:46px;background:#f7ecd5;color:#5c461c;border:1px solid #bd9f61;font-weight:750;
+}
+html.lg-android-preview body.lotigest-dark [data-lg-android-many]{background:#3e3420;color:#f2d994;border-color:#8d7745}
+@media screen and (max-width:700px){
+ html.lg-android-preview body #app .workspace-inner{padding-inline:8px!important}
+ html.lg-android-preview body #app .workspace-inner .page-head h1{font-size:clamp(22px,6vw,28px);line-height:1.2}
+ html.lg-android-preview body #app .workspace-inner .head-actions{display:flex;flex-wrap:wrap;gap:8px}
+ html.lg-android-preview body #app .workspace-inner .head-actions>.btn{flex:1 1 140px;min-width:0;min-height:46px;white-space:normal}
+ html.lg-android-preview body #app .workspace-inner .cards-four:not(.money-row){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px}
+ html.lg-android-preview body #app .workspace-inner .stat-card{min-width:0;padding:12px;overflow-wrap:anywhere}
+ html.lg-android-preview body #modal-root :is(.lg-payment-modern,.lg-multi-date-modal) .modal-footer>.btn{min-height:48px;white-space:normal}
+ html.lg-android-preview body #modal-root .md-reference-wizard .md-row .md-fields{grid-template-columns:minmax(0,1fr)!important}
+ html.lg-android-preview body #modal-root :is(.lg-payment-modern,.lg-multi-date-modal) :is(input:not([type=checkbox]):not([type=radio]):not([type=file]),select){font-size:16px}
+ html.lg-android-preview body #modal-root .pm-picker-results button{min-height:48px;white-space:normal;overflow-wrap:anywhere}
+}

@@ -10,9 +10,9 @@ test -x "$BT/aapt2"
 mkdir -p android-out/{assets/site,res/drawable,classes,dex}
 cp -a cloudflare-pages/. android-out/assets/site/
 rm -f android-out/assets/site/_headers android-out/assets/site/_redirects
-cp deploy/cloudflare/assets/app-icon-192.png android-out/res/drawable/lotigest.png
+node android/prepare-premium.mjs
 "$BT/aapt2" compile --dir android-out/res -o android-out/resources.zip
-"$BT/aapt2" link -o android-out/base.apk -I "$PLATFORM" --manifest android/AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 34 --version-code 1 --version-name 1.0.134-preview -A android-out/assets android-out/resources.zip
+"$BT/aapt2" link -o android-out/base.apk -I "$PLATFORM" --manifest android/AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 34 --version-code 2 --version-name 1.0.134-premium-preview -A android-out/assets android-out/resources.zip
 javac --release 17 -classpath "$PLATFORM" -d android-out/classes android/MainActivity.java
 jar cf android-out/classes.jar -C android-out/classes .
 "$BT/d8" --min-api 26 --lib "$PLATFORM" --output android-out/dex android-out/classes.jar
