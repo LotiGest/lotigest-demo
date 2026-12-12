@@ -15,14 +15,49 @@ html.lg-android-preview body #app .lg-nav .nav-btn.active{
 html.lg-android-preview body:not(.lotigest-dark) #app .lg-topbar{
  background:#fffdf8!important;border-color:#e4dfd1!important;
 }
-html.lg-android-preview body:not(.lotigest-dark) #app .login-card{
- background:#fffdf8!important;color:#183629!important;border-color:#e4dfd1!important;
+/* Login uses its own complete light palette. The saved dashboard theme is independent. */
+html.lg-android-preview body #app .login-page[data-login-theme]{
+ color-scheme:light;
+ background:#f5f2e9!important;color:#183629!important;
 }
-html.lg-android-preview body:not(.lotigest-dark) #app .login-page{
- background:#f5f2e9!important;
+html.lg-android-preview body #app .login-page[data-login-theme] .login-card{
+ background:#fffdf8!important;color:#183629!important;border-color:#d9d3c4!important;
+ box-shadow:0 4px 16px #18362914!important;
+ backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
 }
-html.lg-android-preview body:not(.lotigest-dark) #app .login-submit{
- background:#21583e!important;color:#fff!important;border-color:#21583e!important;
+html.lg-android-preview body #app .login-page[data-login-theme] .login-card :is(h2,.login-company,.field-label){
+ color:#183629!important;
+}
+html.lg-android-preview body #app .login-page[data-login-theme] :is(.welcome,.field-aux,.field-aux label,.field-aux span,.login-bottom,.demo-login-hint,.demo-login-hint .muted){
+ color:#496355!important;opacity:1!important;
+}
+html.lg-android-preview body #app .login-page[data-login-theme] .login-card input:not([type=checkbox]){
+ color:#183629!important;-webkit-text-fill-color:#183629!important;background:#ffffff!important;
+ border:1px solid #81988a!important;border-radius:10px!important;
+ caret-color:#183629;opacity:1!important;min-height:48px;
+}
+html.lg-android-preview body #app .login-page[data-login-theme] .login-card input::placeholder{
+ color:#526b5d!important;-webkit-text-fill-color:#526b5d!important;opacity:1!important;
+}
+html.lg-android-preview body #app .login-page[data-login-theme] .login-card input:focus{
+ border-color:#21583e!important;outline:2px solid #21583e!important;outline-offset:1px;box-shadow:none!important;
+}
+html.lg-android-preview body #app .login-page[data-login-theme] .login-card input:-webkit-autofill{
+ -webkit-text-fill-color:#183629!important;box-shadow:0 0 0 1000px #ffffff inset!important;
+}
+html.lg-android-preview body #app .login-page[data-login-theme] .login-card input[type=checkbox]{accent-color:#21583e}
+html.lg-android-preview body #app .login-page[data-login-theme] .demo-login-hint{
+ background:#edf2e9!important;border:1px solid #cbd7cb!important;
+}
+html.lg-android-preview body #app .login-page[data-login-theme] .login-submit{
+ background:#21583e!important;color:#ffffff!important;border-color:#21583e!important;
+}
+html.lg-android-preview body #app .login-page[data-login-theme] .login-submit :is(span,svg){color:#ffffff!important}
+html.lg-android-preview body #app .login-page[data-login-theme] .login-card :is(.password-toggle,[data-password-toggle],button[aria-label*="contraseña"]){color:#21583e!important}
+html.lg-android-preview body #app .login-page[data-login-theme] .login-card :is([role=alert],.login-error){color:#a32132!important}
+html.lg-android-preview body #app .login-page[data-login-theme] :is(.lotigest-hero-logo,.login-top-symbol img){border-radius:18%;object-fit:contain}
+@media(max-width:880px){
+ html.lg-android-preview body #app .login-page[data-login-theme] .login-top-symbol{display:none!important}
 }
 html.lg-android-preview body:not(.lotigest-dark) #app .workspace-inner :is(.card,.stat-card,.fn-kpi,.settings-card){
  background:#fffdf8;border-color:#e4dfd1;box-shadow:none;

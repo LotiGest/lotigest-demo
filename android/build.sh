@@ -12,7 +12,7 @@ cp -a cloudflare-pages/. android-out/assets/site/
 rm -f android-out/assets/site/_headers android-out/assets/site/_redirects
 node android/prepare-premium.mjs
 "$BT/aapt2" compile --dir android-out/res -o android-out/resources.zip
-"$BT/aapt2" link -o android-out/base.apk -I "$PLATFORM" --manifest android/AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 34 --version-code 4 --version-name 1.0.134-premium-map-preview -A android-out/assets android-out/resources.zip
+"$BT/aapt2" link -o android-out/base.apk -I "$PLATFORM" --manifest android/AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 34 --version-code 5 --version-name 1.0.134-premium-login-preview -A android-out/assets android-out/resources.zip
 javac --release 17 -classpath "$PLATFORM" -d android-out/classes android/MainActivity.java
 jar cf android-out/classes.jar -C android-out/classes .
 "$BT/d8" --min-api 26 --lib "$PLATFORM" --output android-out/dex android-out/classes.jar
