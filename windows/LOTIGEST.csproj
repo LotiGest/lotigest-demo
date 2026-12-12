@@ -4,7 +4,7 @@
   <UseWindowsForms>true</UseWindowsForms><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable>
   <AssemblyName>LOTIGEST</AssemblyName><RootNamespace>LotigestDesktop</RootNamespace>
   <ApplicationIcon>lotigest.ico</ApplicationIcon>
-  <Version>1.0.135</Version><Product>LOTIGEST Premium Windows Preview</Product>
+  <Version>1.0.136</Version><Product>LOTIGEST Premium Windows Preview</Product>
   <PublishSingleFile>true</PublishSingleFile><SelfContained>true</SelfContained>
   <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract><PublishTrimmed>false</PublishTrimmed>
  </PropertyGroup>

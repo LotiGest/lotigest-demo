@@ -151,3 +151,18 @@ test('abonos varios: el índice visual encuentra la tarjeta nueva después de re
   assert.equal(api.mdCard(row,list),null);
  }finally{dom.window.close();}
 });
+
+test('Registrar abono del resumen vuelve al mismo selector que el flotante',()=>{
+ const dom=setup(),w=dom.window,d=w.document;
+ try{
+  w.matchMedia=()=>({matches:false});let opened=0;
+  w.newPayment=()=>{opened++;d.getElementById('modal-root').innerHTML='<div class="modal-cover"><div class="lg-payment-modern"><input id="multi-payment-search"></div></div>';};
+  d.addEventListener('click',e=>{const target=e.target.closest('[data-page]');if(target){w.page=target.dataset.page;w.render();}});
+  d.querySelector('.cp-dock [data-page="payments"]').click();assert.equal(opened,1);
+  w.closeModal();d.querySelector('[data-cp-payment-summary]').click();
+  const inner=d.createElement('main');inner.className='workspace-inner';inner.innerHTML='<button data-action="payment-options">Registrar abono</button>';d.querySelector('.workspace').append(inner);
+  w.dispatchEvent(new w.Event('resize'));
+  const button=inner.querySelector('button');assert.equal(button.dataset.page,'payments');assert.equal(button.hasAttribute('data-action'),false);
+  button.click();assert.equal(opened,2);assert.ok(d.querySelector('#multi-payment-search'));assert.equal(w.saved,0);
+ }finally{dom.window.close();}
+});
