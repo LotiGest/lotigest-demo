@@ -40,3 +40,15 @@ body.lotigest-dark .workspace-inner[data-compact-ready] .lg-panel-fold[open]>sum
 .workspace-inner[data-compact-ready] details.lg-panel-fold:not([open]){height:auto!important;min-height:0!important;padding:0!important;align-self:start;overflow:hidden}
 .workspace-inner[data-compact-ready] .lg-panel-fold:not([open])>summary{margin:0!important}
 @media print{.workspace-inner[data-compact-ready] details.lg-panel-fold:not([open])>:not(summary){display:revert!important}}
+
+/* Superficies premium, sin reemplazar el contenido de los módulos. */
+.workspace-inner[data-lg-premium-page] .page-head{gap:12px;flex-wrap:wrap}
+.workspace-inner[data-lg-premium-page] .page-head .head-actions{flex-wrap:wrap;gap:8px}
+.workspace-inner[data-lg-premium-page] .lg-panel-fold[open]:has(> .cards-four),
+.workspace-inner[data-lg-premium-page] .lg-panel-fold[open]:has(> .fn-kpis){border:0;background:transparent;box-shadow:none}
+.workspace-inner[data-lg-premium-page] .lg-panel-fold[open]:has(> .cards-four)>summary,
+.workspace-inner[data-lg-premium-page] .lg-panel-fold[open]:has(> .fn-kpis)>summary{border:0;padding:4px 8px;min-height:32px}
+body:not(.lotigest-dark) .workspace-inner[data-lg-premium-page] .lg-panel-fold{border-color:#e4dfd1;background:#fffdf8}
+body:not(.lotigest-dark) .workspace-inner[data-lg-premium-page] .lg-panel-fold[open]>summary{border-color:#e4dfd1;color:#254634}
+.workspace-inner[data-lg-premium-page] :is(.card,.settings-card,.stat-card,.fn-kpi){border-radius:14px}
+@media(max-width:700px){.workspace-inner[data-lg-premium-page] .head-actions{max-width:100%}}
