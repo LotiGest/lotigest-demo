@@ -67,3 +67,40 @@ html.lg-windows-desktop [data-lg-win-duplicate-heading]{display:none!important}
 @media(min-width:901px){
  html.lg-windows-desktop body:has(.lotigest-sidebar .lg-nav [data-page="payments"]):not(:has(.lg-payment-modern)) .cp-floating{display:none!important}
 }
+
+/* Desktop reference layout: real lot plan, actual amounts, existing business controls. */
+html.lg-windows-desktop .win-dashboard-layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:14px;align-items:start;margin:14px 0}
+html.lg-windows-desktop .win-dashboard-side{display:grid;gap:14px;min-width:0}
+html.lg-windows-desktop .win-dashboard-lower{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start;margin-bottom:16px}
+html.lg-windows-desktop .win-dashboard-lower:empty{display:none}
+html.lg-windows-desktop .win-dashboard-lower .money-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+html.lg-windows-desktop .win-dashboard-layout #lg-dashboard-solar-preview{height:clamp(290px,29vw,460px)!important}
+html.lg-windows-desktop .win-dashboard-layout .lg-dashboard-solar-legend{gap:8px 12px}
+html.lg-windows-desktop .win-dashboard-side .table-scroll{max-height:290px;overflow:auto}
+html.lg-windows-desktop .win-dashboard-lower .quick-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+html.lg-windows-desktop .win-dashboard-lower .quick-tile{min-height:58px}
+html.lg-windows-desktop body:not(.lotigest-dark) [data-win-page] :is(.ct-stat,.stat-card,.money-card){background:#fffdf8;color:#183629;border:1px solid #e4dfd1}
+html.lg-windows-desktop body:not(.lotigest-dark) [data-win-page] :is(.ct-table,.table-scroll table) thead th{background:#e6eddd;color:#183629}
+html.lg-windows-desktop [data-win-page] :is(.ct-table,.table-scroll table) tbody td{padding-block:10px}
+html.lg-windows-desktop [data-win-page] .ct-contract-actions .head-actions{gap:8px;flex-wrap:wrap}
+html.lg-windows-desktop [data-win-page] .ct-filters{padding:12px}
+html.lg-windows-desktop body:not(.lotigest-dark) #modal-root .lg-contract-modern{
+ --lgc-surface:#f5f2e9;--lgc-card:#fffdf8;--lgc-ink:#183629;--lgc-muted:#496355;--lgc-line:#e4dfd1;--lgc-green:#e8f0e2;
+}
+html.lg-windows-desktop body:not(.lotigest-dark) #modal-root .lg-contract-modern .modal-header{background:#153b2b!important}
+html.lg-windows-desktop #modal-root .lg-contract-modern .lg-contract-step{box-shadow:none}
+html.lg-windows-desktop body:not(.lotigest-dark) [data-win-page] :is(.fn-kpi,.report-metric){border:1px solid #e4dfd1;background:#fffdf8;color:#183629}
+html.lg-windows-desktop body:not(.lotigest-dark) [data-win-page] .bar{background:linear-gradient(0deg,#276044,#9fc27c)}
+@media(min-width:1100px){
+ html.lg-windows-desktop body.cp-inline-payment #modal-root .pm-reference-payment .pm-reference-layout{
+  grid-template-columns:minmax(0,1fr) minmax(250px,.45fr)!important;
+ }
+ html.lg-windows-desktop body.cp-inline-payment #modal-root .pm-reference-payment .pm-reference-client{grid-area:1 / 1}
+ html.lg-windows-desktop body.cp-inline-payment #modal-root .pm-reference-payment .pm-reference-entry{grid-area:2 / 1}
+ html.lg-windows-desktop body.cp-inline-payment #modal-root .pm-reference-payment .pm-reference-side{grid-area:1 / 2 / 3 / 3}
+ html.lg-windows-desktop body.cp-inline-payment #modal-root .pm-reference-payment .pm-reference-calendar{grid-area:3 / 1}
+ html.lg-windows-desktop body.cp-inline-payment #modal-root .pm-reference-payment .pm-reference-history{grid-area:4 / 1}
+ html.lg-windows-desktop body.cp-inline-payment #modal-root .pm-reference-payment .pm-reference-progress{grid-area:3 / 2}
+ html.lg-windows-desktop body.cp-inline-payment #modal-root .pm-reference-payment .pm-reference-entry .pm-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:1100px){html.lg-windows-desktop :is(.win-dashboard-layout,.win-dashboard-lower){grid-template-columns:minmax(0,1fr)}}

@@ -9,3 +9,5 @@ No borra, migra ni modifica los registros del servidor durante la compilación.
 No registres pagos reales hasta validar sesión, recibos, sincronización, recuperación sin red y velocidad en una PC.
 No se elimina ninguna función financiera. Los encabezados visuales duplicados se ocultan y se reutilizan las acciones originales.
 La velocidad de un segundo es un objetivo, no una medición verificada.
+
+Revisión 2: panel con mapa real a la izquierda, cobros y ventas a la derecha, indicadores arriba, accesos abajo. Formularios de contratos y abonos con los controles actuales. Las imágenes de concepto no son capturas reales del ejecutable; los montos usan Lempiras y el mapa conserva los estados oficiales del sistema.
