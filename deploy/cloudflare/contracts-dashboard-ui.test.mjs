@@ -344,3 +344,24 @@ test('Fecha y hora de ingreso después de Estado, zona Honduras, sin inventar ho
   assert.deepEqual(Array.from(reports[0][2].find(r=>r[0]==='D1').slice(-2)),['29/11/2026','10:16:25 p. m.']);
  }finally{close();}
 });
+
+test('Contratos indexa fichas y ventas sin ocultar una venta por una ficha de otra residencial',()=>{
+ const {w,close}=boot();
+ try{
+  w.pmIcon=w.ic;
+  const before=JSON.stringify(w.db);
+  w.db.contractTexts.push({id:'OTRA-R',residenceId:'R2',clientId:'C2',saleId:'S1',status:'active'});
+  w.db.contractTexts[0].contractLotIds=['L1','L3'];
+  w.render();
+  assert.equal(rows(w).length,3);
+  assert.ok(rows(w).some(row=>/S1.*Sin ficha contractual/.test(row)));
+  w.db.contractTexts.push({id:'D3',residenceId:'R',clientId:'C2',saleId:'S1',status:'active'});
+  w.render();
+  assert.equal(rows(w).length,3);
+  assert.ok(rows(w).some(row=>/D3.*Solar 8/.test(row)));
+  w.db.contractTexts[3].status='voided';w.render();
+  assert.ok(rows(w).some(row=>/D3.*Anulado/.test(row)));
+  w.db.contractTexts.splice(2,2);delete w.db.contractTexts[0].contractLotIds;
+  assert.equal(JSON.stringify(w.db),before);
+ }finally{close();}
+});

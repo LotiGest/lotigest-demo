@@ -24,7 +24,7 @@ function cloudSetSyncDetails(panel,open){
  document.getElementById('lotigest-sync-indicator')?.setAttribute('aria-expanded',String(open));
 }
 function cloudPaintSync(anchor=document.querySelector('.ct-d1-usage')){
- const tools=anchor?.parentElement||document.querySelector('.lg-topbar .lg-top-tools');
+ const tools=document.querySelector('.lg-topbar .lg-top-tools')||anchor?.parentElement;
  const enabled=cloudReady&&cloudUser?.role!=='sales'&&tools;
  let indicator=document.getElementById('lotigest-sync-indicator');
  const panel=document.getElementById('lotigest-cloud-status');
@@ -47,7 +47,7 @@ function cloudPaintSync(anchor=document.querySelector('.ct-d1-usage')){
    cloudSetSyncDetails(detail,detail.hidden);
   };
  }
- if(anchor){
+ if(anchor?.parentElement===tools){
   if(anchor.nextElementSibling!==indicator)anchor.after(indicator);
  }else if(indicator.parentElement!==tools)tools.prepend(indicator);
  const pending=cloudHasPending(),paused=cloudD1Paused(),offline=cloudOffline||navigator.onLine===false;
