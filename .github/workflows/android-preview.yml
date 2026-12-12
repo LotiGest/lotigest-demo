@@ -22,7 +22,10 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Prepare Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
       - name: Install Android build tools
         run: |
           command -v sdkmanager
