@@ -126,13 +126,23 @@
  let renderPaymentTotals=null;
  if(typeof paidAmount==='function'){
   const originalPaidAmount=paidAmount;
+  // Only optimize the verified base implementation. Any other rules keep their original path.
+  const baseAmountSource="functionpaidAmount(saleId){return(Number(getSale(saleId)?.openingPaid)||0)+sum(db.payments.filter(p=>p.saleId===saleId),p=>p.amount)}";
+  const simplePaidAmount=String(originalPaidAmount).replace(/\s+/g,'')===baseAmountSource;
+  const groupedPaymentRows=new WeakMap();
+  function cpGroupPaymentRows(rows){const groups=new Map();for(const p of rows){let group=groups.get(p.saleId);if(!group){group=[];groups.set(p.saleId,group);}group.push(p);}return groups;}
   paidAmount=function(id){
    if(!renderPaymentTotals)return originalPaidAmount.apply(this,arguments);
    let payments=renderPaymentTotals.get(db.payments);
    if(!payments){payments=new Map();renderPaymentTotals.set(db.payments,payments);}
    let sales=payments.get(db.sales);
    if(!sales){sales=new Map();payments.set(db.sales,sales);}
-   if(!sales.has(id))sales.set(id,originalPaidAmount.apply(this,arguments));
+   if(!sales.has(id)){
+    if(simplePaidAmount&&typeof id==='string'){
+     let groups=groupedPaymentRows.get(payments);if(!groups){groups=cpGroupPaymentRows(db.payments);groupedPaymentRows.set(payments,groups);}
+     sales.set(id,(Number(getSale(id)?.openingPaid)||0)+sum(groups.get(id)||[],p=>p.amount));
+    }else sales.set(id,originalPaidAmount.apply(this,arguments));
+   }
    return sales.get(id);
   };
  }

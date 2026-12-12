@@ -34,7 +34,7 @@ jobs:
           test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2"
       - run: npm ci
       - run: npm run build
-      - run: node --test --test-force-exit tests/android-performance.test.mjs deploy/cloudflare/payment-entry-performance.test.mjs android/premium-mobile.test.mjs android/performance-index.test.mjs deploy/cloudflare/dashboard-solar-preview.test.mjs android/login-contrast.test.mjs
+      - run: node --test --test-force-exit tests/android-performance.test.mjs deploy/cloudflare/payment-entry-performance.test.mjs android/premium-mobile.test.mjs android/performance-index.test.mjs deploy/cloudflare/dashboard-solar-preview.test.mjs android/login-contrast.test.mjs android/biometric-performance.test.mjs
       - run: bash android/build.sh
       - uses: actions/upload-artifact@v4
         with:

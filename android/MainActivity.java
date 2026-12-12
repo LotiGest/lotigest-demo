@@ -1,6 +1,18 @@
 package hn.lotigest.preview;
 
 import android.app.Activity;
+import android.app.KeyguardManager;
+import android.hardware.biometrics.BiometricPrompt;
+import android.os.Build;
+import android.os.CancellationSignal;
+import android.os.SystemClock;
+import android.view.View;
+import android.view.Gravity;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Button;
+import android.widget.ImageView;
 import android.app.DownloadManager;
 import android.content.Intent;
 import android.net.Uri;
@@ -17,7 +29,87 @@ import java.util.*;
 public class MainActivity extends Activity {
  private static final String HOST="lotigestpro.pages.dev";
  private static final String ORIGIN="https://"+HOST;
- private static final int PICK=40, SAVE=41;
+ private static final int PICK=40, SAVE=41, DEVICE_AUTH=42;
+ private FrameLayout container;
+ private LinearLayout lockPanel;
+ private WebMessagePort biometricPort;
+ private CancellationSignal biometricCancel;
+ private boolean webStarted=false,locked=false,authPending=false;
+ private long stoppedAt=0;
+ private Runnable authSuccess;
+ private Bundle initialState;
+ private boolean biometricEnabled(){return getSharedPreferences("local_access",MODE_PRIVATE).getBoolean("enabled",false);}
+ private void setBiometricEnabled(boolean enabled){getSharedPreferences("local_access",MODE_PRIVATE).edit().putBoolean("enabled",enabled).apply();}
+ private int dp(int value){return Math.round(value*getResources().getDisplayMetrics().density);}
+ private void startWeb(){
+  if(webStarted)return;webStarted=true;
+  if(initialState==null||web.restoreState(initialState)==null)web.loadUrl(ORIGIN+"/");
+  initialState=null;
+ }
+ private void reveal(){
+  locked=false;stoppedAt=0;lockPanel.setVisibility(View.GONE);web.setVisibility(View.VISIBLE);startWeb();
+ }
+ private void showLock(){
+  locked=true;web.setVisibility(View.GONE);lockPanel.setVisibility(View.VISIBLE);
+ }
+ private void setupLockPanel(){
+  lockPanel=new LinearLayout(this);lockPanel.setOrientation(LinearLayout.VERTICAL);lockPanel.setGravity(Gravity.CENTER);
+  lockPanel.setPadding(dp(28),dp(24),dp(28),dp(24));lockPanel.setBackgroundColor(Color.rgb(245,242,233));
+  ImageView logo=new ImageView(this);logo.setImageResource(getResources().getIdentifier("lotigest","drawable",getPackageName()));
+  lockPanel.addView(logo,new LinearLayout.LayoutParams(dp(112),dp(112)));
+  TextView title=new TextView(this);title.setText("LOTIGEST Premium");title.setTextSize(26);title.setTextColor(Color.rgb(21,59,43));title.setGravity(Gravity.CENTER);
+  lockPanel.addView(title);
+  TextView hint=new TextView(this);hint.setText("Acceso protegido. Desbloquea con tu huella, rostro compatible o código de seguridad del dispositivo.");hint.setTextSize(16);hint.setTextColor(Color.rgb(73,99,85));hint.setGravity(Gravity.CENTER);hint.setPadding(0,dp(14),0,dp(16));lockPanel.addView(hint);
+  Button unlock=new Button(this);unlock.setText("Desbloquear LOTIGEST");unlock.setOnClickListener(v->authenticateDevice(()->reveal()));lockPanel.addView(unlock);
+  Button exit=new Button(this);exit.setText("Salir");exit.setOnClickListener(v->finish());lockPanel.addView(exit);
+  container.addView(lockPanel,new FrameLayout.LayoutParams(-1,-1));lockPanel.setVisibility(View.GONE);
+ }
+ private void finishAuth(boolean success){
+  Runnable done=authSuccess;authSuccess=null;authPending=false;biometricCancel=null;
+  if(success&&done!=null&&!isFinishing())done.run();
+ }
+ private void deviceCredential(){
+  KeyguardManager km=(KeyguardManager)getSystemService(KEYGUARD_SERVICE);
+  Intent intent=km==null?null:km.createConfirmDeviceCredentialIntent("LOTIGEST","Confirma el código de seguridad de tu teléfono");
+  if(intent==null){finishAuth(false);notice("Configura primero un PIN o biometría en Android.");return;}
+  try{startActivityForResult(intent,DEVICE_AUTH);}catch(Exception ex){finishAuth(false);notice("No se pudo abrir la seguridad del dispositivo.");}
+ }
+ private void authenticateDevice(Runnable success){
+  if(authPending||isFinishing())return;
+  KeyguardManager km=(KeyguardManager)getSystemService(KEYGUARD_SERVICE);
+  if(km==null||!km.isDeviceSecure()){notice("Configura un bloqueo seguro en Android.");return;}
+  authPending=true;authSuccess=success;
+  if(Build.VERSION.SDK_INT<28){deviceCredential();return;}
+  try{
+   BiometricPrompt.Builder b=new BiometricPrompt.Builder(this).setTitle("LOTIGEST · Acceso seguro").setSubtitle("Usa tu huella o reconocimiento facial compatible");
+   if(Build.VERSION.SDK_INT>=30)b.setAllowedAuthenticators(15|32768);
+   else b.setNegativeButton("Usar PIN",getMainExecutor(),(dialog,which)->deviceCredential());
+   biometricCancel=new CancellationSignal();
+   b.build().authenticate(biometricCancel,getMainExecutor(),new BiometricPrompt.AuthenticationCallback(){
+    @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result){finishAuth(true);}
+    @Override public void onAuthenticationError(int code,CharSequence message){
+     if(code==13&&Build.VERSION.SDK_INT<30)return;
+     finishAuth(false);
+     if(locked)notice("Acceso bloqueado. Intenta nuevamente.");
+    }
+   });
+  }catch(Exception ex){deviceCredential();}
+ }
+ private void installBiometricPort(){
+  if(biometricPort!=null)biometricPort.close();
+  WebMessagePort[] ports=web.createWebMessageChannel();biometricPort=ports[0];
+  biometricPort.setWebMessageCallback(new WebMessagePort.WebMessageCallback(){
+   @Override public void onMessage(WebMessagePort port,WebMessage message){
+    if(locked||web.getUrl()==null||!trusted(Uri.parse(web.getUrl()))||!"toggle".equals(message.getData()))return;
+    boolean next=!biometricEnabled();
+    authenticateDevice(()->{setBiometricEnabled(next);notice(next?"Acceso biométrico activado.":"Acceso biométrico desactivado.");});
+   }
+  });
+  web.postWebMessage(new WebMessage("LOTIGEST_BIOMETRIC_PORT",new WebMessagePort[]{ports[1]}),Uri.parse(ORIGIN));
+ }
+ @Override protected void onStop(){super.onStop();if(webStarted&&!locked&&biometricEnabled())stoppedAt=SystemClock.elapsedRealtime();}
+ @Override protected void onStart(){super.onStart();if(webStarted&&!locked&&biometricEnabled()&&stoppedAt>0&&SystemClock.elapsedRealtime()-stoppedAt>=60000){showLock();authenticateDevice(()->reveal());}}
+
  private WebView web;
  private Set<String> bundled=new HashSet<>();
  private ValueCallback<Uri[]> chooser;
@@ -70,7 +162,8 @@ public class MainActivity extends Activity {
  @Override public void onCreate(Bundle state){
   super.onCreate(state);
   try{index("site","");}catch(IOException e){notice("No se pudo leer la interfaz local.");}
-  web=new WebView(this);web.setBackgroundColor(Color.rgb(245,242,233));setContentView(web);
+  web=new WebView(this);web.setBackgroundColor(Color.rgb(245,242,233));
+  container=new FrameLayout(this);container.addView(web,new FrameLayout.LayoutParams(-1,-1));setupLockPanel();setContentView(container);initialState=state;
   WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);
   s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
   s.setCacheMode(WebSettings.LOAD_DEFAULT);s.setSupportMultipleWindows(false);
@@ -83,7 +176,7 @@ public class MainActivity extends Activity {
   web.setWebViewClient(new WebViewClient(){
    @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){return local(r);}
    @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return r.isForMainFrame()&&external(r.getUrl());}
-   @Override public void onPageFinished(WebView v,String url){if(trusted(Uri.parse(url)))installDownloadPort();}
+   @Override public void onPageFinished(WebView v,String url){if(trusted(Uri.parse(url))){installDownloadPort();installBiometricPort();}}
   });
   web.setWebChromeClient(new WebChromeClient(){
    @Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> cb,FileChooserParams params){
@@ -106,7 +199,7 @@ public class MainActivity extends Activity {
     ((DownloadManager)getSystemService(DOWNLOAD_SERVICE)).enqueue(req);
    }catch(Exception e){notice("No se pudo descargar el archivo.");}
   });
-  if(state==null||web.restoreState(state)==null)web.loadUrl(ORIGIN+"/");
+  if(biometricEnabled()){showLock();lockPanel.post(()->authenticateDevice(()->reveal()));}else reveal();
  }
  private void installDownloadPort(){
   if(downloadPort!=null)downloadPort.close();
@@ -131,6 +224,7 @@ public class MainActivity extends Activity {
  }
  @Override protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);
+  if(request==DEVICE_AUTH){finishAuth(result==RESULT_OK);return;}
   if(request==PICK&&chooser!=null){chooser.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result,data));chooser=null;}
   if(request==SAVE){
    byte[] bytes=pendingFile;pendingFile=null;
@@ -139,6 +233,6 @@ public class MainActivity extends Activity {
   }
  }
  @Override protected void onSaveInstanceState(Bundle state){super.onSaveInstanceState(state);web.saveState(state);}
- @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
- @Override protected void onDestroy(){if(downloadPort!=null)downloadPort.close();if(chooser!=null)chooser.onReceiveValue(null);web.destroy();super.onDestroy();}
+ @Override public void onBackPressed(){if(locked){finish();return;}if(web.canGoBack())web.goBack();else super.onBackPressed();}
+ @Override protected void onDestroy(){if(biometricCancel!=null)biometricCancel.cancel();if(biometricPort!=null)biometricPort.close();if(downloadPort!=null)downloadPort.close();if(chooser!=null)chooser.onReceiveValue(null);web.destroy();super.onDestroy();}
 }
