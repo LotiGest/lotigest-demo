@@ -84,6 +84,14 @@ export function buildPagesFiles(html, version, parser, bridge) {
     .replace("l.status==='available'&&Number(l.price)>0&&Number(l.area)>0", "l.status==='available'&&!l.historyRequiresReview&&Number(l.price)>0&&Number(l.area)>0")
     .replace("L.control.layers({'Calles", "if(cfg.referencePoint)L.marker(cfg.referencePoint).addTo(geoMap).bindPopup('El Arrayán · Referencia de ubicación. Los límites GPS no están georreferenciados por este punto.');L.control.layers({'Calles")
     .replace('function newPayment(saleId, useOcr=false){', 'function baseNewPayment(saleId, useOcr=false){')
+    // Filtrar y paginar Terrenos antes de construir las filas del inventario.
+    .replace(/function lotsPage\(\)\{[^\n]+/, source=>source
+      .replace('let active=filtered.find(l=>l.id===selectedLot)||filtered[0];',
+        "const view=typeof lotInventoryWindow==='function'?lotInventoryWindow(filtered):{rows:filtered,total:filtered.length,pager:''};let active=view.rows.find(l=>l.id===selectedLot)||view.rows[0];")
+      .replace('${filtered.length}', '${view.total}')
+      .replace('${filtered.map(', '${view.rows.map(')
+      .replace('${!filtered.length?', '${!view.total?')
+      .replace("filtros.</div>':''}</div></div><aside", "filtros.</div>':''}</div>${view.pager}</div><aside"))
     .replace("function receiptsPage(){let p=db.payments.slice().sort((a,b)=>b.date.localeCompare(a.date));",
       "function baseReceiptsPage(){const subset=lgReceiptWindow(db.payments,'client',x=>getClient(getSale(x.saleId)?.clientId)?.name);const p=subset.rows;")
     .replace('${p.length} movimientos</span></div><div class="table-scroll"', '${subset.total} movimientos</span></div>${subset.pager}<div class="table-scroll"')
