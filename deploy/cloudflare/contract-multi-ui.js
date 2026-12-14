@@ -151,7 +151,8 @@
   if(step>=3)return;
   // Use native validation only for controls on the current visible step.
   for(const field of form.querySelectorAll('input,select,textarea')){
-   if(stepOf(field)!==step||field.disabled||field.type==='hidden'||!field.willValidate||field.id==='cq-reviewed')continue;
+   // Totals are derived from the individual lots and hidden in this form; final save still validates them.
+   if(stepOf(field)!==step||field.closest('.cq-total-box')||field.disabled||field.type==='hidden'||!field.willValidate||field.id==='cq-reviewed')continue;
    if(!field.checkValidity()){showInvalid(form,field);field.reportValidity();field.focus();return;}
   }
   contractIntakeRememberExtras(form);contractQuickPaint(form);
