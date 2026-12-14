@@ -10,13 +10,14 @@ test('fichas directas en Nuevo contrato: agrega solares, conserva importes y no 
   app.close();app=boot(server);await login(app,server);
   app.click('[data-page=contracts]');app.click('[data-contract-intake-open]');await until(()=>app.d.querySelector('.cq-form'));
   app.input('[name=name]','CLIENTE MULTISOLAR FICTICIO');app.input('[name=identity]','0801199012345');app.change('[name=phone]','99999999');
+  app.click('[data-cq-mobile-nav=next]');
   app.change('[name=stage]','1');await until(()=>app.d.querySelector('.cq-form'));
   app.change('[name=block]','QA');await until(()=>app.d.querySelector('.cq-form'));
   app.change('[name=lotId]','MULTI-L0');await until(()=>app.d.querySelector('.cq-form'));
   assert.equal(app.d.querySelectorAll('[data-cqm-card]').length,1);
   assert.equal(app.d.querySelector('[data-cqm-open]'),null);
-  assert.equal(app.d.querySelector('.cq-mobile-wizard'),null);
-  assert.equal(app.d.querySelectorAll('[data-cq-area][data-cq-mobile-hidden]').length,0);
+  assert.ok(app.d.querySelector('.cq-mobile-wizard'));
+  assert.match(app.d.querySelector('[data-cq-mobile-label]').textContent,/Paso 2 de 4/);
   const term=app.d.querySelector('[name=months]');
   assert.equal(app.d.querySelectorAll('[name=months]').length,1);
   assert.equal(term.closest('[data-cqm-card]').dataset.cqmCard,'0');
@@ -47,6 +48,10 @@ test('fichas directas en Nuevo contrato: agrega solares, conserva importes y no 
   assert.equal(Number(app.d.querySelector('[name=solarPrice_0]').value),250000);
   app.click('[data-cqm-edit=solarDown_1]');
   assert.ok(app.d.activeElement.closest('[data-cqm-card="1"]'));
+  app.click('[data-cq-mobile-nav=next]');
+  assert.match(app.d.querySelector('[data-cq-mobile-label]').textContent,/Paso 3 de 4/);
+  app.click('[data-cq-mobile-nav=next]');
+  assert.match(app.d.querySelector('[data-cq-mobile-label]').textContent,/Paso 4 de 4/);
   app.d.querySelector('#cq-reviewed').checked=true;app.click('#contract-intake-save');
   await saved(app);const stored=(await server.read()).state;
   const client=stored.clients.find(c=>c.name==='CLIENTE MULTISOLAR FICTICIO');assert.ok(client,JSON.stringify({error:app.d.querySelector('#contract-intake-alert')?.textContent,invalid:[...app.d.querySelectorAll('#contract-intake-form :invalid')].map(e=>({name:e.name,value:e.value,message:e.validationMessage})),errors:server.errors}));
@@ -61,8 +66,8 @@ test('fichas directas en Nuevo contrato: agrega solares, conserva importes y no 
  }finally{app.close();}
 });
 
-test('celular: navega por pasos sin recrear campos y mantiene el formulario completo en escritorio',async()=>{
- const server=await setup(),app=boot(server,undefined,{},html=>html.replace("const media=window.matchMedia('(max-width: 1000px) and (pointer: coarse)');","const media={matches:true,addEventListener(){}};"));
+test('navegación por pasos sin perder campos ni volver al inicio al agregar solar',async()=>{
+ const server=await setup(),app=boot(server);
  try{
   await login(app,server);
   app.click('[data-page=contracts]');app.click('[data-contract-intake-open]');

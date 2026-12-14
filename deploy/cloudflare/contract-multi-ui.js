@@ -87,13 +87,11 @@
 })();
 
 
-/* Mobile-only wizard. All original controls remain in one form and are never disabled. */
+/* Four-step wizard on every screen. Original controls remain in one form and are never disabled. */
 (()=>{
- const media=window.matchMedia('(max-width: 1000px) and (pointer: coarse)');
  const steps=[['client'],['lots'],['terms','dates'],['summary','extras']];
  const titles=['Cliente','Solares y financiamiento','Fechas y condiciones','Revisión final'];
  const initialized=new WeakSet();
- const mobile=()=>media.matches;
  const formNow=()=>document.querySelector('#contract-intake-form.cqm-form');
  const stepOf=field=>steps.findIndex(areas=>areas.includes(field.closest('[data-cq-area]')?.dataset.cqArea));
  const current=()=>Math.max(0,Math.min(3,Number(contractIntakeWorking?.mobileStep)||0));
@@ -111,9 +109,9 @@
  document.head.append(style);
  function sync(form,scroll=false){
   const modal=form?.closest('.modal'),footer=modal?.querySelector('.modal-footer');if(!footer)return;
-  const isMobile=mobile(),step=current();
-  modal.classList.toggle('cq-mobile-wizard',isMobile);
-  for(const panel of form.querySelectorAll(':scope > [data-cq-area]'))panel.toggleAttribute('data-cq-mobile-hidden',isMobile&&!steps[step].includes(panel.dataset.cqArea));
+  const step=current();
+  modal.classList.add('cq-mobile-wizard');
+  for(const panel of form.querySelectorAll(':scope > [data-cq-area]'))panel.toggleAttribute('data-cq-mobile-hidden',!steps[step].includes(panel.dataset.cqArea));
   let progress=modal.querySelector('.cq-mobile-progress');
   if(!progress){progress=document.createElement('div');progress.className='cq-mobile-progress';progress.innerHTML='<strong aria-live="polite" data-cq-mobile-label></strong><progress max="4" aria-label="Progreso del contrato"></progress>';form.before(progress);}
   const label=progress.querySelector('[data-cq-mobile-label]'),caption='Paso '+(step+1)+' de 4 · '+titles[step];
@@ -122,10 +120,10 @@
   let back=footer.querySelector('[data-cq-mobile-nav="back"]'),next=footer.querySelector('[data-cq-mobile-nav="next"]');
   if(!back){back=document.createElement('button');back.type='button';back.className='btn btn-outline';back.dataset.cqMobileNav='back';back.textContent='← Anterior';footer.prepend(back);}
   if(!next){next=document.createElement('button');next.type='button';next.className='btn btn-primary';next.dataset.cqMobileNav='next';next.textContent='Siguiente →';footer.append(next);}
-  back.toggleAttribute('data-cq-mobile-hidden',!isMobile||step===0);
-  next.toggleAttribute('data-cq-mobile-hidden',!isMobile||step===3);
-  for(const b of footer.querySelectorAll('#contract-intake-save,[data-cq-again]'))b.toggleAttribute('data-cq-mobile-hidden',isMobile&&step!==3);
-  footer.querySelector('#contract-intake-clear')?.toggleAttribute('data-cq-mobile-hidden',isMobile&&step!==0);
+  back.toggleAttribute('data-cq-mobile-hidden',step===0);
+  next.toggleAttribute('data-cq-mobile-hidden',step===3);
+  for(const b of footer.querySelectorAll('#contract-intake-save,[data-cq-again]'))b.toggleAttribute('data-cq-mobile-hidden',step!==3);
+  footer.querySelector('#contract-intake-clear')?.toggleAttribute('data-cq-mobile-hidden',step!==0);
   if(scroll){const body=modal.querySelector('.modal-content');if(body)body.scrollTop=0;}
  }
  function go(form,step,scroll=true){if(!contractIntakeWorking)return;contractIntakeWorking.mobileStep=step;sync(form,scroll);}
@@ -139,14 +137,13 @@
   if(form&&!initialized.has(form)){initialized.add(form);sync(form);}
   return result;
  };
- media.addEventListener?.('change',()=>{const form=formNow();if(form)sync(form);});
  document.addEventListener('invalid',event=>{
   const form=event.target.closest?.('.cqm-form');
-  if(form&&mobile())showInvalid(form,event.target);
+  if(form)showInvalid(form,event.target);
  },true);
  document.addEventListener('click',event=>{
   const nav=event.target.closest?.('[data-cq-mobile-nav]');
-  if(!nav||!mobile())return;
+  if(!nav)return;
   const form=formNow();if(!form||contractIntakeWorking?.busy)return;
   event.preventDefault();event.stopImmediatePropagation();
   const step=current();
@@ -162,7 +159,7 @@
  },true);
  const ready=contractQuickReadyToSave;
  contractQuickReadyToSave=function(form){
-  if(form?.classList.contains('cqm-form')&&mobile()&&current()!==3){toast('Avanza hasta la revisión final para guardar el contrato.','error');return false;}
+  if(form?.classList.contains('cqm-form')&&current()!==3){toast('Avanza hasta la revisión final para guardar el contrato.','error');return false;}
   return ready(form);
  };
 })();
